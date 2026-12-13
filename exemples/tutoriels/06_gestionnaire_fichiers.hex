@@ -1,0 +1,23 @@
+# Tutoriel 06 — Gestionnaire et analyseur de fichiers
+
+importer fichiers
+
+variable racine = "build/tuto_fichiers_demo"
+fichiers.creer_dossier(racine)
+fichiers.ecrire(fichiers.joindre_chemin(racine, "rapport.txt"), "Ligne 1\nLigne 2\nLigne 3\n")
+fichiers.ecrire(fichiers.joindre_chemin(racine, "config.toml"), "mode = \"rapide\"\n")
+fichiers.ecrire(fichiers.joindre_chemin(racine, "notes.md"), "# Notes\nHEXAL 1.0\n")
+
+variable entrees = trier(fichiers.lister(racine))
+variable taille_totale: entier = 0
+
+afficher("=== Contenu du dossier ===")
+pour nom dans entrees faire
+    variable complet = fichiers.joindre_chemin(racine, nom)
+    variable t = fichiers.taille(complet)
+    taille_totale += t
+    afficher(f"  - {nom} ({fichiers.extension(complet)}) : {t} octets")
+fin
+
+afficher(f"Total : {longueur(entrees)} fichiers, {taille_totale} octets.")
+fichiers.supprimer_dossier(racine)

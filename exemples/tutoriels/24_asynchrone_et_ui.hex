@@ -1,0 +1,73 @@
+# Tutoriel 24 — Fonctions asynchrones, concurrence et mise à jour UI sûre
+
+importer concurrence
+importer interface
+importer systeme
+
+variable auto_test = ("--auto-test" dans systeme.arguments()) ou (systeme.env("QT_QPA_PLATFORM") == "offscreen")
+
+asynchrone fonction calculer_somme_carres(limite: entier) -> entier
+    variable total = 0
+    pour i de 1 a limite faire
+        total += i * i
+    fin
+    retourner total
+fin
+
+# 1. Exécution asynchrone et attente non bloquante
+variable tache1 = calculer_somme_carres(100)
+variable tache2 = calculer_somme_carres(200)
+variable r1 = attendre tache1
+variable r2 = attendre tache2
+afficher("Sommes asynchrones :", r1, "et", r2)
+
+# 2. Pool de tâches en parallèle
+variable valeurs = [10, 20, 30, 40]
+variable resultats_pool = concurrence.pool_lancer(fonction(x)
+    retourner x * x
+fin, valeurs, 4)
+
+variable sommes_pool = 0
+pour chaque v dans resultats_pool faire
+    sommes_pool += v
+fin
+afficher("Total pool de threads :", sommes_pool)
+
+# 3. Mise à jour thread-safe d'une interface Qt 6 depuis une tâche en arrière-plan
+variable fenetre = interface.creer_fenetre(
+    titre = "Tutoriel 24 — Asynchrone & Qt 6",
+    largeur = 520,
+    hauteur = 240,
+    theme = "sombre"
+)
+
+variable statut = interface.texte("Calcul en cours dans un thread secondaire...", taille = 13)
+fenetre.ajouter(statut)
+
+variable tache_ui = concurrence.lancer(fonction()
+    variable resultat = 0
+    pour i de 1 a 50 faire
+        resultat += i
+    fin
+    # Toujours modifier les widgets Qt sur le thread principal via executer_sur_ui !
+    interface.executer_sur_ui(fonction()
+        statut.definir_texte(f"Résultat calculé hors-UI : {resultat} (total pool = {sommes_pool})")
+        si auto_test alors
+            afficher("UI mise à jour :", statut.obtenir_texte())
+            fenetre.fermer()
+            interface.quitter(0)
+        fin
+    fin)
+    retourner resultat
+fin)
+
+si auto_test alors
+    # Sécurité de délai maximal en mode test automatique
+    interface.differe(1500, fonction()
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()
+attendre tache_ui

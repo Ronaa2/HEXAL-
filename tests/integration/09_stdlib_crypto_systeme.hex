@@ -1,0 +1,55 @@
+importer tests
+importer crypto
+importer systeme
+
+# Vecteurs officiels NIST FIPS 180-4 SHA-256 & SHA-512
+tests.affirmer_egal(
+    crypto.sha256("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "SHA-256('abc')"
+)
+tests.affirmer_egal(
+    crypto.sha256(""),
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "SHA-256('')"
+)
+tests.affirmer_egal(
+    crypto.sha512("abc"),
+    "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+    "SHA-512('abc')"
+)
+
+# Vecteur RFC 4231 HMAC-SHA256
+tests.affirmer_egal(
+    crypto.hmac_sha256("key", "The quick brown fox jumps over the lazy dog"),
+    "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
+)
+
+# Base64, Hex, CSPRNG, UUID4, comparaison constante
+variable b64 = crypto.base64_encoder("HEXAL 1.0")
+tests.affirmer_egal(crypto.base64_decoder(b64), "HEXAL 1.0")
+variable hx = crypto.hex_encoder("OK!")
+tests.affirmer_egal(hx, "4f4b21")
+tests.affirmer_egal(crypto.hex_decoder(hx), "OK!")
+tests.affirmer(crypto.comparer_constant("secret", "secret"))
+tests.affirmer(non crypto.comparer_constant("secret", "secreT"))
+
+variable u1 = crypto.uuid4()
+variable u2 = crypto.uuid4()
+tests.affirmer_egal(longueur(u1), 36)
+tests.affirmer_different(u1, u2)
+tests.affirmer_egal(longueur(crypto.jeton_aleatoire(16)), 32)
+
+# Système
+tests.affirmer(systeme.os() dans ["windows", "linux", "macos"])
+tests.affirmer_egal(systeme.architecture(), "x86_64")
+systeme.definir_env("HEXAL_TEST_VAR", "val_ok")
+tests.affirmer_egal(systeme.env("HEXAL_TEST_VAR"), "val_ok")
+variable dt = systeme.date_heure()
+tests.affirmer(dt["annee"] >= 2025)
+tests.affirmer(systeme.horodatage_ms() > 0)
+variable cmd = systeme.executer("echo hexal_proc_ok")
+tests.affirmer_egal(cmd["code"], 0)
+tests.affirmer(cmd["sortie"].contient("hexal_proc_ok"))
+
+afficher("OK 09_stdlib_crypto_systeme")

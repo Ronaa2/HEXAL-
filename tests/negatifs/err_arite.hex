@@ -1,0 +1,4 @@
+fonction add(a: entier, b: entier) -> entier
+    retourner a + b
+fin
+afficher(add(1))

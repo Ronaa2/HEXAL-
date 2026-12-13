@@ -1,0 +1,15 @@
+# Benchmark 3 — Récursivité profonde (Fibonacci naïf fib(28)) (HEXAL 3.0)
+
+importer temps
+
+fonction fib(n: entier) -> entier
+    si n <= 1 alors
+        retourner n
+    fin
+    retourner fib(n - 1) + fib(n - 2)
+fin
+
+variable chrono = temps.chronometre()
+variable r = fib(28)
+variable ms = chrono.ecoule_ms()
+afficher("BENCH_RECURSIVITE:", r, "temps_ms=", ms)

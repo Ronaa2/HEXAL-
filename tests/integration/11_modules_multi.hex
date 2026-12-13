@@ -1,0 +1,13 @@
+importer tests
+importer lib_calc comme lc
+depuis lib_calc importer addition_ponderee comme addp, CompteurModule
+
+tests.affirmer_egal(lc.VERSION_LIB, "1.0")
+tests.affirmer_egal(lc.addition_ponderee(10, 5), 20)
+tests.affirmer_egal(addp(10, 5, 3), 25)
+
+variable cm = CompteurModule(10)
+tests.affirmer_egal(cm.incrementer(5), 15)
+tests.affirmer_egal(cm.incrementer(), 16)
+
+afficher("OK 11_modules_multi")

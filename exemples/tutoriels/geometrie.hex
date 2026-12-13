@@ -1,0 +1,22 @@
+# Module géométrie utilisé par le tutoriel 11
+
+importer math
+
+structure Point2D
+    x: decimal = 0.0
+    y: decimal = 0.0
+fin
+
+fonction distance(a: Point2D, b: Point2D) -> decimal
+    variable dx = b.x - a.x
+    variable dy = b.y - a.y
+    retourner math.racine(dx * dx + dy * dy)
+fin
+
+fonction aire_cercle(rayon: decimal) -> decimal
+    retourner math.arrondi(math.PI * rayon * rayon, 4)
+fin
+
+fonction perimetre_rectangle(largeur: decimal, hauteur: decimal) -> decimal
+    retourner 2.0 * (largeur + hauteur)
+fin

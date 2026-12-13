@@ -1,0 +1,71 @@
+# Test d'intégration 20 — Moteur 3D modulaire (`graphique3d`) : primitives, OBJ, GLB, particules, capture PNG
+
+importer graphique3d
+importer fichiers
+importer systeme
+importer crypto
+
+variable tmp = systeme.repertoires()["temporaire"]
+
+variable scene = graphique3d.creer_scene("Test 3D", 640, 400, "#101828")
+variable cam = scene.creer_camera([0.0, 2.0, 5.0], [0.0, 0.0, 0.0], 45.0)
+variable lum = scene.creer_lumiere("directionnelle", [4.0, 7.0, 5.0], "#ffffff", 1.1)
+variable cube = scene.creer_cube(1.2, "#3b82f6")
+cube.definir_position(-1.5, 0.0, 0.0)
+cube.animer_rotation(10.0, 30.0, 0.0)
+variable sph = scene.creer_sphere(0.7, 16, "#22c55e")
+sph.definir_position(1.5, 0.0, 0.0)
+variable cyl = scene.creer_cylindre(0.4, 1.0, 14, "#f59e0b")
+cyl.definir_position(0.0, 0.0, -1.5)
+variable plan = scene.creer_plan(8.0, 8.0, "#1f2937")
+plan.definir_position(0.0, -1.0, 0.0)
+variable parts = scene.creer_particules(30, "#38bdf8", 1.0)
+
+# Écriture et chargement d'un fichier Wavefront .obj réel
+variable obj_path = fichiers.joindre_chemin(tmp, "hexal_test_tri.obj")
+fichiers.ecrire(obj_path, "v 0 1 0\nv -1 0 0\nv 1 0 0\nf 1 2 3\n")
+variable mesh_obj = scene.charger_modele(obj_path)
+affirmer(mesh_obj.nombre_triangles() == 1, "OBJ chargé avec 1 triangle")
+
+# Écriture et chargement d'un fichier glTF 2.0 (.gltf JSON avec data URI base64) réel
+# 3 sommets float32 (36 octets) : (0,0,0), (1,0,0), (0,1,0)
+# Base64 de 36 octets little-endian : 0,0,0, 1,0,0, 0,1,0
+variable gltf_path = fichiers.joindre_chemin(tmp, "hexal_test_tri.gltf")
+variable b64_pos = "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"
+variable gltf_json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"data:application/octet-stream;base64," + b64_pos + "\",\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]}"
+fichiers.ecrire(gltf_path, gltf_json)
+variable mesh_gltf = scene.charger_modele(gltf_path)
+affirmer(mesh_gltf.nombre_triangles() == 1, "glTF 2.0 chargé avec 1 triangle")
+
+scene.ajouter(cam)
+scene.ajouter(lum)
+scene.ajouter(cube)
+scene.ajouter(sph)
+scene.ajouter(cyl)
+scene.ajouter(plan)
+scene.ajouter(mesh_obj)
+scene.ajouter(mesh_gltf)
+scene.ajouter(parts)
+
+variable nb_ticks = 0
+scene.quand_mise_a_jour(fonction(dt)
+    affecter nb_ticks = nb_ticks + 1
+fin)
+
+repeter 4 fois
+    scene.avancer(0.02)
+fin
+affirmer(nb_ticks == 4, "4 ticks 3D exécutés")
+
+variable st = scene.statistiques()
+affirmer(st["objets"] == 6 et st["particules"] == 30, "Statistiques 3D exactes")
+
+variable png_path = fichiers.joindre_chemin(tmp, "hexal_integ20_3d.png")
+variable ok = scene.capturer_image(png_path)
+affirmer(ok et fichiers.taille(png_path) > 1000, "Capture PNG 3D valide")
+
+fichiers.supprimer(obj_path)
+fichiers.supprimer(gltf_path)
+fichiers.supprimer(png_path)
+
+afficher("INTEG20_MOTEUR_3D_OK")

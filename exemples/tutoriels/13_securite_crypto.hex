@@ -1,0 +1,22 @@
+# Tutoriel 13 — Cryptographie, encodage et compression de données
+
+importer crypto
+importer compression
+
+variable message = "Document confidentiel HEXAL 1.0 — signature et archivage."
+variable empreinte = crypto.sha256(message)
+variable signature = crypto.hmac_sha256("cle-secrete-projet", message)
+variable b64 = crypto.base64_encoder(message)
+variable id_unique = crypto.uuid4()
+
+afficher("=== Sécurité & Compression ===")
+afficher("UUID v4   :", id_unique)
+afficher("SHA-256   :", empreinte)
+afficher("HMAC-256  :", signature)
+afficher("Base64    :", b64)
+afficher("Vérif B64 :", crypto.base64_decoder(b64) == message)
+
+variable gros_texte = "HEXAL génère du véritable code machine x86-64 natif ! " * 30
+variable compresse = compression.compresser(gros_texte)
+variable decompresse = compression.decompresser(compresse)
+afficher(f"Compression LZ77 : {longueur(gros_texte)} -> {longueur(compresse)} octets (intégrité={decompresse == gros_texte})")

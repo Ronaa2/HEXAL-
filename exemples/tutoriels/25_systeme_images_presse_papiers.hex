@@ -1,0 +1,45 @@
+# Tutoriel 25 — Système approfondi, traitement d'images, presse-papiers et notifications
+
+importer systeme
+importer fichiers
+importer images
+importer presse_papiers
+importer notifications
+
+# 1. Informations matérielles et répertoires système
+variable mat = systeme.infos_materiel()
+variable reps = systeme.repertoires()
+afficher("Système :", systeme.os(), "| Architecture :", systeme.architecture(), "| Cœurs CPU :", mat["coeurs_cpu"])
+afficher("Utilisateur :", systeme.utilisateur(), "| PID :", systeme.pid())
+afficher("Dossier temporaire :", reps["temporaire"])
+
+# 2. Création et traitement d'une image PNG réelle via Qt 6 QImage
+variable img = images.creer(largeur = 160, hauteur = 100, couleur = "#182034")
+img.dessiner_rect(x = 12, y = 12, largeur = 60, hauteur = 40, couleur = "#4f7cff")
+img.dessiner_cercle(x = 115, y = 50, rayon = 28, couleur = "#22c55e")
+img.dessiner_texte(texte = "HEXAL", x = 16, y = 84, couleur = "#ffffff", taille = 12)
+
+variable pix = img.pixel(25, 25)
+afficher("Couleur pixel (25,25) :", pix["hex"], "RGB=", pix["r"], pix["g"], pix["b"])
+
+variable reduite = img.redimensionner(largeur = 80, hauteur = 50)
+variable gris = reduite.niveaux_gris()
+
+variable chemin_img = fichiers.joindre_chemin(reps["temporaire"], "hexal_tuto25_image.png")
+gris.sauvegarder(chemin_img)
+
+# 3. Métadonnées fichiers réelles
+variable meta = fichiers.metadonnees(chemin_img)
+afficher("Image générée :", reduite.largeur(), "x", reduite.hauteur(), "| Taille disque :", meta["taille"], "octets")
+fichiers.supprimer(chemin_img)
+
+# 4. Presse-papiers (vérification non destructive)
+variable contient = presse_papiers.contient_texte()
+afficher("Presse-papiers contient du texte :", contient)
+
+# 5. Notification système
+variable notif_ok = notifications.envoyer(
+    titre = "HEXAL 2.0",
+    message = "Traitement système et image terminé avec succès."
+)
+afficher("Notification envoyée :", notif_ok)

@@ -1,0 +1,98 @@
+name: HEXAL 3.0 Multiplatform CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  build-and-test-windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6.8.3 (MSVC 2022 x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtmultimedia qtshadertools'
+      - name: Configure CMake
+        run: cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+      - name: Build HEXAL 3.0.0
+        run: cmake --build build --config Release --parallel
+      - name: Stage binaries to repo root
+        shell: pwsh
+        run: |
+          Copy-Item build\Release\hexal.exe hexal.exe -Force
+          Copy-Item build\Release\hexal_qt6.dll hexal_qt6.dll -Force
+          Copy-Item build\Release\hexal_3d.dll hexal_3d.dll -Force
+          Copy-Item build\Release\HEXAL-3.0.0-Setup.exe HEXAL-3.0.0-Setup.exe -Force
+      - name: Run complete Windows validation suite
+        shell: pwsh
+        env:
+          HEXAL_QT_DIR: ${{ env.Qt6_DIR }}
+          QT_QPA_PLATFORM: offscreen
+        run: .\tester-windows.ps1
+
+  build-and-test-linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6 + OpenGL + SQLite packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-declarative-dev qt6-multimedia-dev libqt6sql6-sqlite qml6-module-qtquick libgl1-mesa-dev dpkg-dev
+      - name: Configure & Build HEXAL 3.0.0
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+          cp -f build/hexal ./hexal
+          if [ -f build/libhexal_qt6.so ]; then cp -f build/libhexal_qt6.so ./libhexal_qt6.so; fi
+          if [ -f build/libhexal_3d.so ]; then cp -f build/libhexal_3d.so ./libhexal_3d.so; fi
+      - name: Run unit tests, integration, AI/MCP, 3D & Qt 6 offscreen checks
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ./build/hexal_unit_tests
+          ./hexal diagnostic
+          ./hexal tester tests/integration
+          ./hexal exemples/tutoriels/17_premiere_fenetre_qt.hex --auto-test
+          ./hexal exemples/tutoriels/23_base_de_donnees_sqlite.hex
+          ./hexal exemples/tutoriels/29_scene_3d_interactive.hex
+          ./hexal analyser exemples/bonjour.hex --format json > /dev/null
+          ./hexal securite analyser exemples/bonjour.hex --format json > /dev/null
+          node tests/test_mcp.js ./hexal
+      - name: Build Linux .deb package
+        run: |
+          chmod +x packaging/linux/construire-deb.sh
+          ./packaging/linux/construire-deb.sh dist-deb
+
+  build-and-test-macos-arm64:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6 via Homebrew
+        run: brew install qt
+      - name: Configure & Build HEXAL 3.0.0
+        run: |
+          QT_PREFIX="$(brew --prefix qt)"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX"
+          cmake --build build --parallel
+          cp -f build/hexal ./hexal
+          if [ -f build/libhexal_qt6.dylib ]; then cp -f build/libhexal_qt6.dylib ./libhexal_qt6.dylib; fi
+          if [ -f build/libhexal_3d.dylib ]; then cp -f build/libhexal_3d.dylib ./libhexal_3d.dylib; fi
+      - name: Run unit tests, integration, AI/MCP & Qt 6/3D offscreen checks
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ./build/hexal_unit_tests
+          ./hexal diagnostic
+          ./hexal tester tests/integration
+          ./hexal exemples/tutoriels/17_premiere_fenetre_qt.hex --auto-test
+          ./hexal exemples/tutoriels/23_base_de_donnees_sqlite.hex
+          ./hexal exemples/tutoriels/29_scene_3d_interactive.hex
+          node tests/test_mcp.js ./hexal
+      - name: Build macOS .dmg package
+        run: |
+          chmod +x packaging/macos/construire-dmg.sh
+          ./packaging/macos/construire-dmg.sh dist-dmg

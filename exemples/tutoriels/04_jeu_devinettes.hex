@@ -1,0 +1,26 @@
+# Tutoriel 04 — Jeu de devinettes (recherche binaire automatique / démo)
+
+importer math
+
+math.graine(2026)
+variable secret: entier = math.aleatoire_entier(1, 100)
+variable borne_min: entier = 1
+variable borne_max: entier = 100
+variable essais: entier = 0
+
+afficher("=== Jeu de devinettes (1 à 100) ===")
+tantque vrai faire
+    essais += 1
+    variable proposition: entier = (borne_min + borne_max) // 2
+    si proposition == secret alors
+        afficher(f"Essai #{essais} : {proposition} -> Bravo, trouvé !")
+        arreter
+    sinon si proposition < secret alors
+        afficher(f"Essai #{essais} : {proposition} -> Trop petit.")
+        borne_min = proposition + 1
+    sinon
+        afficher(f"Essai #{essais} : {proposition} -> Trop grand.")
+        borne_max = proposition - 1
+    fin
+fin
+afficher(f"Nombre secret {secret} trouvé en {essais} essai(s) !")

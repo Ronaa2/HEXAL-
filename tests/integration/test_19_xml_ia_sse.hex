@@ -1,0 +1,49 @@
+# Test d'intégration 19 — Module XML 1.0 + Module IA (conversations, outils, SSE)
+
+importer xml
+importer ia
+
+# 1. XML 1.0 complet : attributs, CDATA, entités, commentaires, recherche, sérialisation
+variable brut = """<?xml version="1.0" encoding="UTF-8"?>
+<!-- Commentaire -->
+<projet nom="HEXAL" version="3.0">
+  <description><![CDATA[Compilateur natif <x86-64>]]></description>
+  <modules>
+    <m id="1">serveur &amp; auth</m>
+    <m id="2">graphique3d</m>
+  </modules>
+</projet>"""
+
+variable racine = xml.analyser(brut)
+affirmer(racine["balise"] == "projet" et racine["attributs"]["version"] == "3.0", "XML racine OK")
+variable desc = xml.chercher(racine, "description")
+affirmer(desc["texte"] == "Compilateur natif <x86-64>", "XML CDATA OK")
+variable liste_m = xml.chercher_tout(racine, "m")
+affirmer(longueur(liste_m) == 2 et liste_m[0]["texte"] == "serveur & auth", "XML chercher_tout & entités OK")
+
+variable reser = xml.serialiser(racine, indenter = vrai)
+variable relus = xml.analyser(reser)
+affirmer(relus["balise"] == "projet" et longueur(xml.chercher_tout(relus, "m")) == 2, "XML round-trip OK")
+
+# 2. Module IA : messages, conversation, outils, 3 fournisseurs, SSE
+variable msg = ia.message("user", "Explique HEXAL")
+affirmer(msg["role"] == "user", "ia.message OK")
+
+variable conv = ia.conversation("Expert compilateur")
+conv.utilisateur("Bonjour")
+conv.assistant("Salut !")
+affirmer(conv.longueur() == 3, "Conversation longueur == 3")
+
+variable outil = ia.outil("compter", "Compte les éléments", {"items": "liste"})
+variable ro = ia.construire_requete_openai("gpt-4o-mini", conv.messages(), [outil], 0.2)
+variable rg = ia.construire_requete_gemini("gemini-2.0-flash", conv.messages(), "Sys")
+variable ra = ia.construire_requete_anthropic("claude-3-5-sonnet-latest", conv.messages(), "Sys", 256)
+affirmer(ro["model"] == "gpt-4o-mini" et longueur(ro["tools"]) == 1, "OpenAI builder OK")
+affirmer(longueur(rg["contents"]) >= 2, "Gemini builder OK")
+affirmer(ra["max_tokens"] == 256, "Anthropic builder OK")
+
+variable sse = "event: token\ndata: {\"t\":\"A\"}\n\nevent: token\ndata: {\"t\":\"B\"}\n\ndata: [DONE]\n"
+variable evs = ia.analyser_flux_sse(sse)
+affirmer(longueur(evs) == 3 et evs[0]["json"]["t"] == "A" et evs[1]["json"]["t"] == "B", "SSE parser OK")
+
+afficher("INTEG19_XML_IA_OK")

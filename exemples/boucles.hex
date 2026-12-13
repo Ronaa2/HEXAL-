@@ -1,0 +1,5 @@
+variable compteur = 1
+tantque compteur <= 5 faire
+    afficher("Compteur : ", compteur)
+    compteur = compteur + 1
+fin

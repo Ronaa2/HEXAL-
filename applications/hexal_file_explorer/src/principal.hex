@@ -1,0 +1,270 @@
+# ============================================================================
+# HEXAL File Explorer — Explorateur de fichiers natif Qt 6 (HEXAL 2.0.0)
+# ============================================================================
+importer interface
+importer fichiers
+importer systeme
+
+variable dossier_courant: texte = systeme.dossier_courant()
+variable entrees_affichees: liste = []
+
+variable fenetre = interface.creer_fenetre(
+    titre = "HEXAL File Explorer 2.0",
+    largeur = 1040,
+    hauteur = 660,
+    theme = "sombre"
+)
+
+# Barre de navigation
+variable nav_ligne = interface.ligne(espacement = 8)
+variable btn_parent = interface.bouton("⬆ Parent")
+variable btn_accueil = interface.bouton("🏠 Accueil")
+variable btn_actu = interface.bouton("🔄 Actualiser")
+variable champ_chemin = interface.champ_texte(dossier_courant)
+variable champ_filtre = interface.champ_texte("", placeholder = "Filtrer les fichiers...")
+champ_filtre.definir_taille_fixe(220, 0)
+
+nav_ligne.ajouter(btn_parent)
+nav_ligne.ajouter(btn_accueil)
+nav_ligne.ajouter(btn_actu)
+nav_ligne.ajouter(champ_chemin, 1)
+nav_ligne.ajouter(champ_filtre)
+fenetre.ajouter(nav_ligne)
+
+# Barre d'actions fichiers
+variable act_ligne = interface.ligne(espacement = 8)
+variable btn_nv_dossier = interface.bouton("+ Nouveau dossier")
+variable btn_nv_fichier = interface.bouton("+ Nouveau fichier")
+variable btn_copier = interface.bouton("Copier")
+variable btn_deplacer = interface.bouton("Renommer / Déplacer")
+variable btn_supprimer = interface.bouton("Supprimer")
+btn_supprimer.definir_style("background-color: #ef4444; color: white;")
+act_ligne.ajouter(btn_nv_dossier)
+act_ligne.ajouter(btn_nv_fichier)
+act_ligne.ajouter(btn_copier)
+act_ligne.ajouter(btn_deplacer)
+act_ligne.ajouter(btn_supprimer)
+act_ligne.ajouter_etirement(1)
+fenetre.ajouter(act_ligne)
+
+# Corps : Tableau à gauche + Inspecteur de métadonnées à droite
+variable corps = interface.ligne(espacement = 12)
+variable tableau = interface.tableau(colonnes = ["Nom", "Type", "Taille (octets)", "Extension"])
+corps.ajouter(tableau, 3)
+
+variable inspecteur = interface.carte(titre = "Informations du fichier", espacement = 8, marges = 14)
+inspecteur.definir_taille_min(270, 0)
+variable lbl_info_nom = interface.texte("Sélectionnez un élément", gras = vrai)
+variable lbl_info_type = interface.texte("Type : —")
+variable lbl_info_taille = interface.texte("Taille : —")
+variable lbl_info_perms = interface.texte("Permissions : —")
+variable lbl_info_chemin = interface.texte("Chemin : —", couleur = "#8e9ec2")
+inspecteur.ajouter(lbl_info_nom)
+inspecteur.ajouter(lbl_info_type)
+inspecteur.ajouter(lbl_info_taille)
+inspecteur.ajouter(lbl_info_perms)
+inspecteur.ajouter(lbl_info_chemin)
+inspecteur.ajouter_etirement(1)
+corps.ajouter(inspecteur, 1)
+fenetre.ajouter(corps, 1)
+
+fonction charger_dossier(chemin: texte) -> booleen
+    si non fichiers.est_dossier(chemin) alors
+        fenetre.definir_statut(f"Dossier introuvable : {chemin}")
+        retourner faux
+    fin
+    dossier_courant = fichiers.chemin_absolu(chemin)
+    champ_chemin.definir_texte(dossier_courant)
+    variable filtre = champ_filtre.obtenir_texte().minuscules()
+
+    tableau.vider()
+    entrees_affichees.vider()
+    variable noms = trier(fichiers.lister(dossier_courant))
+    pour nom dans noms faire
+        si filtre != "" et non nom.minuscules().contient(filtre) alors
+            continuer
+        fin
+        variable complet = fichiers.joindre_chemin(dossier_courant, nom)
+        variable est_d = fichiers.est_dossier(complet)
+        variable type_txt = "📁 Dossier" si est_d sinon "📄 Fichier"
+        variable sz_txt = "—"
+        si non est_d alors
+            essayer
+                sz_txt = texte(fichiers.taille(complet))
+            attraper e
+                sz_txt = "?"
+            fin
+        fin
+        variable ext = "" si est_d sinon fichiers.extension(nom)
+        tableau.ajouter_ligne([nom, type_txt, sz_txt, ext])
+        entrees_affichees.ajouter({"nom": nom, "chemin": complet, "est_dossier": est_d})
+    fin
+    fenetre.definir_statut(f"{longueur(entrees_affichees)} élément(s) dans {dossier_courant}")
+    retourner vrai
+fin
+
+fonction selection_courante()
+    variable r = tableau.ligne_selectionnee()
+    si r >= 0 et r < longueur(entrees_affichees) alors
+        retourner entrees_affichees[r]
+    fin
+    retourner nul
+fin
+
+fonction inspecter_ligne(row: entier)
+    si row < 0 ou row >= longueur(entrees_affichees) alors
+        retourner
+    fin
+    variable item = entrees_affichees[row]
+    essayer
+        variable meta = fichiers.metadonnees(item["chemin"])
+        variable perms = systeme.permissions(item["chemin"])
+        lbl_info_nom.definir_texte(meta["nom"])
+        lbl_info_type.definir_texte("Type : " + ("Dossier" si meta["est_dossier"] sinon "Fichier"))
+        lbl_info_taille.definir_texte(f"Taille : {meta['taille']} octets")
+        variable ptxt = ("R" si perms["lecture"] sinon "-") + ("W" si perms["ecriture"] sinon "-") + ("X" si perms["execution"] sinon "-")
+        lbl_info_perms.definir_texte(f"Permissions : {ptxt}")
+        lbl_info_chemin.definir_texte(f"Chemin : {meta['chemin']}")
+    attraper err
+        lbl_info_nom.definir_texte(f"Erreur : {err.message}")
+    fin
+fin
+
+fonction creer_dossier_nom(nom: texte) -> booleen
+    si nom == "" alors retourner faux fin
+    variable cible = fichiers.joindre_chemin(dossier_courant, nom)
+    fichiers.creer_dossier(cible)
+    charger_dossier(dossier_courant)
+    retourner vrai
+fin
+
+fonction creer_fichier_nom(nom: texte, contenu: texte = "") -> booleen
+    si nom == "" alors retourner faux fin
+    variable cible = fichiers.joindre_chemin(dossier_courant, nom)
+    fichiers.ecrire(cible, contenu)
+    charger_dossier(dossier_courant)
+    retourner vrai
+fin
+
+fonction copier_element(src_chemin: texte, nouveau_nom: texte) -> booleen
+    si src_chemin == "" ou nouveau_nom == "" alors retourner faux fin
+    variable dst = fichiers.joindre_chemin(dossier_courant, nouveau_nom)
+    fichiers.copier(src_chemin, dst)
+    charger_dossier(dossier_courant)
+    retourner vrai
+fin
+
+fonction deplacer_element(src_chemin: texte, nouveau_nom: texte) -> booleen
+    si src_chemin == "" ou nouveau_nom == "" alors retourner faux fin
+    variable dst = fichiers.joindre_chemin(dossier_courant, nouveau_nom)
+    fichiers.deplacer(src_chemin, dst)
+    charger_dossier(dossier_courant)
+    retourner vrai
+fin
+
+fonction supprimer_element(cible: texte) -> booleen
+    si cible == "" alors retourner faux fin
+    si fichiers.est_dossier(cible) alors
+        fichiers.supprimer_dossier(cible)
+    sinon
+        fichiers.supprimer(cible)
+    fin
+    charger_dossier(dossier_courant)
+    retourner vrai
+fin
+
+# Connexions événements
+btn_parent.quand_clique(fonction()
+    variable p = fichiers.dossier_parent(dossier_courant)
+    si p != "" alors charger_dossier(p) fin
+fin)
+btn_accueil.quand_clique(fonction()
+    charger_dossier(systeme.repertoires()["accueil"])
+fin)
+btn_actu.quand_clique(fonction() charger_dossier(dossier_courant) fin)
+champ_chemin.quand_valide(fonction(t) charger_dossier(t) fin)
+champ_filtre.quand_change(fonction(t) charger_dossier(dossier_courant) fin)
+
+tableau.quand_selectionne(fonction(r, c) inspecter_ligne(r) fin)
+tableau.quand_double_clique(fonction(r, c)
+    si r >= 0 et r < longueur(entrees_affichees) alors
+        si entrees_affichees[r]["est_dossier"] alors
+            charger_dossier(entrees_affichees[r]["chemin"])
+        fin
+    fin
+fin)
+
+btn_nv_dossier.quand_clique(fonction()
+    variable nom = interface.dialogue_texte("Nouveau dossier", "Nom du dossier :")
+    si nom != "" alors creer_dossier_nom(nom) fin
+fin)
+btn_nv_fichier.quand_clique(fonction()
+    variable nom = interface.dialogue_texte("Nouveau fichier", "Nom du fichier :")
+    si nom != "" alors creer_fichier_nom(nom, "") fin
+fin)
+btn_copier.quand_clique(fonction()
+    variable sel = selection_courante()
+    si sel != nul et non sel["est_dossier"] alors
+        variable nom = interface.dialogue_texte("Copier", "Nom de la copie :", "copie_" + sel["nom"])
+        si nom != "" alors copier_element(sel["chemin"], nom) fin
+    fin
+fin)
+btn_deplacer.quand_clique(fonction()
+    variable sel = selection_courante()
+    si sel != nul alors
+        variable nom = interface.dialogue_texte("Renommer / Déplacer", "Nouveau nom :", sel["nom"])
+        si nom != "" alors deplacer_element(sel["chemin"], nom) fin
+    fin
+fin)
+btn_supprimer.quand_clique(fonction()
+    variable sel = selection_courante()
+    si sel != nul alors
+        si interface.dialogue_confirmation("Supprimer", f"Supprimer '{sel['nom']}' ?") alors
+            supprimer_element(sel["chemin"])
+        fin
+    fin
+fin)
+
+# Mode validation automatisée (--auto-test)
+si "--auto-test" dans systeme.arguments() alors
+    interface.differe(25, fonction()
+        variable bac = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_explorer_autotest")
+        si fichiers.existe(bac) alors fichiers.supprimer_dossier(bac) fin
+        fichiers.creer_dossier(bac)
+
+        affirmer(charger_dossier(bac), "Ouverture dossier test")
+        affirmer(creer_dossier_nom("projets"), "Création sous-dossier")
+        affirmer(creer_fichier_nom("rapport.txt", "Rapport HEXAL 2.0"), "Création fichier")
+        affirmer(tableau.nombre_lignes() == 2, "2 éléments affichés")
+
+        # Copie & renommage
+        variable f_orig = fichiers.joindre_chemin(bac, "rapport.txt")
+        affirmer(copier_element(f_orig, "rapport_copie.txt"), "Copie fichier")
+        affirmer(tableau.nombre_lignes() == 3, "3 éléments après copie")
+
+        variable f_copie = fichiers.joindre_chemin(bac, "rapport_copie.txt")
+        affirmer(deplacer_element(f_copie, "rapport_final.txt"), "Déplacement/renommage")
+
+        # Filtrage de recherche
+        champ_filtre.definir_texte("final")
+        affirmer(tableau.nombre_lignes() == 1, "Filtre 'final' trouve 1 élément")
+        tableau.selectionner_ligne(0)
+        inspecter_ligne(0)
+        affirmer(lbl_info_nom.obtenir_texte() == "rapport_final.txt", "Inspecteur affiche rapport_final.txt")
+
+        # Suppression & nettoyage
+        champ_filtre.definir_texte("")
+        supprimer_element(fichiers.joindre_chemin(bac, "rapport_final.txt"))
+        affirmer(tableau.nombre_lignes() == 2, "2 éléments après suppression")
+
+        variable n_final = tableau.nombre_lignes()
+        fichiers.supprimer_dossier(bac)
+        afficher("EXPLORER_APP_OK=", n_final)
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+sinon
+    charger_dossier(dossier_courant)
+fin
+
+interface.lancer()

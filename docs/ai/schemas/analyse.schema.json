@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hexal.dev/schemas/3.0.0/analyse.schema.json",
+  "title": "HEXAL 3.0.0 Full Analysis JSON",
+  "type": "object",
+  "required": ["schema_version", "version_hexal", "modules", "ast", "types", "diagnostics", "securite"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "3.0.0" },
+    "version_hexal": { "type": "string" },
+    "modules": { "type": "array", "items": { "type": "object" } },
+    "ast": { "type": "object" },
+    "types": { "type": "object" },
+    "diagnostics": { "type": "object" },
+    "securite": { "type": "object" }
+  }
+}

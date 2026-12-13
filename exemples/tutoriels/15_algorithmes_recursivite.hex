@@ -1,0 +1,40 @@
+# Tutoriel 15 — Algorithmes classiques (tri rapide, crible d'Ératosthène, factorielle)
+
+fonction tri_rapide(tableau: liste) -> liste
+    si longueur(tableau) <= 1 alors
+        retourner tableau
+    fin
+    variable pivot = tableau[longueur(tableau) // 2]
+    variable petits = tableau.filtrer((x) => x < pivot)
+    variable egaux = tableau.filtrer((x) => x == pivot)
+    variable grands = tableau.filtrer((x) => x > pivot)
+    retourner tri_rapide(petits) + egaux + tri_rapide(grands)
+fin
+
+fonction crible_premiers(limite: entier) -> liste<entier>
+    variable est_premier = [vrai] * (limite + 1)
+    est_premier[0] = faux
+    est_premier[1] = faux
+    variable p: entier = 2
+    tantque p * p <= limite faire
+        si est_premier[p] alors
+            variable m = p * p
+            tantque m <= limite faire
+                est_premier[m] = faux
+                m += p
+            fin
+        fin
+        p += 1
+    fin
+    variable res: liste<entier> = []
+    pour i de 2 a limite faire
+        si est_premier[i] alors
+            res.ajouter(i)
+        fin
+    fin
+    retourner res
+fin
+
+afficher("=== Algorithmes en HEXAL ===")
+afficher("Tri rapide :", tri_rapide([42, 7, 19, 3, 99, 15, 7, 1]))
+afficher("Nombres premiers <= 50 :", crible_premiers(50))

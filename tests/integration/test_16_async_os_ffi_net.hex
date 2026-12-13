@@ -1,0 +1,103 @@
+# Test d'intégration 16 — Asynchrone/attendre, OS approfondi, fichiers async/watcher, temps, processus, FFI, réseau async
+
+importer concurrence
+importer systeme
+importer fichiers
+importer temps
+importer processus
+importer ffi
+importer reseau
+importer tests
+
+# 1. asynchrone fonction + attendre + concurrence.pool_lancer + attendre_delai
+asynchrone fonction doubler_async(x: entier) -> entier
+    retourner x * 2
+fin
+
+variable t1 = doubler_async(21)
+tests.affirmer_egal(attendre t1, 42)
+tests.affirmer(concurrence.est_terminee(t1))
+
+variable pool_res = concurrence.pool_lancer(fonction(v)
+    retourner v + 10
+fin, [1, 2, 3, 4], 2)
+tests.affirmer_egal(pool_res, [11, 12, 13, 14])
+
+variable t2 = concurrence.lancer(fonction()
+    retourner "rapide"
+fin)
+tests.affirmer_egal(concurrence.attendre_delai(t2, 2000), "rapide")
+
+# 2. systeme 2.0
+variable mat = systeme.infos_materiel()
+tests.affirmer(mat["coeurs_cpu"] >= 1, "coeurs_cpu >= 1")
+tests.affirmer(longueur(systeme.utilisateur()) >= 1, "utilisateur non vide")
+variable reps = systeme.repertoires()
+tests.affirmer(fichiers.est_dossier(reps["temporaire"]), "dossier temporaire valide")
+tests.affirmer(systeme.pid() > 0)
+
+# 3. fichiers 2.0 (octets, métadonnées, async, permissions, watcher)
+variable ftmp = fichiers.joindre_chemin(reps["temporaire"], "hx_test16_bin.dat")
+tests.affirmer(fichiers.ecrire_octets(ftmp, [72, 69, 88, 65, 76]))
+variable octs = fichiers.lire_octets(ftmp)
+tests.affirmer_egal(octs, [72, 69, 88, 65, 76])
+variable meta = fichiers.metadonnees(ftmp)
+tests.affirmer_egal(meta["taille"], 5)
+tests.affirmer(meta["est_fichier"])
+variable perms = systeme.permissions(ftmp)
+tests.affirmer(perms["lecture"])
+
+variable t_ec = fichiers.ecrire_async(ftmp, "Contenu Async HEXAL 2.0")
+tests.affirmer(attendre t_ec)
+variable t_li = fichiers.lire_async(ftmp)
+tests.affirmer_egal(attendre t_li, "Contenu Async HEXAL 2.0")
+
+variable modifs = 0
+variable surv = fichiers.surveiller(ftmp, fonction(ev)
+    modifs += 1
+fin, 30)
+tests.affirmer(surv.est_actif())
+temps.dormir(45)
+fichiers.ecrire(ftmp, "Contenu Modifie Watcher")
+temps.dormir(90)
+surv.arreter()
+fichiers.supprimer(ftmp)
+tests.affirmer(modifs >= 1, "Watcher doit détecter la modification")
+
+# 4. temps + processus + FFI
+variable ch = temps.chronometre()
+variable utc = temps.utc()
+tests.affirmer(utc["annee"] >= 2024)
+tests.affirmer(ch.ecoule_ms() >= 0.0)
+
+variable pid = processus.pid_courant()
+tests.affirmer_egal(pid, systeme.pid())
+variable proc = processus.executer("echo HEXAL2_PROC")
+tests.affirmer_egal(proc["code"], 0)
+tests.affirmer(proc["sortie"].contient("HEXAL2_PROC"))
+
+tests.affirmer_egal(ffi.version_abi(), 200)
+si systeme.os() == "windows" alors
+    variable k32 = ffi.charger("kernel32.dll")
+    tests.affirmer(k32.contient("GetCurrentProcessId"))
+    tests.affirmer_egal(k32.appeler_i64("GetCurrentProcessId"), pid)
+    k32.fermer()
+fin
+
+# 5. Réseau HTTP async sur serveur local éphémère
+variable srv = reseau.creer_serveur_http(0)
+variable port = reseau.port_serveur(srv)
+variable srv_task = concurrence.lancer(fonction()
+    reseau.servir_une_requete(srv, fonction(req)
+        retourner {"statut": 200, "corps": "ASYNC_HTTP_OK"}
+    fin)
+    retourner vrai
+fin)
+variable req_task = reseau.get_async(f"http://127.0.0.1:{port}/ping")
+variable resp = attendre req_task
+attendre srv_task
+reseau.fermer_serveur(srv)
+tests.affirmer_egal(resp["statut"], 200)
+tests.affirmer_egal(resp["corps"], "ASYNC_HTTP_OK")
+
+afficher("OK_16_ASYNC_OS_FFI_NET=", pid, modifs, resp["corps"])

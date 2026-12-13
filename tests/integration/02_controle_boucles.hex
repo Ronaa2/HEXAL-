@@ -1,0 +1,78 @@
+importer tests
+
+# si / sinon si / sinon
+fonction note_lettre(score: entier) -> texte
+    si score >= 90 alors
+        retourner "A"
+    sinon si score >= 75 alors
+        retourner "B"
+    sinonsi score >= 50 alors
+        retourner "C"
+    sinon
+        retourner "D"
+    fin
+fin
+tests.affirmer_egal(note_lettre(95), "A")
+tests.affirmer_egal(note_lettre(80), "B")
+tests.affirmer_egal(note_lettre(60), "C")
+tests.affirmer_egal(note_lettre(20), "D")
+
+# repeter + arreter
+variable r = 0
+repeter 10 fois
+    r += 1
+    si r == 4 alors
+        arreter
+    fin
+fin
+tests.affirmer_egal(r, 4)
+
+# tantque + continuer
+variable i = 0
+variable somme_impairs = 0
+tantque i < 10 faire
+    i += 1
+    si i % 2 == 0 alors
+        continuer
+    fin
+    somme_impairs += i
+fin
+tests.affirmer_egal(somme_impairs, 25)
+
+# pour compteur (positif et négatif)
+variable total = 0
+pour k de 1 a 10 pas 2 faire
+    total += k
+fin
+tests.affirmer_egal(total, 25)
+
+variable compte_rebours = []
+pour k de 5 a 1 pas -2 faire
+    compte_rebours.ajouter(k)
+fin
+tests.affirmer_egal(compte_rebours, [5, 3, 1])
+
+# pour chaque dans collection + destructuration
+variable paires = [(1, 10), (2, 20), (3, 30)]
+variable s_prod = 0
+pour (a, b) dans paires faire
+    s_prod += a * b
+fin
+tests.affirmer_egal(s_prod, 140)
+
+# selon / cas / defaut
+fonction jour_type(j: texte) -> texte
+    selon j
+        cas "samedi", "dimanche" alors
+            retourner "week-end"
+        cas "lundi" alors
+            retourner "début"
+        defaut
+            retourner "semaine"
+    fin
+fin
+tests.affirmer_egal(jour_type("samedi"), "week-end")
+tests.affirmer_egal(jour_type("lundi"), "début")
+tests.affirmer_egal(jour_type("mercredi"), "semaine")
+
+afficher("OK 02_controle_boucles")

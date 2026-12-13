@@ -1,0 +1,62 @@
+# Tutoriel 05 — Gestionnaire de tâches avec classes, énumérations et JSON
+
+importer json
+importer fichiers
+
+enumeration Priorite
+    Basse
+    Normale
+    Haute
+fin
+
+classe Tache
+    public id: entier = 0
+    public titre: texte = ""
+    public priorite: texte = "Normale"
+    public terminee: booleen = faux
+
+    constructeur(id: entier, titre: texte, priorite: texte = "Normale")
+        moi.id = id
+        moi.titre = titre
+        moi.priorite = priorite
+    fin
+
+    fonction terminer()
+        moi.terminee = vrai
+    fin
+
+    fonction vers_dico() -> dictionnaire
+        retourner {
+            "id": moi.id,
+            "titre": moi.titre,
+            "priorite": moi.priorite,
+            "terminee": moi.terminee
+        }
+    fin
+
+    fonction afficher_ligne() -> texte
+        variable coche = "[X]" si moi.terminee sinon "[ ]"
+        retourner f"{coche} #{moi.id} ({moi.priorite}) {moi.titre}"
+    fin
+fin
+
+variable taches = [
+    Tache(1, "Apprendre la syntaxe HEXAL", Priorite.Haute.variante),
+    Tache(2, "Compiler un exécutable natif", Priorite.Haute.variante),
+    Tache(3, "Écrire la documentation", Priorite.Normale.variante)
+]
+taches[0].terminer()
+taches[1].terminer()
+
+afficher("=== Gestionnaire de tâches ===")
+pour t dans taches faire
+    afficher(" ", t.afficher_ligne())
+fin
+
+variable export = taches.transformer((t) => t.vers_dico())
+variable chemin = "build/tuto_taches.json"
+fichiers.creer_dossier("build")
+json.ecrire_fichier(chemin, export, vrai)
+variable relu = json.lire_fichier(chemin)
+afficher(f"Sauvegarde JSON vérifiée : {longueur(relu)} tâches enregistrées.")
+fichiers.supprimer(chemin)

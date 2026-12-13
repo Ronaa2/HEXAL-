@@ -1,0 +1,22 @@
+# Tutoriel 14 — Concurrence parallèle multi-threads avec canaux
+
+importer concurrence
+
+fonction somme_plage(debut: entier, fin_val: entier) -> entier
+    variable s: entier = 0
+    pour i de debut a fin_val faire
+        s += i
+    fin
+    retourner s
+fin
+
+afficher("=== Calcul parallèle sur 4 fils natifs ===")
+variable t1 = concurrence.lancer(somme_plage, 1, 25000)
+variable t2 = concurrence.lancer(somme_plage, 25001, 50000)
+variable t3 = concurrence.lancer(somme_plage, 50001, 75000)
+variable t4 = concurrence.lancer(somme_plage, 75001, 100000)
+
+variable parts = concurrence.attendre_tout([t1, t2, t3, t4])
+variable total = somme(parts)
+afficher(f"Sommes partielles : {parts}")
+afficher(f"Somme 1..100000   : {total} (attendu : 5000050000)")

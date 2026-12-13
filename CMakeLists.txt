@@ -1,0 +1,179 @@
+cmake_minimum_required(VERSION 3.16)
+project(HEXAL VERSION 3.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+# Auto-discover Qt 6 SDK on Windows if CMAKE_PREFIX_PATH is not explicitly provided
+if(WIN32 AND NOT CMAKE_PREFIX_PATH)
+  foreach(_qt_hint "C:/Qt/6.8.3/msvc2022_64" "C:/Qt/6.8.2/msvc2022_64" "C:/Qt/6.8.0/msvc2022_64" "C:/Qt/6.7.3/msvc2022_64")
+    if(EXISTS "${_qt_hint}/lib/cmake/Qt6")
+      list(APPEND CMAKE_PREFIX_PATH "${_qt_hint}")
+      break()
+    endif()
+  endforeach()
+endif()
+
+# 1. Helper tool to embed compiled runtime PE image as a C++ byte array (no Python required)
+add_executable(hexal_bin2cpp tools/bin2cpp.cpp)
+
+# 2. HEXAL Native Runtime & Standard Library (ZERO lexer/parser/AST/interpreter!)
+add_library(hexal_rt_lib STATIC
+  src/runtime/hx_core.cpp
+  src/runtime/hx_stdlib_core.cpp
+  src/runtime/hx_stdlib_net.cpp
+  src/runtime/hx_stdlib_web_ai.cpp
+  src/runtime/hx_extensions.cpp
+)
+target_include_directories(hexal_rt_lib PUBLIC src)
+if(MSVC)
+  target_compile_options(hexal_rt_lib PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS /guard:cf-)
+else()
+  target_compile_options(hexal_rt_lib PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+if(WIN32)
+  target_link_libraries(hexal_rt_lib PUBLIC ws2_32 winhttp bcrypt winmm)
+else()
+  find_package(Threads REQUIRED)
+  target_link_libraries(hexal_rt_lib PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
+# 3. Standalone Runtime PE Base (embedded inside hexal.exe for zero-dependency native PE linking)
+add_executable(hexal_rt_base src/runtime/hx_rt_main.cpp)
+target_link_libraries(hexal_rt_base PRIVATE hexal_rt_lib)
+if(MSVC)
+  target_compile_options(hexal_rt_base PRIVATE /W3 /utf-8 /guard:cf-)
+  target_link_options(hexal_rt_base PRIVATE /GUARD:NO /DEBUG:NONE)
+endif()
+
+# Embed hexal_rt_base executable into C++ source
+set(EMBEDDED_RT_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/hx_rt_base_embedded.cpp")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_custom_command(
+  OUTPUT "${EMBEDDED_RT_CPP}"
+  COMMAND hexal_bin2cpp "$<TARGET_FILE:hexal_rt_base>" "${EMBEDDED_RT_CPP}" HX_RT_BASE_PE
+  DEPENDS hexal_bin2cpp hexal_rt_base
+  COMMENT "Embedding HEXAL 2.0 native runtime base image into compiler"
+)
+
+# 4. HEXAL Compiler Core Library (shared between hexal CLI and unit tests)
+set(HEXAL_COMPILER_SOURCES
+  src/common/diagnostic.cpp
+  src/lexer/lexer.cpp
+  src/parser/parser.cpp
+  src/parser/formatter.cpp
+  src/sema/modules.cpp
+  src/sema/sema.cpp
+  src/ir/ir_builder.cpp
+  src/ir/ir_opt.cpp
+  src/ir/ir_vm.cpp
+  src/backend/x86_64_asm.cpp
+  src/backend/x86_64_codegen.cpp
+  src/backend/pe_linker.cpp
+  src/backend/elf_emitter.cpp
+  src/backend/macho_emitter.cpp
+  src/lsp/lsp_server.cpp
+  src/ai/security_analyzer.cpp
+  src/ai/ai_export.cpp
+  src/ai/mcp_server.cpp
+  "${EMBEDDED_RT_CPP}"
+)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/debug/dap_server.cpp")
+  list(APPEND HEXAL_COMPILER_SOURCES src/debug/dap_server.cpp)
+endif()
+
+add_library(hexal_compiler_lib STATIC ${HEXAL_COMPILER_SOURCES})
+target_include_directories(hexal_compiler_lib PUBLIC src)
+target_link_libraries(hexal_compiler_lib PUBLIC hexal_rt_lib)
+if(MSVC)
+  target_compile_options(hexal_compiler_lib PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS)
+else()
+  target_compile_options(hexal_compiler_lib PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+# 5. Main HEXAL CLI Executable
+add_executable(hexal src/cli/main.cpp)
+target_link_libraries(hexal PRIVATE hexal_compiler_lib)
+if(MSVC)
+  target_compile_options(hexal PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS)
+endif()
+
+# 6. Pluggable Qt 6 Graphics, Media & SQLite Runtime Plugin (`hexal_qt6.dll` / `libhexal_qt6.so`)
+find_package(Qt6 QUIET COMPONENTS Core Gui Widgets Quick Qml QuickWidgets QuickControls2 Svg Multimedia Sql OpenGL OpenGLWidgets)
+if(Qt6_FOUND)
+  message(STATUS "HEXAL 3.0: Qt ${Qt6_VERSION} détecté — compilation de hexal_qt6 et du moteur 3D optionnel hexal_3d")
+  add_library(hexal_qt6 SHARED
+    src/qt/qt_common.hpp
+    src/qt/qt_widgets_anim.cpp
+    src/qt/qt_media_db.cpp
+  )
+  set_target_properties(hexal_qt6 PROPERTIES
+    AUTOMOC ON
+    PREFIX ""
+  )
+  if(MSVC)
+    # Qt 6 official Windows binaries link against MultiThreadedDLL (/MD); pure C ABI boundary keeps CRT isolated!
+    set_target_properties(hexal_qt6 PROPERTIES
+      MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
+    )
+    target_compile_options(hexal_qt6 PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS)
+  else()
+    set_target_properties(hexal_qt6 PROPERTIES PREFIX "lib")
+    target_compile_options(hexal_qt6 PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  endif()
+  target_include_directories(hexal_qt6 PRIVATE src)
+  target_link_libraries(hexal_qt6 PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Widgets
+    Qt6::Quick Qt6::Qml Qt6::QuickWidgets Qt6::QuickControls2
+    Qt6::Svg Qt6::Multimedia Qt6::Sql
+  )
+
+  # 6b. Modular Optional 3D Engine (`hexal_3d.dll` / `libhexal_3d.so`) — zero overhead for non-3D apps!
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/qt3d/hexal_3d.cpp")
+    add_library(hexal_3d SHARED src/qt3d/hexal_3d.cpp)
+    set_target_properties(hexal_3d PROPERTIES AUTOMOC ON PREFIX "")
+    if(MSVC)
+      set_target_properties(hexal_3d PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+      target_compile_options(hexal_3d PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS)
+    else()
+      set_target_properties(hexal_3d PROPERTIES PREFIX "lib")
+      target_compile_options(hexal_3d PRIVATE -Wall -Wextra -Wno-unused-parameter)
+    endif()
+    target_include_directories(hexal_3d PRIVATE src)
+    target_link_libraries(hexal_3d PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets)
+  endif()
+else()
+  message(WARNING "HEXAL 3.0: Qt 6 introuvable (CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}) — hexal_qt6 et hexal_3d non compilés")
+endif()
+
+# 7. Native Windows Installer (`HEXAL-3.0.0-Setup.exe`)
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/installer/hexal_setup.cpp")
+  add_executable(hexal_setup WIN32 installer/hexal_setup.cpp)
+  set_target_properties(hexal_setup PROPERTIES OUTPUT_NAME "HEXAL-3.0.0-Setup")
+  target_link_libraries(hexal_setup PRIVATE comctl32 shell32 advapi32 ole32 user32 gdi32 shlwapi)
+  if(MSVC)
+    target_compile_options(hexal_setup PRIVATE /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS)
+  endif()
+endif()
+
+# 8. C++ Unit Tests (enabled if tests/unit_tests.cpp exists)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit_tests.cpp")
+  add_executable(hexal_unit_tests tests/unit_tests.cpp)
+  target_link_libraries(hexal_unit_tests PRIVATE hexal_compiler_lib)
+  if(MSVC)
+    target_compile_options(hexal_unit_tests PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS)
+  endif()
+endif()
+
+install(TARGETS hexal RUNTIME DESTINATION bin)
+if(TARGET hexal_qt6)
+  install(TARGETS hexal_qt6 RUNTIME DESTINATION bin LIBRARY DESTINATION bin)
+endif()
+if(TARGET hexal_3d)
+  install(TARGETS hexal_3d RUNTIME DESTINATION bin LIBRARY DESTINATION bin)
+endif()

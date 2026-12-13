@@ -1,0 +1,26 @@
+# Tutoriel 12 — Statistiques et programmation fonctionnelle sur collections
+
+importer math
+
+variable notes: liste<decimal> = [14.5, 18.0, 12.0, 19.5, 16.0, 9.5, 17.0, 15.5]
+variable nb = longueur(notes)
+variable moyenne = math.arrondi(somme(notes) / nb, 2)
+variable triees = trier(notes)
+variable mediane = (triees[nb // 2 - 1] + triees[nb // 2]) / 2.0
+variable mentions_tb = notes.filtrer((n) => n >= 16.0)
+
+# Comptage de mots avec dictionnaire et ensemble
+variable texte_analyse = "hexal compile vite et hexal tourne vite en code natif"
+variable mots = texte_analyse.decouper(" ")
+variable uniques = ensemble(mots)
+variable freq: dictionnaire<texte, entier> = {}
+pour mot dans mots faire
+    freq[mot] = freq.obtenir(mot, 0) + 1
+fin
+
+afficher("=== Analyse statistique ===")
+afficher(f"Notes : {notes}")
+afficher(f"Moyenne : {moyenne} | Médiane : {mediane} | Min : {min(notes)} | Max : {max(notes)}")
+afficher(f"Notes >= 16 : {mentions_tb}")
+afficher(f"Mots uniques ({longueur(uniques)}) : {uniques}")
+afficher(f"Fréquence de 'hexal' : {freq[\"hexal\"]}, 'vite' : {freq[\"vite\"]}")

@@ -1,0 +1,4 @@
+variable nombres = [10, 20, 30]
+afficher("Liste :", nombres)
+afficher("Premier élément :", nombres[0])
+afficher("Longueur :", longueur(nombres))

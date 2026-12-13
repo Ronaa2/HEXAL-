@@ -1,0 +1,40 @@
+# Tutoriel 26 — Haute précision temporelle, processus système et interopérabilité FFI
+
+importer temps
+importer processus
+importer ffi
+importer systeme
+
+# 1. Horloge haute précision et chronomètre
+variable chrono = temps.chronometre()
+variable utc = temps.utc()
+variable date_fr = temps.formater(-1, "%d/%m/%Y %H:%M:%S")
+afficher("Date locale :", date_fr, "| UTC ISO :", utc["iso"])
+
+# Petit calcul chronométré
+variable somme = 0
+pour i de 1 a 10000 faire
+    somme += i
+fin
+afficher("Somme 1..10000 =", somme, "| Durée :", chrono.ecoule_ms(), "ms")
+
+# 2. Exécution d'un sous-processus et PID courant
+variable mon_pid = processus.pid_courant()
+afficher("PID courant :", mon_pid)
+
+variable cmd = "echo Bonjour depuis sous-processus HEXAL"
+variable res = processus.executer(cmd)
+afficher("Code retour processus :", res["code"], "| Sortie :", res["sortie"].nettoyer())
+
+# 3. Interopérabilité FFI native sécurisée
+afficher("Version ABI des extensions HEXAL :", ffi.version_abi())
+
+si systeme.os() == "windows" alors
+    variable k32 = ffi.charger("kernel32.dll")
+    variable a_sym = k32.contient("GetCurrentProcessId")
+    variable pid_ffi = k32.appeler_i64("GetCurrentProcessId")
+    afficher("FFI kernel32.GetCurrentProcessId =", pid_ffi, "| Symbole présent :", a_sym, "| Identique au PID :", pid_ffi == mon_pid)
+    k32.fermer()
+sinon
+    afficher("FFI prêt (chargez une bibliothèque .so ou .dylib selon votre OS).")
+fin

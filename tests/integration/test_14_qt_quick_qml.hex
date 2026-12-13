@@ -1,0 +1,50 @@
+# Test d'intégration 14 — Qt Quick / QML (creer_vue_qml + widget_qml + HexalQmlBridge)
+
+importer interface
+importer tests
+
+variable qml_src = """
+import QtQuick
+
+Rectangle {
+    width: 420; height: 220; color: "#141824"
+    property int compteur: 5
+    property string etiquette: "Init"
+    function additionner(a, b) {
+        compteur += a + b
+        return compteur
+    }
+    Text { text: etiquette + " : " + compteur; color: "white" }
+}
+"""
+
+variable vue = interface.creer_vue_qml(source = qml_src, titre = "Test QML", largeur = 420, hauteur = 220)
+tests.affirmer(vue.est_pret(), "QQuickView prête")
+
+vue.definir_propriete("etiquette", "HEXAL2")
+tests.affirmer_egal(vue.obtenir_propriete("etiquette"), "HEXAL2")
+
+variable recu = ""
+vue.connecter_signal("evt_test", fonction(payload)
+    recu = texte(payload)
+fin)
+
+variable fen = interface.creer_fenetre(titre = "Hôte QQuickWidget", largeur = 400, hauteur = 220, theme = "sombre")
+variable qw = interface.widget_qml(source = qml_src, largeur = 360, hauteur = 140)
+tests.affirmer(qw.est_pret(), "QQuickWidget prêt")
+fen.ajouter(qw)
+
+variable somme_qml = 0
+interface.differe(25, fonction()
+    vue.emettre_test("evt_test", "signal_ok")
+    somme_qml = vue.appeler_qml("additionner", 7, 8)
+    vue.fermer()
+    fen.fermer()
+    interface.quitter(0)
+fin)
+
+interface.lancer()
+tests.affirmer_egal(recu, "signal_ok")
+tests.affirmer_egal(somme_qml, 20)
+tests.affirmer_egal(vue.obtenir_propriete("compteur"), 20)
+afficher("OK_14_QT_QUICK_QML=", recu, somme_qml)

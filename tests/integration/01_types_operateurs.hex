@@ -1,0 +1,70 @@
+importer tests
+
+# 1. Types primitifs, conversions et littéraux
+variable i: entier = 42
+variable d: decimal = 3.5
+variable n: nombre = 10
+variable t: texte = "HEXAL"
+variable b: booleen = vrai
+variable opt: entier? = nul
+constante FACTEUR: entier = 100
+
+tests.affirmer_egal(0xFF, 255)
+tests.affirmer_egal(0b1010, 10)
+tests.affirmer_egal(1_000_000, 1000000)
+tests.affirmer_egal(type_de(i), "entier")
+tests.affirmer_egal(type_de(d), "decimal")
+tests.affirmer_egal(type_de(t), "texte")
+tests.affirmer_egal(type_de(b), "booleen")
+tests.affirmer_egal(type_de(opt), "nul")
+
+# 2. Priorités opératoires et opérateurs complets
+tests.affirmer_egal(2 + 3 * 4, 14)
+tests.affirmer_egal((2 + 3) * 4, 20)
+tests.affirmer_egal(2 ** 3 ** 2, 512)
+tests.affirmer_egal(17 // 5, 3)
+tests.affirmer_egal(17 % 5, 2)
+tests.affirmer_egal(7 / 2, 3.5)
+tests.affirmer_egal(-i, -42)
+tests.affirmer_egal("ha" * 3, "hahaha")
+tests.affirmer_egal([1, 2] + [3], [1, 2, 3])
+tests.affirmer_egal([0] * 3, [0, 0, 0])
+
+# 3. Coalescence nulle et ternaire
+tests.affirmer_egal(opt ?? 99, 99)
+opt = 7
+tests.affirmer_egal(opt ?? 99, 7)
+variable statut = "majeur" si i >= 18 sinon "mineur"
+tests.affirmer_egal(statut, "majeur")
+
+# 4. Affectations composées
+variable acc = 10
+acc += 5
+acc -= 3
+acc *= 4
+acc //= 6
+acc **= 2
+acc %= 50
+tests.affirmer_egal(acc, 14)
+
+# 5. Conversions explicites et f-strings
+tests.affirmer_egal(entier("123"), 123)
+tests.affirmer_egal(decimal("2.5"), 2.5)
+tests.affirmer_egal(texte(42), "42")
+tests.affirmer_egal(booleen(0), faux)
+tests.affirmer_egal(booleen("ok"), vrai)
+tests.affirmer_egal(f"Langage {t} v{1}.{0} = {FACTEUR}", "Langage HEXAL v1.0 = 100")
+
+# 6. Court-circuit logique
+variable appels = 0
+fonction effet() -> booleen
+    appels += 1
+    retourner vrai
+fin
+variable r1 = faux et effet()
+variable r2 = vrai ou effet()
+tests.affirmer_egal(r1, faux)
+tests.affirmer_egal(r2, vrai)
+tests.affirmer_egal(appels, 0, "Court-circuit et/ou")
+
+afficher("OK 01_types_operateurs")

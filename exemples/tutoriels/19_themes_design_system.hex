@@ -1,0 +1,58 @@
+# Tutoriel 19 : Système de design, thèmes sombre/clair et thèmes personnalisés
+importer interface
+importer systeme
+
+variable fenetre = interface.creer_fenetre(
+    titre = "Design System HEXAL 2.0",
+    largeur = 680,
+    hauteur = 380,
+    theme = "sombre"
+)
+
+variable carte = interface.carte(titre = "Personnalisation de l'apparence", espacement = 12, marges = 18)
+carte.definir_ombre(flou = 20, x = 0, y = 4, couleur = "#55000000")
+
+variable lbl = interface.texte("Thème actif : sombre", taille = 13, gras = vrai)
+variable ligne = interface.ligne(espacement = 10)
+variable b_sombre = interface.bouton("Sombre")
+variable b_clair = interface.bouton("Clair")
+variable b_emeraude = interface.bouton("Émeraude (personnalisé)")
+
+b_sombre.quand_clique(fonction()
+    interface.definir_theme("sombre")
+    lbl.definir_texte("Thème actif : sombre")
+fin)
+b_clair.quand_clique(fonction()
+    interface.definir_theme("clair")
+    lbl.definir_texte("Thème actif : clair")
+fin)
+b_emeraude.quand_clique(fonction()
+    interface.definir_theme({
+        "fond": "#06201c",
+        "surface": "#0b332d",
+        "texte": "#e6fffa",
+        "accent": "#10b981",
+        "bordure": "#134e4a",
+        "rayon": "12"
+    })
+    lbl.definir_texte("Thème actif : émeraude personnalisé")
+fin)
+
+ligne.ajouter(b_sombre)
+ligne.ajouter(b_clair)
+ligne.ajouter(b_emeraude)
+carte.ajouter(lbl)
+carte.ajouter(ligne)
+fenetre.ajouter(carte)
+
+si systeme.env("QT_QPA_PLATFORM") == "offscreen" ou "--auto-test" dans systeme.arguments() alors
+    interface.differe(20, fonction()
+        b_clair.cliquer()
+        b_emeraude.cliquer()
+        afficher("Tuto 19 OK :", lbl.obtenir_texte())
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

@@ -1,0 +1,36 @@
+# Tutoriel 09 — Gestionnaire de contacts avec validation regex et recherche
+
+importer regex
+
+structure Contact
+    nom: texte = ""
+    email: texte = ""
+    telephone: texte = ""
+
+    fonction est_valide() -> booleen
+        retourner regex.correspond("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", moi.email)
+    fin
+
+    fonction resume() -> texte
+        retourner f"{moi.nom} <{moi.email}> ({moi.telephone})"
+    fin
+fin
+
+variable carnet = [
+    Contact("Alice Martin", "alice@hexal.fr", "06-11-22-33-44"),
+    Contact("Bob Durand", "bob.durand@exemple.org", "06-55-66-77-88"),
+    Contact("Clara Petit", "email_invalide", "07-00-00-00-00"),
+    Contact("Aaron Leroy", "aaron@hexal.fr", "06-99-88-77-66")
+]
+
+afficher("=== Contacts valides ===")
+variable valides = carnet.filtrer((c) => c.est_valide())
+pour c dans valides faire
+    afficher("  *", c.resume())
+fin
+
+afficher("=== Domaine hexal.fr ===")
+variable equipe = valides.filtrer((c) => c.email.finit_par("@hexal.fr"))
+pour c dans equipe faire
+    afficher("  ->", c.nom)
+fin

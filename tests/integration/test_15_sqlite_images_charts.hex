@@ -1,0 +1,73 @@
+# Test d'intégration 15 — SQLite 3 réel, traitement d'images et graphiques 2D
+
+importer base_de_donnees
+importer images
+importer graphique
+importer fichiers
+importer systeme
+importer tests
+
+# 1. SQLite 3 (QSQLITE) : CRUD + transactions commit & rollback
+variable pilotes = base_de_donnees.pilotes()
+tests.affirmer("QSQLITE" dans pilotes, "Pilote QSQLITE requis")
+
+variable db = base_de_donnees.ouvrir(":memory:")
+db.executer("CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT, prix REAL)")
+db.executer("INSERT INTO items (nom, prix) VALUES (?, ?)", ["Clavier", 79.5])
+db.executer("INSERT INTO items (nom, prix) VALUES (?, ?)", ["Souris", 45.0])
+
+db.debut_transaction()
+db.executer("INSERT INTO items (nom, prix) VALUES (?, ?)", ["Annule", 999.0])
+db.annuler()
+
+db.debut_transaction()
+db.executer("UPDATE items SET prix = ? WHERE nom = ?", [85.0, "Clavier"])
+db.valider()
+
+variable lignes = db.requete("SELECT nom, prix FROM items ORDER BY prix DESC")
+tests.affirmer_egal(longueur(lignes), 2)
+tests.affirmer_egal(lignes[0]["nom"], "Clavier")
+tests.affirmer_egal(lignes[0]["prix"], 85.0)
+tests.affirmer("items" dans db.tables())
+db.fermer()
+
+# 2. Images QImage + QPainter
+variable img = images.creer(largeur = 120, hauteur = 80, couleur = "#112233")
+img.dessiner_rect(x = 10, y = 10, largeur = 40, hauteur = 40, couleur = "#4f7cff")
+img.dessiner_cercle(x = 80, y = 40, rayon = 18, couleur = "#22c55e")
+img.dessiner_texte(texte = "HX", x = 12, y = 70, couleur = "#ffffff", taille = 10)
+variable px = img.pixel(20, 20)
+tests.affirmer_egal(px["hex"], "#4f7cff")
+
+variable img_small = img.redimensionner(largeur = 60, hauteur = 40)
+tests.affirmer_egal(img_small.largeur(), 60)
+tests.affirmer_egal(img_small.hauteur(), 40)
+
+variable img_crop = img.rogner(x = 10, y = 10, largeur = 30, hauteur = 30)
+tests.affirmer_egal(img_crop.largeur(), 30)
+variable img_gray = img_crop.niveaux_gris()
+
+variable tmp_dir = systeme.repertoires()["temporaire"]
+variable p_img = fichiers.joindre_chemin(tmp_dir, "hx_test15_img.png")
+img_gray.sauvegarder(p_img)
+tests.affirmer(fichiers.existe(p_img) et fichiers.taille(p_img) > 50)
+fichiers.supprimer(p_img)
+
+# 3. Graphiques 2D & Charts + Export PNG
+variable cv = graphique.creer_canvas(largeur = 300, hauteur = 180, fond = "#141824")
+cv.rectangle(x = 10, y = 10, largeur = 80, hauteur = 50, couleur = "#4f7cff", rayon = 6)
+cv.cercle(x = 150, y = 60, rayon = 25, couleur = "#22c55e")
+cv.ligne(x1 = 10, y1 = 120, x2 = 280, y2 = 120, couleur = "#f59e0b", epaisseur = 2)
+cv.texte(texte = "Test Chart", x = 10, y = 160, couleur = "#ffffff", taille = 11)
+
+variable p_cv = fichiers.joindre_chemin(tmp_dir, "hx_test15_cv.png")
+tests.affirmer(cv.exporter_png(p_cv))
+tests.affirmer(fichiers.taille(p_cv) > 100)
+fichiers.supprimer(p_cv)
+
+variable bar = graphique.graphique_barres({"A": 10, "B": 25}, titre = "Bar")
+variable lin = graphique.graphique_ligne([10, 20, 15], titre = "Lin")
+variable pie = graphique.graphique_camembert({"X": 60, "Y": 40}, titre = "Pie")
+bar.mettre_a_jour_barres({"A": 30, "B": 40})
+
+afficher("OK_15_SQLITE_IMAGES_CHARTS=", longueur(lignes), px["hex"])

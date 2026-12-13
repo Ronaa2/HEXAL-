@@ -1,0 +1,291 @@
+# ============================================================================
+# HEXAL Calculator — Calculatrice graphique moderne Qt 6 (HEXAL 2.0.0)
+# ============================================================================
+importer interface
+importer systeme
+importer moteur_calcul
+
+variable theme_sombre = vrai
+variable saisie = "0"
+variable accumulateur: decimal = 0.0
+variable operateur = ""
+variable nouveau_nombre = vrai
+variable historique: liste = []
+
+variable fenetre = interface.creer_fenetre(
+    titre = "HEXAL Calculator 2.0",
+    largeur = 760,
+    hauteur = 540,
+    theme = "sombre"
+)
+
+# Barre supérieure (titre + bascule thème)
+variable entete = interface.ligne(espacement = 10)
+variable lbl_titre = interface.texte("HEXAL Calculator", taille = 15, gras = vrai)
+variable btn_theme = interface.bouton("Thème : Clair")
+entete.ajouter(lbl_titre, 1)
+entete.ajouter(btn_theme)
+fenetre.ajouter(entete)
+
+# Corps principal : Calculatrice à gauche, Historique à droite
+variable corps = interface.ligne(espacement = 14)
+
+variable panneau_calc = interface.carte(espacement = 10, marges = 14)
+variable lbl_expr = interface.texte("", taille = 10, couleur = "#8e9ec2")
+lbl_expr.definir_alignement("droite")
+variable ecran = interface.champ_texte("0", lecture_seule = vrai)
+ecran.definir_police("Consolas", 22, vrai)
+ecran.definir_alignement("droite")
+ecran.definir_taille_min(340, 56)
+panneau_calc.ajouter(lbl_expr)
+panneau_calc.ajouter(ecran)
+
+variable clavier = interface.grille(espacement = 8)
+panneau_calc.ajouter(clavier, 1)
+
+# Panneau Historique
+variable panneau_hist = interface.carte(titre = "Historique", espacement = 8, marges = 14)
+panneau_hist.definir_taille_min(240, 380)
+variable liste_hist = interface.liste()
+variable btn_vider_hist = interface.bouton("Effacer l'historique")
+panneau_hist.ajouter(liste_hist, 1)
+panneau_hist.ajouter(btn_vider_hist)
+
+corps.ajouter(panneau_calc, 3)
+corps.ajouter(panneau_hist, 2)
+fenetre.ajouter(corps, 1)
+
+# Fonctions de mise à jour UI
+fonction maj_ecran()
+    ecran.definir_texte(saisie)
+    si operateur != "" alors
+        lbl_expr.definir_texte(f"{moteur_calcul.formater_resultat(accumulateur)} {operateur}")
+    sinon
+        lbl_expr.definir_texte("")
+    fin
+fin
+
+fonction ajouter_historique(entree: texte)
+    historique.ajouter(entree)
+    liste_hist.ajouter_element(entree)
+    fenetre.definir_statut(f"Dernier calcul : {entree}")
+fin
+
+fonction animer_ecran()
+    ecran.animer(propriete = "opacite", debut = 0.72, valeur = 1.0, duree = 150, courbe = "ease_out")
+fin
+
+fonction saisir_chiffre(ch: texte)
+    si saisie.commence_par("Erreur") alors
+        saisie = "0"
+        nouveau_nombre = vrai
+    fin
+    si nouveau_nombre alors
+        si ch == "." alors
+            saisie = "0."
+        sinon
+            saisie = ch
+        fin
+        nouveau_nombre = faux
+    sinon
+        si ch == "." et saisie.contient(".") alors
+            retourner
+        fin
+        si saisie == "0" et ch != "." alors
+            saisie = ch
+        sinon
+            saisie = saisie + ch
+        fin
+    fin
+    maj_ecran()
+fin
+
+fonction choisir_operateur(op: texte)
+    essayer
+        variable courant: decimal = decimal(saisie)
+        si operateur != "" et non nouveau_nombre alors
+            accumulateur = moteur_calcul.calculer_operation(accumulateur, operateur, courant)
+            saisie = moteur_calcul.formater_resultat(accumulateur)
+        sinon
+            accumulateur = courant
+        fin
+        operateur = op
+        nouveau_nombre = vrai
+        maj_ecran()
+    attraper err
+        saisie = f"Erreur : {err.message}"
+        operateur = ""
+        nouveau_nombre = vrai
+        maj_ecran()
+    fin
+fin
+
+fonction evaluer()
+    si operateur == "" alors
+        retourner
+    fin
+    essayer
+        variable b: decimal = decimal(saisie)
+        variable res: decimal = moteur_calcul.calculer_operation(accumulateur, operateur, b)
+        variable res_txt: texte = moteur_calcul.formater_resultat(res)
+        ajouter_historique(f"{moteur_calcul.formater_resultat(accumulateur)} {operateur} {moteur_calcul.formater_resultat(b)} = {res_txt}")
+        saisie = res_txt
+        accumulateur = res
+        operateur = ""
+        nouveau_nombre = vrai
+        maj_ecran()
+        animer_ecran()
+    attraper err
+        saisie = f"Erreur : {err.message}"
+        operateur = ""
+        nouveau_nombre = vrai
+        maj_ecran()
+        fenetre.definir_statut(saisie)
+    fin
+fin
+
+fonction appliquer_unaire(op: texte, etiquette: texte)
+    essayer
+        variable x: decimal = decimal(saisie)
+        variable r: decimal = moteur_calcul.calculer_unaire(x, op)
+        variable rt: texte = moteur_calcul.formater_resultat(r)
+        ajouter_historique(f"{etiquette}({moteur_calcul.formater_resultat(x)}) = {rt}")
+        saisie = rt
+        nouveau_nombre = vrai
+        maj_ecran()
+        animer_ecran()
+    attraper err
+        saisie = f"Erreur : {err.message}"
+        nouveau_nombre = vrai
+        maj_ecran()
+    fin
+fin
+
+fonction reinitialiser()
+    saisie = "0"
+    accumulateur = 0.0
+    operateur = ""
+    nouveau_nombre = vrai
+    maj_ecran()
+fin
+
+fonction effacer_caractere()
+    si nouveau_nombre ou longueur(saisie) <= 1 alors
+        saisie = "0"
+        nouveau_nombre = vrai
+    sinon
+        saisie = saisie[0:longueur(saisie) - 1]
+    fin
+    maj_ecran()
+fin
+
+fonction basculer_theme()
+    theme_sombre = non theme_sombre
+    si theme_sombre alors
+        interface.definir_theme("sombre")
+        btn_theme.definir_texte("Thème : Clair")
+    sinon
+        interface.definir_theme("clair")
+        btn_theme.definir_texte("Thème : Sombre")
+    fin
+    btn_theme.animer(propriete = "opacite", debut = 0.5, valeur = 1.0, duree = 220, courbe = "ease_out")
+fin
+
+btn_theme.quand_clique(basculer_theme)
+btn_vider_hist.quand_clique(fonction()
+    historique.vider()
+    liste_hist.vider()
+    fenetre.definir_statut("Historique effacé.")
+fin)
+
+# Création dynamique du pavé de boutons
+variable boutons_map = {}
+
+fonction creer_touche(label: texte, ligne_idx: entier, col_idx: entier, action, style_extra: texte = "")
+    variable b = interface.bouton(label)
+    b.definir_taille_min(64, 48)
+    si style_extra != "" alors
+        b.definir_style(style_extra)
+    fin
+    b.quand_clique(fonction()
+        action()
+    fin)
+    clavier.ajouter_grille(b, ligne_idx, col_idx)
+    boutons_map[label] = b
+    retourner b
+fin
+
+variable style_op = "background-color: #6366f1; color: white; font-size: 13pt;"
+variable style_eq = "background-color: #10b981; color: white; font-size: 14pt;"
+variable style_ac = "background-color: #ef4444; color: white;"
+
+creer_touche("C",   0, 0, reinitialiser, style_ac)
+creer_touche("⌫",   0, 1, effacer_caractere, style_op)
+creer_touche("√",   0, 2, fonction() appliquer_unaire("racine", "√") fin, style_op)
+creer_touche("/",   0, 3, fonction() choisir_operateur("/") fin, style_op)
+
+creer_touche("7",   1, 0, fonction() saisir_chiffre("7") fin)
+creer_touche("8",   1, 1, fonction() saisir_chiffre("8") fin)
+creer_touche("9",   1, 2, fonction() saisir_chiffre("9") fin)
+creer_touche("*",   1, 3, fonction() choisir_operateur("*") fin, style_op)
+
+creer_touche("4",   2, 0, fonction() saisir_chiffre("4") fin)
+creer_touche("5",   2, 1, fonction() saisir_chiffre("5") fin)
+creer_touche("6",   2, 2, fonction() saisir_chiffre("6") fin)
+creer_touche("-",   2, 3, fonction() choisir_operateur("-") fin, style_op)
+
+creer_touche("1",   3, 0, fonction() saisir_chiffre("1") fin)
+creer_touche("2",   3, 1, fonction() saisir_chiffre("2") fin)
+creer_touche("3",   3, 2, fonction() saisir_chiffre("3") fin)
+creer_touche("+",   3, 3, fonction() choisir_operateur("+") fin, style_op)
+
+creer_touche("x²",  4, 0, fonction() appliquer_unaire("carre", "carre") fin, style_op)
+creer_touche("0",   4, 1, fonction() saisir_chiffre("0") fin)
+creer_touche(".",   4, 2, fonction() saisir_chiffre(".") fin)
+creer_touche("=",   4, 3, evaluer, style_eq)
+
+# Raccourcis clavier
+fenetre.raccourci("Return", evaluer)
+fenetre.raccourci("Escape", reinitialiser)
+fenetre.raccourci("Backspace", effacer_caractere)
+fenetre.raccourci("Ctrl+T", basculer_theme)
+fenetre.definir_statut("Prêt — Raccourcis : Entrée (=), Échap (C), Ctrl+T (Thème)")
+
+# Mode validation automatisée (--auto-test)
+si "--auto-test" dans systeme.arguments() alors
+    interface.differe(25, fonction()
+        boutons_map["7"].cliquer()
+        boutons_map["*"].cliquer()
+        boutons_map["6"].cliquer()
+        boutons_map["="].cliquer()
+        affirmer(ecran.obtenir_texte() == "42", "7 * 6 doit valoir 42")
+
+        boutons_map["+"].cliquer()
+        boutons_map["8"].cliquer()
+        boutons_map["="].cliquer()
+        affirmer(ecran.obtenir_texte() == "50", "42 + 8 doit valoir 50")
+
+        # Division par zéro -> message d'erreur propre sans crash
+        boutons_map["/"].cliquer()
+        boutons_map["0"].cliquer()
+        boutons_map["="].cliquer()
+        affirmer(ecran.obtenir_texte().contient("Erreur"), "Division par zéro gérée")
+
+        # Racine carrée
+        boutons_map["C"].cliquer()
+        boutons_map["9"].cliquer()
+        boutons_map["√"].cliquer()
+        affirmer(ecran.obtenir_texte() == "3", "racine(9) == 3")
+
+        # Thème & historique
+        btn_theme.cliquer()
+        affirmer(non theme_sombre, "Bascule thème clair")
+        affirmer(longueur(historique) == 3, "3 entrées d'historique attendues")
+
+        afficher("CALC_APP_OK=", ecran.obtenir_texte(), longueur(historique))
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

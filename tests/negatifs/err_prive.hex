@@ -1,0 +1,5 @@
+classe Coffre
+    prive code: entier = 1234
+fin
+variable c = Coffre()
+afficher(c.code)

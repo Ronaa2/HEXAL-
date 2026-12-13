@@ -1,0 +1,51 @@
+# Tutoriel 08 — Petit serveur HTTP multi-routes en HEXAL
+
+importer reseau
+importer json
+importer concurrence
+importer systeme
+
+variable visites: entier = 0
+
+fonction routeur(req)
+    visites += 1
+    variable chemin = req["chemin"]
+    selon chemin
+        cas "/" alors
+            retourner {
+                "statut": 200,
+                "type": "text/html; charset=utf-8",
+                "corps": "<h1>Bienvenue sur le serveur HTTP HEXAL 1.0 !</h1>"
+            }
+        cas "/statut" alors
+            retourner {
+                "statut": 200,
+                "type": "application/json; charset=utf-8",
+                "corps": json.serialiser({"serveur": "HEXAL 1.0", "visites": visites})
+            }
+        defaut
+            retourner {"statut": 404, "corps": f"Route introuvable : {chemin}"}
+    fin
+fin
+
+variable serveur = reseau.creer_serveur_http(0)
+variable port = reseau.port_serveur(serveur)
+afficher(f"Serveur HTTP HEXAL démarré sur http://127.0.0.1:{port}")
+
+variable worker = concurrence.lancer(fonction()
+    repeter 3 fois
+        reseau.servir_une_requete(serveur, routeur)
+    fin
+fin)
+
+systeme.dormir(40)
+variable r1 = reseau.get(f"http://127.0.0.1:{port}/")
+variable r2 = reseau.get(f"http://127.0.0.1:{port}/statut")
+variable r3 = reseau.get(f"http://127.0.0.1:{port}/inexistant")
+
+afficher(f"GET /        -> {r1[\"statut\"]} | {r1[\"corps\"]}")
+afficher(f"GET /statut  -> {r2[\"statut\"]} | {r2[\"corps\"]}")
+afficher(f"GET /inconnu -> {r3[\"statut\"]} | {r3[\"corps\"]}")
+
+concurrence.attendre(worker)
+reseau.fermer_serveur(serveur)

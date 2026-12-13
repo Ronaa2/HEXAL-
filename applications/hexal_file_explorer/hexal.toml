@@ -1,0 +1,13 @@
+[projet]
+nom = "HEXAL_File_Explorer"
+version = "2.0.0"
+description = "Explorateur de fichiers graphique Qt 6 écrit en HEXAL 2.0"
+auteur = "HEXAL Team"
+point_entree = "src/principal.hex"
+type = "executable"
+
+[compilation]
+optimisation = "release"
+cible = "windows-x64"
+
+[dependances]

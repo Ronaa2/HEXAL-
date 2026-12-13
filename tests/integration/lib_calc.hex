@@ -1,0 +1,18 @@
+# Module utilitaire local importé par 11_modules_multi.hex
+
+constante VERSION_LIB: texte = "1.0"
+
+fonction addition_ponderee(a: entier, b: entier, poids: entier = 2) -> entier
+    retourner a + b * poids
+fin
+
+classe CompteurModule
+    public valeur: entier = 0
+    constructeur(init: entier)
+        moi.valeur = init
+    fin
+    fonction incrementer(pas: entier = 1) -> entier
+        moi.valeur += pas
+        retourner moi.valeur
+    fin
+fin

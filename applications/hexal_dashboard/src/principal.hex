@@ -1,0 +1,204 @@
+# ============================================================================
+# HEXAL Dashboard — Tableau de bord analytique Qt 6 + Qt Quick (HEXAL 2.0.0)
+# ============================================================================
+importer interface
+importer graphique
+importer math
+importer systeme
+importer fichiers
+
+variable fenetre = interface.creer_fenetre(
+    titre = "HEXAL Dashboard 2.0 — Analytique & Télémétrie",
+    largeur = 1120,
+    hauteur = 700,
+    theme = "sombre"
+)
+
+variable nb_cycles = 1
+variable donnees_ventes = {"Jan": 42, "Fév": 58, "Mar": 64, "Avr": 71, "Mai": 89, "Juin": 96}
+variable donnees_trafic = {"Lun": 120, "Mar": 165, "Mer": 148, "Jeu": 210, "Ven": 245, "Sam": 190}
+variable donnees_repart = {"Bureau Qt 6": 45, "CLI Natif": 30, "Serveur HTTP": 15, "Scripts": 10}
+
+# Mise en page principale : barre latérale + contenu principal
+variable layout_principal = interface.ligne(espacement = 14)
+
+# Barre latérale de navigation
+variable sidebar = interface.carte(titre = "Navigation", espacement = 8, marges = 14)
+sidebar.definir_taille_fixe(210, 0)
+variable btn_nav_vue = interface.bouton("Vue d'ensemble")
+variable btn_nav_stats = interface.bouton("Tendances & Parts")
+variable btn_nav_sys = interface.bouton("Système & Matériel")
+variable btn_actualiser = interface.bouton("Actualiser données")
+btn_actualiser.definir_style("background-color: #10b981; color: white;")
+sidebar.ajouter(btn_nav_vue)
+sidebar.ajouter(btn_nav_stats)
+sidebar.ajouter(btn_nav_sys)
+sidebar.ajouter_etirement(1)
+sidebar.ajouter(btn_actualiser)
+
+# Colonne de droite (bannière QML + pages empilées)
+variable zone_droite = interface.colonne(espacement = 12)
+
+# Bannière Qt Quick / QML intégrée dans l'interface Qt Widgets !
+variable qml_source = """
+import QtQuick
+Rectangle {
+    width: 680; height: 74; radius: 12
+    gradient: Gradient {
+        orientation: Gradient.Horizontal
+        GradientStop { position: 0.0; color: "#2563eb" }
+        GradientStop { position: 1.0; color: "#7c3aed" }
+    }
+    property string statut: "Système opérationnel · HEXAL 2.0"
+    property int actualisations: 1
+    Row {
+        anchors.fill: parent; anchors.margins: 16; spacing: 18
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            Text { text: "HEXAL Analytics Studio"; color: "#ffffff"; font.pixelSize: 18; font.bold: true }
+            Text { text: statut + " (cycle #" + actualisations + ")"; color: "#dbeafe"; font.pixelSize: 12 }
+        }
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter; width: 148; height: 34; radius: 8; color: "#ffffff"
+            Text { anchors.centerIn: parent; text: "Actualiser (QML)"; color: "#1e3a8a"; font.bold: true; font.pixelSize: 12 }
+            MouseArea { anchors.fill: parent; onClicked: hexal.emettre("actualiser_depuis_qml", actualisations + 1) }
+        }
+    }
+}
+"""
+variable banniere_qml = interface.widget_qml(qml_source, largeur = 680, hauteur = 76)
+banniere_qml.definir_taille_max(1600, 82)
+zone_droite.ajouter(banniere_qml)
+
+variable pages = interface.pile_vues()
+zone_droite.ajouter(pages, 1)
+
+# --- PAGE 0 : Vue d'ensemble (Cartes KPI + Graphique barres) ---
+variable page_vue = interface.colonne(espacement = 12)
+variable ligne_kpi = interface.ligne(espacement = 12)
+
+variable c_rev = interface.carte(titre = "Revenus mensuels")
+variable kpi_rev = interface.texte("420 k€", taille = 20, gras = vrai, couleur = "#4f7cff")
+c_rev.ajouter(kpi_rev)
+
+variable c_util = interface.carte(titre = "Utilisateurs actifs")
+variable kpi_util = interface.texte("1 078", taille = 20, gras = vrai, couleur = "#22c55e")
+c_util.ajouter(kpi_util)
+
+variable c_perf = interface.carte(titre = "Temps de compilation")
+variable kpi_perf = interface.texte("8 ms", taille = 20, gras = vrai, couleur = "#f59e0b")
+c_perf.ajouter(kpi_perf)
+
+ligne_kpi.ajouter(c_rev, 1)
+ligne_kpi.ajouter(c_util, 1)
+ligne_kpi.ajouter(c_perf, 1)
+page_vue.ajouter(ligne_kpi)
+
+variable chart_barres = graphique.graphique_barres(
+    donnees = donnees_ventes,
+    titre = "Progression des projets HEXAL (Jan - Juin)",
+    couleur = "#4f7cff",
+    largeur = 760,
+    hauteur = 320
+)
+page_vue.ajouter(chart_barres, 1)
+pages.ajouter_page(page_vue)
+
+# --- PAGE 1 : Tendances & Répartition (Courbe + Camembert) ---
+variable page_stats = interface.ligne(espacement = 12)
+variable chart_ligne = graphique.graphique_ligne(
+    donnees = donnees_trafic,
+    titre = "Activité hebdomadaire",
+    couleur = "#22c55e",
+    largeur = 420,
+    hauteur = 340
+)
+variable chart_pie = graphique.graphique_camembert(
+    donnees = donnees_repart,
+    titre = "Répartition des usages HEXAL",
+    largeur = 420,
+    hauteur = 340
+)
+page_stats.ajouter(chart_ligne, 1)
+page_stats.ajouter(chart_pie, 1)
+pages.ajouter_page(page_stats)
+
+# --- PAGE 2 : Informations système en direct ---
+variable page_sys = interface.carte(titre = "Télémétrie du poste de travail", espacement = 10, marges = 18)
+variable mat = systeme.infos_materiel()
+variable lbl_os = interface.texte(f"Système : {systeme.os()} ({systeme.architecture()})", taille = 12)
+variable lbl_cpu = interface.texte(f"Cœurs CPU détectés : {mat['coeurs_cpu']}", taille = 12)
+variable lbl_ram = interface.texte(f"Mémoire vive : {mat['memoire_libre_mo']} Mo libres / {mat['memoire_totale_mo']} Mo au total", taille = 12)
+variable prog_ram = interface.barre_progression(0, 0, 100)
+si mat["memoire_totale_mo"] > 0 alors
+    variable pct = math.arrondi(((mat["memoire_totale_mo"] - mat["memoire_libre_mo"]) * 100.0) / mat["memoire_totale_mo"])
+    prog_ram.definir_valeur(pct)
+fin
+page_sys.ajouter(lbl_os)
+page_sys.ajouter(lbl_cpu)
+page_sys.ajouter(lbl_ram)
+page_sys.ajouter(prog_ram)
+page_sys.ajouter_etirement(1)
+pages.ajouter_page(page_sys)
+
+layout_principal.ajouter(sidebar)
+layout_principal.ajouter(zone_droite, 1)
+fenetre.ajouter(layout_principal, 1)
+
+# Actions & Animations
+fonction aller_page(idx: entier, nom_page: texte)
+    pages.changer_page(idx)
+    pages.animer(propriete = "opacite", debut = 0.55, valeur = 1.0, duree = 220, courbe = "ease_out")
+    fenetre.definir_statut(f"Section active : {nom_page}")
+fin
+
+fonction actualiser_donnees()
+    nb_cycles += 1
+    donnees_ventes["Juin"] = donnees_ventes["Juin"] + 7
+    donnees_trafic["Ven"] = donnees_trafic["Ven"] + 15
+    chart_barres.mettre_a_jour_barres(donnees_ventes, f"Progression des projets HEXAL (cycle #{nb_cycles})", "#4f7cff")
+    chart_ligne.mettre_a_jour_ligne(donnees_trafic, f"Activité hebdomadaire (cycle #{nb_cycles})", "#22c55e")
+    kpi_rev.definir_texte(f"{420 + nb_cycles * 12} k€")
+    kpi_util.definir_texte(f"{1078 + nb_cycles * 25}")
+    banniere_qml.definir_propriete("actualisations", nb_cycles)
+    c_rev.animer(propriete = "opacite", debut = 0.65, valeur = 1.0, duree = 200, courbe = "ease_out")
+    fenetre.definir_statut(f"Données actualisées (cycle #{nb_cycles})")
+fin
+
+btn_nav_vue.quand_clique(fonction() aller_page(0, "Vue d'ensemble") fin)
+btn_nav_stats.quand_clique(fonction() aller_page(1, "Tendances & Parts") fin)
+btn_nav_sys.quand_clique(fonction() aller_page(2, "Système & Matériel") fin)
+btn_actualiser.quand_clique(actualiser_donnees)
+
+banniere_qml.connecter_signal("actualiser_depuis_qml", fonction(v)
+    actualiser_donnees()
+fin)
+
+# Mode validation automatisée (--auto-test)
+si "--auto-test" dans systeme.arguments() alors
+    interface.differe(30, fonction()
+        affirmer(pages.page_courante() == 0, "Page initiale 0")
+        btn_nav_stats.cliquer()
+        affirmer(pages.page_courante() == 1, "Navigation page 1")
+        btn_nav_sys.cliquer()
+        affirmer(pages.page_courante() == 2, "Navigation page 2")
+        btn_nav_vue.cliquer()
+
+        # Déclencher actualisation via bouton Qt Widgets ET via signal QML !
+        btn_actualiser.cliquer()
+        banniere_qml.emettre_test("actualiser_depuis_qml", 3)
+        affirmer(nb_cycles == 3, "3 cycles après actualisations")
+
+        # Export PNG d'un graphique
+        variable png_tmp = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_dash_test.png")
+        affirmer(chart_barres.exporter_png(png_tmp), "Export PNG du graphique")
+        affirmer(fichiers.existe(png_tmp) et fichiers.taille(png_tmp) > 500, "PNG non vide")
+        fichiers.supprimer(png_tmp)
+
+        afficher("DASHBOARD_APP_OK=", nb_cycles, pages.page_courante())
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

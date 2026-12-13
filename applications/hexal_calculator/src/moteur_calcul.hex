@@ -1,0 +1,51 @@
+# Moteur de calcul sécurisé pour HEXAL Calculator (100% HEXAL 2.0)
+importer math
+
+fonction formater_resultat(val: decimal) -> texte
+    variable entier_proche: entier = math.arrondi(val)
+    si math.abs(val - entier_proche) < 0.0000000001 alors
+        retourner texte(entier_proche)
+    fin
+    retourner texte(math.arrondi(val, 8))
+fin
+
+fonction calculer_operation(a: decimal, op: texte, b: decimal) -> decimal
+    selon op
+        cas "+" alors
+            retourner a + b
+        cas "-" alors
+            retourner a - b
+        cas "*" alors
+            retourner a * b
+        cas "/" alors
+            si b == 0.0 alors
+                lever ErreurDivisionZero("Division par zéro impossible")
+            fin
+            retourner a / b
+        cas "^" alors
+            retourner math.puissance(a, b)
+        defaut
+            lever ErreurValeur(f"Opérateur inconnu : {op}")
+    fin
+fin
+
+fonction calculer_unaire(a: decimal, op: texte) -> decimal
+    selon op
+        cas "racine" alors
+            si a < 0.0 alors
+                lever ErreurValeur("Racine carrée d'un nombre négatif")
+            fin
+            retourner math.racine(a)
+        cas "carre" alors
+            retourner a * a
+        cas "inverse" alors
+            si a == 0.0 alors
+                lever ErreurDivisionZero("Inverse de zéro impossible")
+            fin
+            retourner 1.0 / a
+        cas "signe" alors
+            retourner -a
+        defaut
+            retourner a
+    fin
+fin

@@ -1,0 +1,13 @@
+[projet]
+nom = "HEXAL_3D_Studio"
+version = "3.0.0"
+description = "Studio de démonstration 3D OpenGL/Qt 6 modulaire écrit en HEXAL 3.0"
+auteur = "HEXAL Team"
+point_entree = "src/principal.hex"
+type = "executable"
+
+[compilation]
+optimisation = "release"
+cible = "windows-x64"
+
+[dependances]

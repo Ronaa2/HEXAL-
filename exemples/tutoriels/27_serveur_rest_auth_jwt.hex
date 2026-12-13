@@ -1,0 +1,71 @@
+# Tutoriel 27 — Serveur API REST natif, middlewares et authentification JWT (HEXAL 3.0)
+
+importer serveur
+importer auth
+importer reseau
+importer concurrence
+
+# Le secret est généré ou fourni par l'environnement (jamais codé en dur en production)
+variable cle_session = auth.pkce_generer()["verifieur"]
+
+variable app = serveur.creer()
+
+# Middleware d'authentification Bearer JWT (retourne nul pour laisser passer)
+app.utiliser(fonction(req)
+    si req["chemin"] == "/api/sante" alors
+        retourner nul
+    fin
+    variable auth_hdr = req["entetes"].obtenir("authorization", "")
+    si non auth_hdr.commence_par("Bearer ") alors
+        retourner serveur.reponse_erreur("Jeton Bearer requis", 401)
+    fin
+    variable jeton = auth_hdr[7:]
+    variable verif = auth.jwt_verifier(jeton, cle_session)
+    si non verif["valide"] alors
+        retourner serveur.reponse_erreur(verif["erreur"], 403)
+    fin
+    retourner nul
+fin)
+
+app.get("/api/sante", fonction(req)
+    retourner serveur.reponse_json({"statut": "ok", "version": "3.0.0"})
+fin)
+
+app.get("/api/utilisateurs/:id", fonction(req)
+    retourner serveur.reponse_json({
+        "id": req["params"]["id"],
+        "role": req["parametres"].obtenir("role", "membre")
+    })
+fin)
+
+variable port = app.ecouter(0)
+afficher("Serveur REST HEXAL en écoute sur le port", port)
+
+# On traite 2 requêtes dans un fil séparé
+variable tache_srv = concurrence.lancer(fonction()
+    app.servir_une()
+    app.servir_une()
+    retourner vrai
+fin)
+
+# 1. Requête publique /api/sante
+variable r1 = reseau.get(f"http://127.0.0.1:{port}/api/sante")
+affirmer(r1.succes, "La requête /api/sante doit réussir")
+variable j1 = r1.json()
+afficher("Santé API :", j1["statut"], j1["version"])
+
+# 2. Requête authentifiée avec JWT HS256 signé
+variable jwt = auth.jwt_creer({"sub": "42", "nom": "Ada"}, cle_session, 300)
+variable r2 = reseau.get(
+    f"http://127.0.0.1:{port}/api/utilisateurs/42",
+    params = {"role": "architecte"},
+    entetes = {"Authorization": "Bearer " + jwt}
+)
+affirmer(r2.succes, "La requête authentifiée JWT doit réussir")
+variable j2 = r2.json()
+affirmer(j2["id"] == "42" et j2["role"] == "architecte", "Paramètres REST corrects")
+afficher("Utilisateur authentifié :", j2["id"], "— rôle :", j2["role"])
+
+concurrence.attendre(tache_srv)
+app.fermer()
+afficher("Tutoriel 27 réussi !")

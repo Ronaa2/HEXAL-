@@ -1,0 +1,230 @@
+# ============================================================================
+# HEXAL Notes — Éditeur de notes multi-documents Qt 6 (HEXAL 2.0.0)
+# ============================================================================
+importer interface
+importer fichiers
+importer notifications
+importer presse_papiers
+importer systeme
+
+variable fenetre = interface.creer_fenetre(
+    titre = "HEXAL Notes 2.0",
+    largeur = 960,
+    hauteur = 640,
+    theme = "sombre"
+)
+
+variable documents: liste = [] # liste de dicts {titre, chemin, editeur}
+variable compteur_doc = 0
+variable theme_actuel = "sombre"
+
+# Barre de menus & barre d'outils
+variable barre_menus = fenetre.barre_menus()
+variable menu_fichier = barre_menus.ajouter_menu("Fichier")
+variable menu_affichage = barre_menus.ajouter_menu("Affichage")
+variable barre_outils = fenetre.ajouter_barre_outils("Actions")
+
+# Barre de recherche
+variable ligne_rech = interface.ligne(espacement = 8)
+variable champ_rech = interface.champ_texte("", placeholder = "Rechercher dans la note active...")
+variable btn_rech = interface.bouton("Chercher")
+variable lbl_stats = interface.texte("0 mots · 0 caractères", taille = 10, couleur = "#8e9ec2")
+ligne_rech.ajouter(champ_rech, 1)
+ligne_rech.ajouter(btn_rech)
+ligne_rech.ajouter(lbl_stats)
+fenetre.ajouter(ligne_rech)
+
+# Conteneur à onglets
+variable onglets = interface.onglets(fermables = vrai)
+fenetre.ajouter(onglets, 1)
+
+fonction document_actif()
+    variable idx = onglets.onglet_courant()
+    si idx >= 0 et idx < longueur(documents) alors
+        retourner documents[idx]
+    fin
+    retourner nul
+fin
+
+fonction maj_statistiques()
+    variable doc = document_actif()
+    si doc == nul alors
+        lbl_stats.definir_texte("Aucun document")
+        retourner
+    fin
+    variable contenu: texte = doc["editeur"].obtenir_texte()
+    variable nb_cars = longueur(contenu)
+    variable nb_mots = 0
+    si contenu.nettoyer() != "" alors
+        variable morceaux = contenu.nettoyer().decouper(" ")
+        pour m dans morceaux faire
+            si m.nettoyer() != "" alors
+                nb_mots += 1
+            fin
+        fin
+    fin
+    lbl_stats.definir_texte(f"{nb_mots} mots · {nb_cars} caractères")
+fin
+
+fonction creer_nouvelle_note(titre_init: texte = "", contenu_init: texte = "", chemin_init: texte = "")
+    compteur_doc += 1
+    variable titre_doc = titre_init si titre_init != "" sinon f"Note {compteur_doc}"
+    variable editeur = interface.zone_texte(contenu_init, placeholder = "Écrivez votre note ici...")
+    editeur.definir_police("Consolas", 11, faux)
+    editeur.quand_change(fonction(t)
+        maj_statistiques()
+    fin)
+    variable idx = onglets.ajouter_onglet(titre_doc, editeur)
+    documents.ajouter({"titre": titre_doc, "chemin": chemin_init, "editeur": editeur})
+    onglets.definir_onglet(idx)
+    maj_statistiques()
+    fenetre.definir_statut(f"Document ouvert : {titre_doc}")
+    retourner editeur
+fin
+
+fonction sauvegarder_vers(chemin: texte) -> booleen
+    variable doc = document_actif()
+    si doc == nul ou chemin == "" alors
+        retourner faux
+    fin
+    essayer
+        fichiers.ecrire(chemin, doc["editeur"].obtenir_texte())
+        doc["chemin"] = chemin
+        doc["titre"] = fichiers.nom_fichier(chemin)
+        onglets.definir_titre_onglet(onglets.onglet_courant(), doc["titre"])
+        fenetre.definir_statut(f"Enregistré : {chemin}")
+        notifications.envoyer("HEXAL Notes", f"Note enregistrée : {doc['titre']}")
+        retourner vrai
+    attraper err
+        fenetre.definir_statut(f"Erreur sauvegarde : {err.message}")
+        retourner faux
+    fin
+fin
+
+fonction sauvegarder_note()
+    variable doc = document_actif()
+    si doc == nul alors retornar_rien() fin
+    si doc["chemin"] != "" alors
+        sauvegarder_vers(doc["chemin"])
+    sinon
+        variable p = interface.dialogue_fichier_enregistrer("Enregistrer la note", "", "Notes (*.txt *.md);;Tous (*.*)")
+        si p != "" alors
+            sauvegarder_vers(p)
+        fin
+    fin
+fin
+
+fonction retornar_rien()
+fin
+
+fonction charger_depuis(chemin: texte) -> booleen
+    si chemin == "" ou non fichiers.existe(chemin) alors
+        retourner faux
+    fin
+    variable contenu = fichiers.lire(chemin)
+    creer_nouvelle_note(fichiers.nom_fichier(chemin), contenu, chemin)
+    retourner vrai
+fin
+
+fonction ouvrir_note()
+    variable p = interface.dialogue_fichier_ouvrir("Ouvrir une note", "", "Notes (*.txt *.md);;Tous (*.*)")
+    si p != "" alors
+        charger_depuis(p)
+    fin
+fin
+
+fonction chercher_texte() -> booleen
+    variable doc = document_actif()
+    variable motif = champ_rech.obtenir_texte()
+    si doc == nul ou motif == "" alors
+        retourner faux
+    fin
+    variable trouve = doc["editeur"].chercher(motif)
+    si trouve alors
+        fenetre.definir_statut(f"Occurrence trouvée : '{motif}'")
+    sinon
+        fenetre.definir_statut(f"Aucune occurrence trouvée pour '{motif}'")
+    fin
+    retourner trouve
+fin
+
+fonction changer_theme(nom_theme: texte)
+    theme_actuel = nom_theme
+    si nom_theme == "ocean" alors
+        interface.definir_theme({
+            "fond": "#0f172a",
+            "surface": "#1e293b",
+            "texte": "#f1f5f9",
+            "accent": "#06b6d4",
+            "bordure": "#334155",
+            "rayon": "10"
+        })
+    sinon
+        interface.definir_theme(nom_theme)
+    fin
+    fenetre.definir_statut(f"Thème appliqué : {nom_theme}")
+fin
+
+# Actions des menus et de la barre d'outils
+menu_fichier.ajouter_action("Nouvelle note", fonction() creer_nouvelle_note() fin, "Ctrl+N")
+menu_fichier.ajouter_action("Ouvrir...", ouvrir_note, "Ctrl+O")
+menu_fichier.ajouter_action("Enregistrer", sauvegarder_note, "Ctrl+S")
+menu_fichier.ajouter_separateur()
+menu_fichier.ajouter_action("Quitter", fonction() interface.quitter(0) fin, "Ctrl+Q")
+
+menu_affichage.ajouter_action("Thème Sombre", fonction() changer_theme("sombre") fin)
+menu_affichage.ajouter_action("Thème Clair", fonction() changer_theme("clair") fin)
+menu_affichage.ajouter_action("Thème Océan (personnalisé)", fonction() changer_theme("ocean") fin)
+
+barre_outils.ajouter_action("Nouveau", fonction() creer_nouvelle_note() fin)
+barre_outils.ajouter_action("Ouvrir", ouvrir_note)
+barre_outils.ajouter_action("Enregistrer", sauvegarder_note)
+barre_outils.ajouter_separateur()
+barre_outils.ajouter_action("Copier tout", fonction()
+    variable doc = document_actif()
+    si doc != nul alors
+        presse_papiers.copier(doc["editeur"].obtenir_texte())
+        fenetre.definir_statut("Contenu copié dans le presse-papiers.")
+    fin
+fin)
+barre_outils.ajouter_action("Thème Océan", fonction() changer_theme("ocean") fin)
+
+btn_rech.quand_clique(fonction() chercher_texte() fin)
+champ_rech.quand_valide(fonction(t) chercher_texte() fin)
+onglets.quand_change(fonction(i) maj_statistiques() fin)
+fenetre.raccourci("Ctrl+F", fonction() champ_rech.focus() fin)
+
+# Note initiale
+creer_nouvelle_note("Bienvenue", "Bienvenue dans HEXAL Notes 2.0 !\n\nVous pouvez créer plusieurs onglets, rechercher et sauvegarder vos notes.")
+
+# Mode validation automatisée (--auto-test)
+si "--auto-test" dans systeme.arguments() alors
+    interface.differe(25, fonction()
+        variable ed2 = creer_nouvelle_note("Projet", "HEXAL 2.0 intègre Qt 6 et le compilateur natif x86-64.")
+        affirmer(onglets.nombre_onglets() == 2, "2 onglets attendus")
+
+        variable tmp_dir = systeme.repertoires()["temporaire"]
+        variable tmp_note = fichiers.joindre_chemin(tmp_dir, "hexal_notes_autotest.txt")
+        affirmer(sauvegarder_vers(tmp_note), "Sauvegarde note")
+        affirmer(fichiers.existe(tmp_note), "Fichier sauvegardé existant")
+
+        # Recherche dans le document actif
+        champ_rech.definir_texte("Qt 6")
+        affirmer(chercher_texte(), "Recherche de 'Qt 6' réussie")
+
+        # Rechargement dans un nouvel onglet
+        affirmer(charger_depuis(tmp_note), "Rechargement note")
+        affirmer(onglets.nombre_onglets() == 3, "3 onglets après ouverture")
+
+        # Thème personnalisé
+        changer_theme("ocean")
+        affirmer(theme_actuel == "ocean", "Thème personnalisé appliqué")
+
+        fichiers.supprimer(tmp_note)
+        afficher("NOTES_APP_OK=", onglets.nombre_onglets(), theme_actuel)
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

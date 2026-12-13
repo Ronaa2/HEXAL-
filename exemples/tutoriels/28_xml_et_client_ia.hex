@@ -1,0 +1,50 @@
+# Tutoriel 28 — Analyse XML native et outils IA / SSE (HEXAL 3.0)
+
+importer xml
+importer ia
+importer json
+
+# 1. Analyse et sérialisation XML 1.0
+variable source_xml = """<catalogue version="3.0">
+  <module nom="serveur">API REST native</module>
+  <module nom="graphique3d">Moteur OpenGL 3D</module>
+  <module nom="ia">Connecteurs LLM &amp; MCP</module>
+</catalogue>"""
+
+variable doc = xml.analyser(source_xml)
+variable modules = xml.chercher_tout(doc, "module")
+afficher("Modules trouvés dans XML :", longueur(modules))
+affirmer(longueur(modules) == 3, "3 modules XML attendus")
+affirmer(modules[2]["texte"] == "Connecteurs LLM & MCP", "Entité XML &amp; décodée")
+
+variable xml_propre = xml.serialiser(doc, indenter = vrai)
+affirmer(xml_propre.contient("<catalogue"), "Sérialisation XML valide")
+
+# 2. Construction de conversations IA et schémas d'outils
+variable conv = ia.conversation("Tu es un expert du langage HEXAL 3.0.")
+conv.ajouter("user", "Comment créer une scène 3D ?")
+conv.ajouter("assistant", "Utilise importer graphique3d puis graphique3d.creer_scene().")
+affirmer(conv.longueur() == 3, "3 messages dans la conversation (système + 2 tours)")
+
+variable outil_calc = ia.outil(
+    "calculer_surface",
+    "Calcule l'aire d'un rectangle",
+    {"largeur": "nombre", "hauteur": "nombre"}
+)
+variable req_openai = ia.construire_requete_openai("gpt-4o-mini", conv.messages(), [outil_calc])
+variable req_gemini = ia.construire_requete_gemini("gemini-2.0-flash", conv.messages(), "Assistant HEXAL")
+variable req_claude = ia.construire_requete_anthropic("claude-3-5-sonnet-latest", conv.messages(), "Assistant HEXAL", 512)
+
+affirmer(req_openai["model"] == "gpt-4o-mini", "Requête OpenAI formée")
+affirmer(longueur(req_gemini["contents"]) >= 2, "Requête Gemini formée")
+affirmer(req_claude["max_tokens"] == 512, "Requête Anthropic formée")
+
+# 3. Analyse d'un flux streaming Server-Sent Events (SSE)
+variable flux = "event: delta\ndata: {\"texte\":\"Bonjour \"}\n\nevent: delta\ndata: {\"texte\":\"HEXAL 3.0\"}\n\ndata: [DONE]\n"
+variable evenements = ia.analyser_flux_sse(flux)
+affirmer(longueur(evenements) == 3, "3 événements SSE analysés")
+variable phrase = evenements[0]["json"]["texte"] + evenements[1]["json"]["texte"]
+afficher("Flux SSE reconstitué :", phrase)
+affirmer(phrase == "Bonjour HEXAL 3.0", "Reconstitution SSE exacte")
+
+afficher("Tutoriel 28 réussi !")

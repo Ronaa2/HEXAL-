@@ -1,0 +1,264 @@
+{
+  "name": "hexal-language",
+  "displayName": "HEXAL — Langage de programmation français (3.0)",
+  "description": "Environnement complet pour HEXAL 3.0.0 : LSP natif, débogueur DAP, serveur MCP pour IA, diagnostics multilingues intelligents, analyseur de sécurité, aperçu graphique Qt 6 & 3D OpenGL, coloration syntaxique et compilation native x86-64.",
+  "version": "3.0.0",
+  "publisher": "hexal-project",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Debuggers",
+    "Linters",
+    "Formatters",
+    "Snippets"
+  ],
+  "keywords": [
+    "hexal",
+    "french",
+    "francais",
+    "compiler",
+    "lsp",
+    "dap",
+    "qt6",
+    "gui",
+    "3d",
+    "mcp",
+    "ai"
+  ],
+  "activationEvents": [
+    "onLanguage:hexal",
+    "onDebugResolve:hexal",
+    "workspaceContains:hexal.toml"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "hexal",
+        "aliases": ["HEXAL", "hexal"],
+        "extensions": [".hex"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "hexal",
+        "scopeName": "source.hexal",
+        "path": "./syntaxes/hexal.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "hexal",
+        "path": "./snippets/hexal.json"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "hexal",
+        "label": "Débogueur HEXAL 3.0 (DAP)",
+        "languages": ["hexal"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Chemin absolu vers le fichier .hex à déboguer.",
+                "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Arguments de ligne de commande transmis au programme.",
+                "default": []
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Mettre en pause dès la première ligne exécutée.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "hexal",
+            "request": "launch",
+            "name": "Déboguer le fichier HEXAL actif",
+            "program": "${file}",
+            "stopOnEntry": false
+          }
+        ]
+      }
+    ],
+    "breakpoints": [
+      { "language": "hexal" }
+    ],
+    "commands": [
+      {
+        "command": "hexal.lancerFichier",
+        "title": "HEXAL : lancer le fichier",
+        "icon": "$(play)"
+      },
+      {
+        "command": "hexal.deboguerFichier",
+        "title": "HEXAL : déboguer le fichier (DAP)",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "hexal.apercuGraphique",
+        "title": "HEXAL : aperçu graphique en direct (Qt 6)",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "hexal.lancerTerminal",
+        "title": "HEXAL : lancer dans le terminal intégré",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "hexal.verifierFichier",
+        "title": "HEXAL : vérifier le fichier",
+        "icon": "$(check)"
+      },
+      {
+        "command": "hexal.compilerFichier",
+        "title": "HEXAL : compiler en exécutable natif",
+        "icon": "$(package)"
+      },
+      {
+        "command": "hexal.construireProjet",
+        "title": "HEXAL : construire le projet (hexal.toml)"
+      },
+      {
+        "command": "hexal.publierProjet",
+        "title": "HEXAL : publier / empaqueter l'application distribuable"
+      },
+      {
+        "command": "hexal.nettoyerProjet",
+        "title": "HEXAL : nettoyer dist/ et artefacts temporaires"
+      },
+      {
+        "command": "hexal.nouveauProjet",
+        "title": "HEXAL : créer un nouveau projet (modèles 3.0)"
+      },
+      {
+        "command": "hexal.diagnostic",
+        "title": "HEXAL : diagnostic de l'environnement"
+      },
+      {
+        "command": "hexal.securite",
+        "title": "HEXAL : analyse de sécurité statique"
+      },
+      {
+        "command": "hexal.corriger",
+        "title": "HEXAL : proposer des corrections automatiques"
+      },
+      {
+        "command": "hexal.executerTests",
+        "title": "HEXAL : exécuter les tests"
+      },
+      {
+        "command": "hexal.inspecterIR",
+        "title": "HEXAL : inspecter HEXAL IR et assembleur x86-64"
+      },
+      {
+        "command": "hexal.formaterFichier",
+        "title": "HEXAL : formater le fichier"
+      },
+      {
+        "command": "hexal.choisirMoteur",
+        "title": "HEXAL : choisir hexal.exe"
+      },
+      {
+        "command": "hexal.redemarrerLSP",
+        "title": "HEXAL : redémarrer le serveur de langage (LSP)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "hexal.lancerFichier",
+          "when": "resourceExtname == .hex",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hexal.deboguerFichier",
+          "when": "resourceExtname == .hex",
+          "group": "navigation@2"
+        },
+        {
+          "command": "hexal.apercuGraphique",
+          "when": "resourceExtname == .hex",
+          "group": "navigation@3"
+        },
+        {
+          "command": "hexal.compilerFichier",
+          "when": "resourceExtname == .hex",
+          "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "hexal.lancerFichier",
+          "when": "editorLangId == hexal",
+          "group": "hexal@1"
+        },
+        {
+          "command": "hexal.deboguerFichier",
+          "when": "editorLangId == hexal",
+          "group": "hexal@2"
+        },
+        {
+          "command": "hexal.apercuGraphique",
+          "when": "editorLangId == hexal",
+          "group": "hexal@3"
+        },
+        {
+          "command": "hexal.compilerFichier",
+          "when": "editorLangId == hexal",
+          "group": "hexal@4"
+        },
+        {
+          "command": "hexal.formaterFichier",
+          "when": "editorLangId == hexal",
+          "group": "hexal@5"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "HEXAL",
+      "properties": {
+        "hexal.executable": {
+          "type": "string",
+          "default": "hexal",
+          "description": "Chemin vers hexal.exe (ou hexal sur Linux/macOS)."
+        },
+        "hexal.lspActif": {
+          "type": "boolean",
+          "default": true,
+          "description": "Activer le serveur de langage HEXAL LSP (diagnostics temps réel, autocomplétion, définition, renommage)."
+        },
+        "hexal.verifierApresEnregistrement": {
+          "type": "boolean",
+          "default": true,
+          "description": "Vérifier automatiquement le fichier après l'enregistrement."
+        },
+        "hexal.modeCompilation": {
+          "type": "string",
+          "enum": ["release", "debug"],
+          "default": "release",
+          "description": "Mode par défaut de `hexal compiler`."
+        },
+        "hexal.langueDiagnostics": {
+          "type": "string",
+          "enum": ["fr", "en", "es", "de"],
+          "default": "fr",
+          "description": "Langue des diagnostics HEXAL 3.0 (français par défaut)."
+        }
+      }
+    }
+  }
+}

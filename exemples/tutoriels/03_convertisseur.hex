@@ -1,0 +1,40 @@
+# Tutoriel 03 — Convertisseur d'unités (températures, distances, devises)
+
+importer math
+
+fonction convertir_temperature(valeur: decimal, unite_source: texte) -> dictionnaire<texte, decimal>
+    variable celsius: decimal = valeur
+    selon unite_source
+        cas "C" alors
+            celsius = valeur
+        cas "F" alors
+            celsius = (valeur - 32.0) * 5.0 / 9.0
+        cas "K" alors
+            celsius = valeur - 273.15
+        defaut
+            lever ErreurValeur(f"Unité de température inconnue : {unite_source}")
+    fin
+    retourner {
+        "C": math.arrondi(celsius, 2),
+        "F": math.arrondi(celsius * 9.0 / 5.0 + 32.0, 2),
+        "K": math.arrondi(celsius + 273.15, 2)
+    }
+fin
+
+fonction convertir_km(km: decimal) -> dictionnaire<texte, decimal>
+    retourner {
+        "metres": math.arrondi(km * 1000.0, 2),
+        "miles": math.arrondi(km * 0.621371, 3),
+        "pieds": math.arrondi(km * 3280.84, 1)
+    }
+fin
+
+afficher("=== Convertisseur HEXAL ===")
+variable t = convertir_temperature(25.0, "C")
+afficher(f"25 °C = {t[\"F\"]} °F = {t[\"K\"]} K")
+
+variable t2 = convertir_temperature(212.0, "F")
+afficher(f"212 °F = {t2[\"C\"]} °C = {t2[\"K\"]} K")
+
+variable d = convertir_km(42.195)
+afficher(f"Marathon (42.195 km) = {d[\"metres\"]} m = {d[\"miles\"]} miles")

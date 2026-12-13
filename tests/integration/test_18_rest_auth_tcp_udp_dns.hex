@@ -1,0 +1,127 @@
+# Test d'intégration 18 — Réseau 3.0 (PATCH/HEAD/OPTIONS/params/cookies), Serveur REST, Auth JWT & PKCE, TCP/UDP/DNS
+
+importer serveur
+importer auth
+importer reseau
+importer concurrence
+
+# 1. Serveur REST avec middleware, route dynamique :id, POST JSON auto-parsé, PATCH, HEAD, OPTIONS
+variable secret_test = auth.pkce_generer()["verifieur"]
+variable app = serveur.creer()
+
+app.utiliser(fonction(req)
+    si req["chemin"] == "/protege" alors
+        variable h = req["entetes"].obtenir("authorization", "")
+        si non h.commence_par("Bearer ") alors
+            retourner serveur.reponse_erreur("Non autorisé", 401)
+        fin
+        variable v = auth.jwt_verifier(h[7:], secret_test)
+        si non v["valide"] alors
+            retourner serveur.reponse_erreur("Jeton invalide", 403)
+        fin
+    fin
+    retourner nul
+fin)
+
+app.get("/api/items/:id", fonction(req)
+    retourner serveur.reponse_json({
+        "id": req["params"]["id"],
+        "tri": req["parametres"].obtenir("tri", "defaut"),
+        "cookie": req["entetes"].obtenir("cookie", "")
+    })
+fin)
+
+app.post("/api/echo", fonction(req)
+    retourner serveur.reponse_json({"recu": req["donnees"]}, 201)
+fin)
+
+app.patch("/api/items/:id", fonction(req)
+    retourner serveur.reponse_json({"maj": req["params"]["id"], "corps": req["donnees"]})
+fin)
+
+app.route("/api/ping", "HEAD", fonction(req)
+    retourner serveur.reponse_texte("", 204)
+fin)
+
+app.route("/api/ping", "OPTIONS", fonction(req)
+    retourner serveur.reponse_texte("GET,POST,PATCH,OPTIONS", 200)
+fin)
+
+app.get("/protege", fonction(req)
+    retourner serveur.reponse_json({"acces": "accorde"})
+fin)
+
+variable port = app.ecouter(0)
+variable t = concurrence.lancer(fonction()
+    repeter 7 fois
+        app.servir_une()
+    fin
+    retourner vrai
+fin)
+
+# GET avec params + cookies + propriétés ergonomiques .succes / .json()
+variable r1 = reseau.get(f"http://127.0.0.1:{port}/api/items/77", params = {"tri": "desc"}, cookies = {"sid": "xyz"})
+affirmer(r1.succes et r1.statut == 200, "GET REST OK")
+variable j1 = r1.json()
+affirmer(j1["id"] == "77" et j1["tri"] == "desc" et j1["cookie"].contient("sid=xyz"), "Params & cookies REST OK")
+
+# POST JSON
+variable r2 = reseau.post(f"http://127.0.0.1:{port}/api/echo", json = {"cle": "hexal3"})
+affirmer(r2.statut == 201 et r2.json()["recu"]["cle"] == "hexal3", "POST JSON OK")
+
+# PATCH JSON
+variable r3 = reseau.patch(f"http://127.0.0.1:{port}/api/items/9", json = {"actif": vrai})
+affirmer(r3.succes et r3.json()["maj"] == "9" et r3.json()["corps"]["actif"] == vrai, "PATCH JSON OK")
+
+# HEAD & OPTIONS
+variable r4 = reseau.head(f"http://127.0.0.1:{port}/api/ping")
+affirmer(r4.statut == 204, "HEAD 204 OK")
+variable r5 = reseau.options(f"http://127.0.0.1:{port}/api/ping")
+affirmer(r5.succes et r5.texte().contient("PATCH"), "OPTIONS OK")
+
+# Middleware JWT : refus sans jeton (401) puis succès avec JWT HS256 valide (200)
+variable r6 = reseau.get(f"http://127.0.0.1:{port}/protege", lever_erreur = faux)
+affirmer((non r6.succes) et r6.statut == 401, "401 sans JWT")
+
+variable jwt = auth.jwt_creer({"sub": "u1", "role": "admin"}, secret_test, 600)
+variable dec = auth.jwt_decoder(jwt)
+affirmer(dec["entete"]["alg"] == "HS256" et dec["charge"]["sub"] == "u1", "JWT decode OK")
+variable bad_verif = auth.jwt_verifier(jwt, "mauvais_secret_different")
+affirmer(non bad_verif["valide"], "Mauvais secret rejeté")
+
+variable r7 = reseau.get(f"http://127.0.0.1:{port}/protege", entetes = {"Authorization": "Bearer " + jwt})
+affirmer(r7.succes et r7.json()["acces"] == "accorde", "JWT valide autorisé")
+
+concurrence.attendre(t)
+app.fermer()
+
+# 2. TCP + UDP + DNS
+variable ips = reseau.resoudre_dns("localhost")
+affirmer(longueur(ips) >= 1, "DNS OK")
+
+variable srv_tcp = reseau.tcp_ecouter(0)
+variable pt_tcp = srv_tcp.port()
+variable t_tcp = concurrence.lancer(fonction()
+    variable c = srv_tcp.accepter()
+    variable d = c.recevoir(64)
+    c.envoyer("OK:" + d)
+    c.fermer()
+    retourner vrai
+fin)
+variable cli = reseau.tcp_connecter("127.0.0.1", pt_tcp)
+cli.envoyer("TEST3")
+variable rep_tcp = cli.recevoir(64)
+cli.fermer()
+concurrence.attendre(t_tcp)
+srv_tcp.fermer()
+affirmer(rep_tcp == "OK:TEST3", "TCP OK")
+
+variable u1 = reseau.udp_creer(0)
+variable u2 = reseau.udp_creer(0)
+u2.envoyer("127.0.0.1", u1.port(), "UDP3")
+variable pkt = u1.recevoir(64)
+u1.fermer()
+u2.fermer()
+affirmer(pkt["donnees"] == "UDP3", "UDP OK")
+
+afficher("INTEG18_REST_AUTH_NET_OK")

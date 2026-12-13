@@ -1,0 +1,63 @@
+importer tests
+
+# 1. Division par zéro interceptée typée
+variable attrape_div = faux
+variable enfin_execute = faux
+essayer
+    variable x = 10 / 0
+attraper e: ErreurDivisionZero
+    attrape_div = vrai
+    tests.affirmer_egal(e.type, "ErreurDivisionZero")
+    tests.affirmer(longueur(e.trace) > 0, "Traceback non vide")
+enfin
+    enfin_execute = vrai
+fin
+tests.affirmer(attrape_div, "ErreurDivisionZero doit être attrapée")
+tests.affirmer(enfin_execute, "Bloc enfin doit toujours s'exécuter")
+
+# 2. Indice hors limites & clé manquante
+tests.affirmer_erreur(() => [1, 2][99], "ErreurIndice")
+tests.affirmer_erreur(() => {"a": 1}["inconnue"], "ErreurCle")
+
+# 3. Propagation à travers plusieurs appels de fonction + traceback
+fonction niveau2(v: entier) -> entier
+    si v < 0 alors
+        lever ErreurValeur("Valeur négative interdite")
+    fin
+    retourner v * 2
+fin
+
+fonction niveau1(v: entier) -> entier
+    retourner niveau2(v) + 1
+fin
+
+variable msg_recu = ""
+variable trace_recue = ""
+essayer
+    niveau1(-5)
+attraper err: ErreurValeur
+    msg_recu = err.message
+    trace_recue = err.trace
+fin
+tests.affirmer_egal(msg_recu, "Valeur négative interdite")
+tests.affirmer(trace_recue.contient("niveau2"), "La trace contient niveau2")
+tests.affirmer(trace_recue.contient("niveau1"), "La trace contient niveau1")
+
+# 4. enfin exécuté même quand l'exception n'est pas attrapée au niveau interne
+variable nettoyage = 0
+variable externe = faux
+essayer
+    essayer
+        lever ErreurType("boom")
+    attraper e: ErreurIndice
+        nettoyage = -999
+    enfin
+        nettoyage += 1
+    fin
+attraper e: ErreurType
+    externe = vrai
+fin
+tests.affirmer_egal(nettoyage, 1)
+tests.affirmer(externe, "Propagation vers l'essayer englobant")
+
+afficher("OK 06_exceptions")

@@ -1,0 +1,69 @@
+# Test d'intégration 17 — Test de stress et de stabilité (Qt 6, concurrence, SQLite, images)
+
+importer interface
+importer concurrence
+importer base_de_donnees
+importer images
+importer temps
+importer tests
+
+variable chrono = temps.chronometre()
+
+# 1. Stress Qt 6 Widgets : création / interaction / destruction de 50 widgets
+variable fen = interface.creer_fenetre(titre = "Stress Test HEXAL 2.0", largeur = 600, hauteur = 400, theme = "sombre")
+variable col = interface.colonne(espacement = 2)
+variable boutons = []
+variable clics = 0
+pour i de 1 a 50 faire
+    variable b = interface.bouton(f"B{i}")
+    b.quand_clique(fonction()
+        clics += 1
+    fin)
+    col.ajouter(b)
+    boutons.ajouter(b)
+fin
+fen.ajouter(col)
+
+interface.differe(20, fonction()
+    pour each_i de 0 a 49 faire
+        boutons[each_i].cliquer()
+    fin
+    fen.fermer()
+    interface.quitter(0)
+fin)
+interface.lancer()
+tests.affirmer_egal(clics, 50)
+
+# 2. Stress concurrence : 200 tâches via pool de threads
+variable entrees = []
+pour i de 1 a 200 faire
+    entrees.ajouter(i)
+fin
+variable sorties = concurrence.pool_lancer(fonction(n)
+    retourner n * 3
+fin, entrees, 8)
+tests.affirmer_egal(longueur(sorties), 200)
+tests.affirmer_egal(sorties[199], 600)
+
+# 3. Stress SQLite : 500 insertions dans une transaction + agrégation
+variable db = base_de_donnees.ouvrir(":memory:")
+db.executer("CREATE TABLE logs (id INTEGER PRIMARY KEY, val INTEGER)")
+db.debut_transaction()
+pour i de 1 a 500 faire
+    db.executer("INSERT INTO logs (val) VALUES (?)", [i])
+fin
+db.valider()
+variable res = db.requete("SELECT COUNT(*) AS nb, SUM(val) AS total FROM logs")
+tests.affirmer_egal(res[0]["nb"], 500)
+tests.affirmer_egal(res[0]["total"], 125250)
+db.fermer()
+
+# 4. Stress images : 40 créations + redimensionnements + filtres (test ARC)
+pour i de 1 a 40 faire
+    variable im = images.creer(largeur = 64, hauteur = 64, couleur = "#223344")
+    im.dessiner_rect(x = 4, y = 4, largeur = 20, hauteur = 20, couleur = "#4f7cff")
+    variable red = im.redimensionner(largeur = 32, hauteur = 32).niveaux_gris()
+    tests.affirmer_egal(red.largeur(), 32)
+fin
+
+afficher("OK_17_STRESS_STABILITY=", clics, longueur(sorties), res[0]["total"], chrono.ecoule_ms(), "ms")

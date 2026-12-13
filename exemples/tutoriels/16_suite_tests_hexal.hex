@@ -1,0 +1,27 @@
+# Tutoriel 16 — Tests unitaires automatisés avec le module standard `tests`
+
+importer tests
+
+fonction est_palindrome(mot: texte) -> booleen
+    variable propre = mot.minuscules().remplacer(" ", "")
+    retourner propre == propre[::-1]
+fin
+
+fonction factorielle(n: entier) -> entier
+    si n < 0 alors
+        lever ErreurValeur("La factorielle n'est pas définie pour les entiers négatifs.")
+    fin
+    si n <= 1 alors
+        retourner 1
+    fin
+    retourner n * factorielle(n - 1)
+fin
+
+tests.affirmer(est_palindrome("Radar"))
+tests.affirmer(est_palindrome("Engage le jeu que je le gagne"))
+tests.affirmer(non est_palindrome("HEXAL"))
+tests.affirmer_egal(factorielle(0), 1)
+tests.affirmer_egal(factorielle(6), 720)
+tests.affirmer_erreur(() => factorielle(-3), "ErreurValeur")
+
+afficher("Tous les tests unitaires du tutoriel 16 ont réussi !")

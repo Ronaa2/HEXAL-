@@ -1,0 +1,86 @@
+importer tests
+
+interface Decrivible
+    fonction decrire() -> texte
+fin
+
+classe Animal implemente Decrivible
+    public nom: texte = ""
+    prive energie: entier = 100
+
+    constructeur(nom: texte)
+        moi.nom = nom
+    fin
+
+    fonction manger(cal: entier)
+        moi.energie += cal
+    fin
+
+    fonction obtenir_energie() -> entier
+        retourner moi.energie
+    fin
+
+    fonction decrire() -> texte
+        retourner f"Animal({moi.nom})"
+    fin
+fin
+
+classe Chien herite Animal
+    public race: texte = ""
+
+    constructeur(nom: texte, race: texte)
+        super(nom)
+        moi.race = race
+    fin
+
+    fonction decrire() -> texte
+        retourner f"Chien({moi.nom}, {moi.race})"
+    fin
+
+    fonction decrire_parent() -> texte
+        retourner super.decrire()
+    fin
+fin
+
+variable rex = Chien("Rex", "Berger")
+rex.manger(25)
+tests.affirmer_egal(rex.obtenir_energie(), 125)
+tests.affirmer_egal(rex.decrire(), "Chien(Rex, Berger)")
+tests.affirmer_egal(rex.decrire_parent(), "Animal(Rex)")
+tests.affirmer(est_instance(rex, Chien), "rex est Chien")
+tests.affirmer(est_instance(rex, Animal), "rex hérite de Animal")
+
+# Polymorphisme
+variable animaux = [Animal("Milo"), Chien("Luna", "Husky")]
+variable desc = animaux.transformer((a) => a.decrire())
+tests.affirmer_egal(desc, ["Animal(Milo)", "Chien(Luna, Husky)"])
+
+# Structure
+structure Vecteur
+    x: decimal = 0.0
+    y: decimal = 0.0
+
+    fonction norme2() -> decimal
+        retourner moi.x * moi.x + moi.y * moi.y
+    fin
+fin
+
+variable v = Vecteur(3.0, 4.0)
+tests.affirmer_egal(v.norme2(), 25.0)
+
+# Énumérations simples et à charge utile
+enumeration Resultat
+    Succes(valeur: entier)
+    Echec(raison: texte)
+    Vide
+fin
+
+variable r1 = Resultat.Succes(42)
+variable r2 = Resultat.Echec("introuvable")
+variable r3 = Resultat.Vide
+tests.affirmer_egal(r1.variante, "Succes")
+tests.affirmer_egal(r1.valeur, 42)
+tests.affirmer_egal(r2.valeur, "introuvable")
+tests.affirmer_egal(r3 == Resultat.Vide, vrai)
+
+afficher("OK 05_oop_classes_enums")

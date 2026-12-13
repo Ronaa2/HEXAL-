@@ -1,0 +1,44 @@
+# Tutoriel 07 — Application cliente d'API REST JSON (avec API locale autonome)
+
+importer reseau
+importer json
+importer concurrence
+importer systeme
+
+# Mini API REST locale lancée sur un port éphémère pour que le tutoriel fonctionne hors-ligne
+variable srv = reseau.creer_serveur_http(0)
+variable port = reseau.port_serveur(srv)
+
+variable meteo = {
+    "paris": {"ville": "Paris", "temp_c": 14, "ciel": "Ensoleillé"},
+    "lyon": {"ville": "Lyon", "temp_c": 16, "ciel": "Nuageux"}
+}
+
+fonction api_handler(req)
+    si req["chemin"] == "/api/meteo/paris" alors
+        retourner {"statut": 200, "type": "application/json", "corps": json.serialiser(meteo["paris"])}
+    sinon si req["chemin"] == "/api/meteo/lyon" alors
+        retourner {"statut": 200, "type": "application/json", "corps": json.serialiser(meteo["lyon"])}
+    sinon
+        retourner {"statut": 404, "type": "application/json", "corps": json.serialiser({"erreur": "Ville inconnue"})}
+    fin
+fin
+
+variable t = concurrence.lancer(fonction()
+    reseau.servir_une_requete(srv, api_handler)
+    reseau.servir_une_requete(srv, api_handler)
+fin)
+
+systeme.dormir(40)
+
+afficher("=== Client API REST HEXAL ===")
+pour ville dans ["paris", "lyon"] faire
+    variable rep = reseau.get(f"http://127.0.0.1:{port}/api/meteo/{ville}")
+    si rep["ok"] alors
+        variable info = json.analyser(rep["corps"])
+        afficher(f"  {info[\"ville\"]} : {info[\"temp_c\"]} °C ({info[\"ciel\"]})")
+    fin
+fin
+
+concurrence.attendre(t)
+reseau.fermer_serveur(srv)

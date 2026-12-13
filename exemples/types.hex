@@ -1,0 +1,16 @@
+# Démonstration du système de types HEXAL 0.5.0
+variable nom: texte = "Aaron"
+variable age: nombre = 15
+variable est_actif: booleen = vrai
+variable scores: liste = [15, 18, 17]
+
+afficher("Bonjour", nom)
+afficher("Âge :", age)
+afficher("Actif :", est_actif)
+afficher("Nombre de scores :", longueur(scores))
+
+si age >= 18 alors
+    afficher("Majeur")
+sinon
+    afficher("Mineur")
+fin

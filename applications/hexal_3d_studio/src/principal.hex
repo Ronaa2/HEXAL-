@@ -1,0 +1,114 @@
+# ==============================================================================
+# Application E : HEXAL 3D Studio (Moteur 3D OpenGL modulaire — HEXAL 3.0.0)
+# Scène 3D interactive avec primitives, modèle Wavefront .obj, lumières,
+# système de particules, caméra orbitale, animations temps réel et capture PNG.
+# ==============================================================================
+
+importer graphique3d
+importer systeme
+importer fichiers
+
+variable args = systeme.arguments()
+variable auto_test = "--auto-test" dans args
+
+afficher("=== HEXAL 3D Studio — " + graphique3d.version_moteur() + " ===")
+
+variable scene = graphique3d.creer_scene(
+    titre = "HEXAL 3D Studio — Scène OpenGL 3.0",
+    largeur = 1024,
+    hauteur = 640,
+    fond = "#0b1120"
+)
+
+variable camera = scene.creer_camera(
+    position = [0.0, 2.8, 7.2],
+    cible = [0.0, 0.4, 0.0],
+    fov = 48.0
+)
+scene.ajouter(camera)
+
+variable soleil = scene.creer_lumiere(
+    type = "directionnelle",
+    position = [6.0, 10.0, 7.0],
+    couleur = "#fff7ed",
+    intensite = 1.15
+)
+scene.ajouter(soleil)
+
+# Sol
+variable sol = scene.creer_plan(largeur = 12.0, profondeur = 12.0, couleur = "#1e293b")
+sol.definir_position(0.0, -0.9, 0.0)
+scene.ajouter(sol)
+
+# Cube principal animé
+variable cube = scene.creer_cube(taille = 1.4, couleur = "#3b82f6")
+cube.definir_position(-2.1, 0.4, 0.0)
+cube.animer_rotation(12.0, 42.0, 0.0)
+scene.ajouter(cube)
+
+# Sphère orbitale
+variable sphere = scene.creer_sphere(rayon = 0.85, segments = 24, couleur = "#22c55e")
+sphere.definir_position(2.2, 0.5, -0.4)
+sphere.animer_rotation(0.0, -28.0, 0.0)
+scene.ajouter(sphere)
+
+# Cylindre support
+variable pilier = scene.creer_cylindre(rayon = 0.45, hauteur = 1.1, segments = 20, couleur = "#f59e0b")
+pilier.definir_position(0.0, -0.35, -2.2)
+scene.ajouter(pilier)
+
+# Chargement d'un modèle 3D externe (.obj)
+variable chemin_obj = "applications/hexal_3d_studio/ressources/pyramide.obj"
+si non fichiers.existe(chemin_obj) alors
+    chemin_obj = "ressources/pyramide.obj"
+fin
+si fichiers.existe(chemin_obj) alors
+    variable pyramide = scene.charger_modele(chemin_obj)
+    pyramide.definir_position(0.0, 0.2, 0.2)
+    pyramide.definir_couleur("#a855f7")
+    pyramide.animer_rotation(0.0, 35.0, 0.0)
+    scene.ajouter(pyramide)
+    afficher("Modèle OBJ chargé :", pyramide.nombre_triangles(), "triangles")
+fin
+
+# Système de particules
+variable particules = scene.creer_particules(nombre = 80, couleur = "#38bdf8", vitesse = 1.2)
+particules.definir_position(0.0, 1.5, 0.0)
+scene.ajouter(particules)
+
+# Logique de mise à jour par frame contrôlée en HEXAL
+variable temps_ecoule = 0.0
+scene.quand_mise_a_jour(fonction(dt)
+    affecter temps_ecoule = temps_ecoule + dt
+fin)
+
+scene.quand_touche(fonction(touche)
+    si touche == "r" ou touche == "R" alors
+        camera.definir_position(0.0, 2.8, 7.2)
+        camera.regarder(0.0, 0.4, 0.0)
+    fin
+fin)
+
+scene.activer_controles_orbite(vrai)
+
+si auto_test alors
+    # Simulation de plusieurs frames + capture PNG réelle en mode hors écran
+    repeter 5 fois
+        scene.avancer(0.032)
+    fin
+    camera.orbiter(18.0, 4.0)
+    variable stats = scene.statistiques()
+    afficher("Statistiques 3D :", stats["objets"], "objets,", stats["triangles"], "triangles,", stats["particules"], "particules")
+    affirmer(stats["objets"] >= 4, "La scène doit contenir au moins 4 objets 3D")
+    affirmer(stats["triangles"] > 50, "La scène doit contenir des triangles")
+    affirmer(temps_ecoule > 0.1, "Le callback quand_mise_a_jour doit s'être exécuté")
+
+    variable tmp_png = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_3d_studio_test.png")
+    variable ok_cap = scene.capturer_image(tmp_png)
+    affirmer(ok_cap, "La capture PNG 3D doit réussir")
+    affirmer(fichiers.taille(tmp_png) > 1000, "L'image PNG capturée ne doit pas être vide")
+    fichiers.supprimer(tmp_png)
+    afficher("HEXAL 3D Studio : validation automatique réussie !")
+sinon
+    scene.lancer()
+fin

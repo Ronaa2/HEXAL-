@@ -1,0 +1,60 @@
+importer tests
+
+# Récursivité
+fonction fib(n: entier) -> entier
+    si n <= 1 alors
+        retourner n
+    fin
+    retourner fib(n - 1) + fib(n - 2)
+fin
+tests.affirmer_egal(fib(10), 55)
+
+# Paramètres par défaut & nommés
+fonction formater_prix(montant: decimal, devise: texte = "EUR", tva: decimal = 0.2) -> texte
+    variable ttc = montant * (1.0 + tva)
+    retourner f"{ttc} {devise}"
+fin
+tests.affirmer_egal(formater_prix(100.0), "120 EUR")
+tests.affirmer_egal(formater_prix(100.0, devise = "USD", tva = 0.1), "110 USD")
+tests.affirmer_egal(formater_prix(montant = 50.0, tva = 0.0), "50 EUR")
+
+# Fonction sans retourner -> renvoie nul
+fonction rien(x: entier)
+    variable y = x + 1
+fin
+tests.affirmer_egal(rien(5), nul)
+
+# Fonctions de première classe & lambdas
+variable doubler = (x) => x * 2
+variable tripler = fonction(x: entier) -> entier
+    retourner x * 3
+fin
+fonction appliquer(f, val: entier) -> entier
+    retourner f(val)
+fin
+tests.affirmer_egal(appliquer(doubler, 21), 42)
+tests.affirmer_egal(appliquer(tripler, 10), 30)
+
+# Fermetures (closures) avec état mutable capturé
+fonction creer_compteur(depart: entier)
+    variable n = depart
+    retourner fonction() -> entier
+        n += 1
+        retourner n
+    fin
+fin
+variable c1 = creer_compteur(0)
+variable c2 = creer_compteur(100)
+tests.affirmer_egal(c1(), 1)
+tests.affirmer_egal(c1(), 2)
+tests.affirmer_egal(c2(), 101)
+tests.affirmer_egal(c1(), 3)
+
+# Fonction générique
+fonction identite<T>(x: T) -> T
+    retourner x
+fin
+tests.affirmer_egal(identite(77), 77)
+tests.affirmer_egal(identite("salut"), "salut")
+
+afficher("OK 03_fonctions_fermetures")

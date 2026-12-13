@@ -1,0 +1,24 @@
+importer tests
+importer systeme
+
+# Benchmark natif : boucle entière serrée (500 000 itérations) + Fibonacci récursif fib(24)
+variable t0 = systeme.horodatage_ms()
+
+variable i: entier = 0
+variable somme_val: entier = 0
+tantque i < 500_000 faire
+    somme_val += i
+    i += 1
+fin
+tests.affirmer_egal(somme_val, 124999750000)
+
+fonction fib(n: entier) -> entier
+    si n <= 1 alors
+        retourner n
+    fin
+    retourner fib(n - 1) + fib(n - 2)
+fin
+tests.affirmer_egal(fib(24), 46368)
+
+variable dt = systeme.horodatage_ms() - t0
+afficher(f"OK 12_benchmark_natif ({dt} ms)")

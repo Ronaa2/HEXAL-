@@ -1,0 +1,15 @@
+# Benchmark 1 — Boucle arithmétique intensive & fonctions feuilles inlinées (HEXAL 3.0)
+
+importer temps
+
+fonction etape(a: entier, b: entier) -> entier
+    retourner (a * 3 + b) % 1_000_003
+fin
+
+variable chrono = temps.chronometre()
+variable acc: entier = 1
+pour i de 1 a 200_000 faire
+    acc = etape(acc, i)
+fin
+variable ms = chrono.ecoule_ms()
+afficher("BENCH_CALCUL:", acc, "temps_ms=", ms)

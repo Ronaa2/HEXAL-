@@ -1,0 +1,84 @@
+# Tutoriel 10 — Jeu RPG en console (OOP, héritage, polymorphisme, interfaces)
+
+importer math
+
+interface Combattant
+    fonction attaquer(cible) -> entier
+    fonction est_vivant() -> booleen
+fin
+
+classe Personnage implemente Combattant
+    public nom: texte = ""
+    public pv: entier = 100
+    public force: entier = 10
+
+    constructeur(nom: texte, pv: entier, force: entier)
+        moi.nom = nom
+        moi.pv = pv
+        moi.force = force
+    fin
+
+    fonction est_vivant() -> booleen
+        retourner moi.pv > 0
+    fin
+
+    fonction subir(degats: entier)
+        moi.pv = math.max(0, moi.pv - degats)
+    fin
+
+    fonction attaquer(cible) -> entier
+        cible.subir(moi.force)
+        retourner moi.force
+    fin
+fin
+
+classe Guerrier herite Personnage
+    public critique: entier = 5
+
+    constructeur(nom: texte)
+        super(nom, 120, 18)
+    fin
+
+    fonction attaquer(cible) -> entier
+        variable dmg = moi.force + moi.critique
+        cible.subir(dmg)
+        retourner dmg
+    fin
+fin
+
+classe Mage herite Personnage
+    public mana: entier = 50
+
+    constructeur(nom: texte)
+        super(nom, 90, 14)
+    fin
+
+    fonction attaquer(cible) -> entier
+        si moi.mana >= 15 alors
+            moi.mana -= 15
+            variable sort = moi.force * 2
+            cible.subir(sort)
+            retourner sort
+        fin
+        retourner super.attaquer(cible)
+    fin
+fin
+
+variable heros = Guerrier("Arthur")
+variable adversaire = Mage("Merlin")
+variable tour: entier = 0
+
+afficher(f"=== Duel : {heros.nom} vs {adversaire.nom} ===")
+tantque heros.est_vivant() et adversaire.est_vivant() faire
+    tour += 1
+    variable d1 = heros.attaquer(adversaire)
+    afficher(f"Tour {tour} : {heros.nom} inflige {d1} dégâts ({adversaire.nom} : {adversaire.pv} PV)")
+    si non adversaire.est_vivant() alors
+        arreter
+    fin
+    variable d2 = adversaire.attaquer(heros)
+    afficher(f"Tour {tour} : {adversaire.nom} inflige {d2} dégâts ({heros.nom} : {heros.pv} PV)")
+fin
+
+variable vainqueur = heros.nom si heros.est_vivant() sinon adversaire.nom
+afficher(f"Vainqueur après {tour} tours : {vainqueur} !")

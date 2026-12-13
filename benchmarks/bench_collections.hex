@@ -1,0 +1,22 @@
+# Benchmark 2 — Collections dynamiques (listes, dictionnaires, filtrage, tri) (HEXAL 3.0)
+
+importer temps
+
+variable chrono = temps.chronometre()
+variable nombres = []
+pour i de 1 a 15_000 faire
+    nombres.ajouter((i * 7919) % 10_000)
+fin
+
+variable pairs = nombres.filtrer((x) => x % 2 == 0)
+variable tries = trier(pairs)
+
+variable freq = {}
+pour i de 0 a 1999 faire
+    variable cle = texte(tries[i] % 100)
+    variable cur = freq.obtenir(cle, 0)
+    freq[cle] = cur + 1
+fin
+
+variable ms = chrono.ecoule_ms()
+afficher("BENCH_COLLECTIONS:", longueur(tries), longueur(freq), "temps_ms=", ms)

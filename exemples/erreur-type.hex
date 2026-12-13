@@ -1,0 +1,2 @@
+# Ce fichier doit être rejeté par l'analyseur de types.
+variable age: nombre = "quinze"

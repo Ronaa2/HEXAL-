@@ -1,0 +1,80 @@
+# Test d'intégration 13 — Qt 6 Widgets, layouts, thèmes, animations et thread-safety UI
+
+importer interface
+importer fenetres
+importer concurrence
+importer tests
+
+variable qver = interface.version_qt()
+tests.affirmer(longueur(qver) >= 3, "Version Qt 6 attendue")
+
+variable fen = interface.creer_fenetre(titre = "Test Qt6", largeur = 640, hauteur = 420, theme = "sombre")
+variable col = interface.colonne(espacement = 8)
+variable lbl = interface.texte("Initial")
+variable champ = interface.champ_texte(placeholder = "Saisir")
+variable case_opt = interface.case_a_cocher("Actif", coche = vrai)
+variable combo = interface.liste_deroulante(["A", "B", "C"])
+variable prog = interface.barre_progression(min = 0, max = 100, valeur = 35)
+variable tbl = interface.tableau(["Cle", "Val"])
+tbl.ajouter_ligne(["k1", "v1"])
+tbl.ajouter_ligne(["k2", "v2"])
+
+variable clics = 0
+variable btn = interface.bouton("Clique")
+btn.definir_accessibilite("BoutonTest", "Bouton de validation")
+btn.quand_clique(fonction()
+    clics += 1
+    lbl.definir_texte(f"Clics={clics}")
+fin)
+
+col.ajouter(lbl)
+col.ajouter(champ)
+col.ajouter(case_opt)
+col.ajouter(combo)
+col.ajouter(prog)
+col.ajouter(tbl)
+col.ajouter(btn)
+fen.ajouter(col)
+
+# Thème personnalisé
+fen.definir_theme({"fond": "#101624", "surface": "#182236", "bordure": "#2a3854", "texte": "#eef2ff", "primaire": "#4f7cff"})
+
+# Animations séquence + parallèle
+variable a1 = btn.animer(propriete = "opacite", debut = 0.5, valeur = 1.0, duree = 30, courbe = "ease_out", auto_demarrer = faux)
+variable a2 = lbl.animer(propriete = "opacite", debut = 0.6, valeur = 1.0, duree = 30, courbe = "rebond", auto_demarrer = faux)
+variable seq = interface.animer_sequence([a1, a2])
+
+# Informations écrans via fenetres
+variable ecr = fenetres.taille_ecran()
+tests.affirmer(ecr["largeur"] > 0, "Largeur écran positive")
+
+# Test exécution thread-safe sur UI depuis un thread secondaire
+variable maj_ui_ok = faux
+variable bg = concurrence.lancer(fonction()
+    interface.executer_sur_ui(fonction()
+        maj_ui_ok = vrai
+        champ.definir_texte("DepuisThread")
+    fin)
+    retourner 1
+fin)
+
+interface.differe(40, fonction()
+    essayer
+        btn.cliquer()
+        btn.cliquer()
+        tests.affirmer_egal(clics, 2)
+        tests.affirmer_egal(tbl.nombre_lignes(), 2)
+        tests.affirmer_egal(tbl.obtenir_cellule(1, 1), "v2")
+        tests.affirmer(case_opt.obtenir_valeur())
+        tests.affirmer_egal(combo.selection(), "A")
+    enfin
+        fen.fermer()
+        interface.quitter(0)
+    fin
+fin)
+
+interface.lancer()
+attendre bg
+tests.affirmer(maj_ui_ok, "executer_sur_ui exécuté")
+tests.affirmer_egal(champ.obtenir_texte(), "DepuisThread")
+afficher("OK_13_QT_WIDGETS_ANIM=", qver, clics, maj_ui_ok)

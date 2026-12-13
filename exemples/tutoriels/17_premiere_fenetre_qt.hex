@@ -1,0 +1,38 @@
+# Tutoriel 17 : Première fenêtre graphique Qt 6 Widgets avec HEXAL 2.0
+importer interface
+importer systeme
+
+variable fenetre = interface.creer_fenetre(
+    titre = "Mon premier logiciel HEXAL 2.0",
+    largeur = 640,
+    hauteur = 360,
+    theme = "sombre"
+)
+
+variable compteur = 0
+variable titre = interface.texte("Bienvenue dans HEXAL 2.0 (Qt 6) !", taille = 16, gras = vrai)
+variable etiquette = interface.texte("Nombre de clics : 0")
+variable bouton = interface.bouton("Clique-moi")
+
+bouton.quand_clique(
+    fonction()
+        compteur += 1
+        etiquette.definir_texte(f"Nombre de clics : {compteur}")
+    fin
+)
+
+fenetre.ajouter(titre)
+fenetre.ajouter(etiquette)
+fenetre.ajouter(bouton)
+
+si systeme.env("QT_QPA_PLATFORM") == "offscreen" ou "--auto-test" dans systeme.arguments() alors
+    interface.differe(20, fonction()
+        bouton.cliquer()
+        bouton.cliquer()
+        afficher("Tuto 17 OK :", etiquette.obtenir_texte())
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

@@ -1,0 +1,6 @@
+interface Demarrable
+    fonction demarrer() -> booleen
+fin
+classe Moteur implemente Demarrable
+    public puissance: entier = 100
+fin

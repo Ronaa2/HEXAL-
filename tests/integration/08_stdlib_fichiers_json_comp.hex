@@ -1,0 +1,65 @@
+importer tests
+importer fichiers
+importer json
+importer compression
+importer journal
+
+variable dir_tmp = "build/tmp_test_io"
+fichiers.creer_dossier(dir_tmp)
+tests.affirmer(fichiers.est_dossier(dir_tmp))
+
+variable f1 = fichiers.joindre_chemin(dir_tmp, "notes.txt")
+fichiers.ecrire(f1, "Première ligne\n")
+fichiers.ajouter(f1, "Deuxième ligne avec accents : éàç\n")
+tests.affirmer(fichiers.existe(f1))
+tests.affirmer(fichiers.est_fichier(f1))
+tests.affirmer_egal(fichiers.extension(f1), ".txt")
+tests.affirmer_egal(fichiers.nom_fichier(f1), "notes.txt")
+
+variable lignes = fichiers.lire_lignes(f1)
+tests.affirmer_egal(longueur(lignes), 2)
+tests.affirmer_egal(lignes[0], "Première ligne")
+tests.affirmer_egal(lignes[1], "Deuxième ligne avec accents : éàç")
+
+# JSON
+variable donnees = {
+    "langage": "HEXAL",
+    "version": 1,
+    "stable": vrai,
+    "notes": [18, 19.5, 20],
+    "vide": nul
+}
+variable jtxt = json.serialiser(donnees, vrai)
+variable relu = json.analyser(jtxt)
+tests.affirmer_egal(relu["langage"], "HEXAL")
+tests.affirmer_egal(relu["version"], 1)
+tests.affirmer_egal(relu["stable"], vrai)
+tests.affirmer_egal(relu["notes"][0], 18)
+tests.affirmer_egal(relu["vide"], nul)
+
+variable fjson = fichiers.joindre_chemin(dir_tmp, "data.json")
+json.ecrire_fichier(fjson, donnees, vrai)
+variable relu_f = json.lire_fichier(fjson)
+tests.affirmer_egal(relu_f["langage"], "HEXAL")
+
+# Compression LZ77 + CRC32
+variable texte_repetitif = "HEXAL est un langage de programmation compilé natif! " * 25
+variable comp = compression.compresser(texte_repetitif)
+tests.affirmer(longueur(comp) < longueur(texte_repetitif) // 2, "La compression LZ77 doit réduire la taille de >50%")
+variable decomp = compression.decompresser(comp)
+tests.affirmer_egal(decomp, texte_repetitif)
+tests.affirmer_erreur(() => compression.decompresser("CORROMPU"), "ErreurFormat")
+
+# Journalisation vers fichier
+variable flog = fichiers.joindre_chemin(dir_tmp, "app.log")
+journal.configurer("INFO", flog)
+journal.deboguer("ignoré")
+journal.info("Démarrage réussi")
+variable contenu_log = fichiers.lire(flog)
+tests.affirmer(contenu_log.contient("Démarrage réussi"))
+tests.affirmer(non contenu_log.contient("ignoré"))
+
+fichiers.supprimer_dossier(dir_tmp)
+tests.affirmer(non fichiers.existe(dir_tmp))
+
+afficher("OK 08_stdlib_fichiers_json_comp")

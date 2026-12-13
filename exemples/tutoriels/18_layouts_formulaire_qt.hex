@@ -1,0 +1,57 @@
+# Tutoriel 18 : Layouts (colonne, ligne, grille) et formulaire complet Qt 6
+importer interface
+importer systeme
+
+variable fenetre = interface.creer_fenetre(
+    titre = "Formulaire d'inscription — HEXAL 2.0",
+    largeur = 620,
+    hauteur = 420,
+    theme = "sombre"
+)
+
+variable carte = interface.carte(titre = "Profil développeur", espacement = 10, marges = 16)
+variable grille = interface.grille(espacement = 8)
+
+variable champ_nom = interface.champ_texte("", placeholder = "Votre prénom")
+variable combo_role = interface.liste_deroulante(["Développeur", "Architecte", "Étudiant", "Designer"])
+variable case_notif = interface.case_a_cocher("Recevoir les nouveautés HEXAL", vrai)
+variable barre_prog = interface.barre_progression(50, 0, 100)
+variable resume = interface.texte("Remplissez le formulaire puis validez.")
+
+grille.ajouter_grille(interface.texte("Nom :"), 0, 0)
+grille.ajouter_grille(champ_nom, 0, 1)
+grille.ajouter_grille(interface.texte("Rôle :"), 1, 0)
+grille.ajouter_grille(combo_role, 1, 1)
+
+variable actions = interface.ligne(espacement = 8)
+variable btn_valider = interface.bouton("Valider le profil")
+actions.ajouter_etirement(1)
+actions.ajouter(btn_valider)
+
+btn_valider.quand_clique(fonction()
+    variable nom = champ_nom.obtenir_texte()
+    variable role = combo_role.selection()
+    variable ok_notif = "oui" si case_notif.obtenir_valeur() sinon "non"
+    barre_prog.definir_valeur(100)
+    resume.definir_texte(f"Profil enregistré : {nom} ({role}), notifications={ok_notif}")
+fin)
+
+carte.ajouter(grille)
+carte.ajouter(case_notif)
+carte.ajouter(barre_prog)
+carte.ajouter(actions)
+carte.ajouter(resume)
+fenetre.ajouter(carte)
+
+si systeme.env("QT_QPA_PLATFORM") == "offscreen" ou "--auto-test" dans systeme.arguments() alors
+    interface.differe(20, fonction()
+        champ_nom.definir_texte("Aaron")
+        combo_role.definir_selection(1)
+        btn_valider.cliquer()
+        afficher("Tuto 18 OK :", resume.obtenir_texte())
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

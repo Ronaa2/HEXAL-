@@ -1,0 +1,44 @@
+# Tutoriel 02 — Calculatrice complète avec gestion des erreurs
+
+importer math
+
+fonction calculer(a: decimal, op: texte, b: decimal) -> decimal
+    selon op
+        cas "+" alors
+            retourner a + b
+        cas "-" alors
+            retourner a - b
+        cas "*" alors
+            retourner a * b
+        cas "/" alors
+            si b == 0 alors
+                lever ErreurDivisionZero("Division par zéro refusée par la calculatrice.")
+            fin
+            retourner a / b
+        cas "**" alors
+            retourner math.puissance(a, b)
+        defaut
+            lever ErreurValeur(f"Opérateur inconnu : {op}")
+    fin
+fin
+
+variable operations = [
+    (12.0, "+", 8.0),
+    (25.0, "-", 9.5),
+    (6.0, "*", 7.0),
+    (22.0, "/", 4.0),
+    (2.0, "**", 10.0),
+    (10.0, "/", 0.0)
+]
+
+afficher("=== Calculatrice HEXAL ===")
+pour (a, op, b) dans operations faire
+    essayer
+        variable res = calculer(a, op, b)
+        afficher(f"  {a} {op} {b} = {res}")
+    attraper err: ErreurDivisionZero
+        afficher(f"  {a} {op} {b} -> Erreur : {err.message}")
+    attraper err
+        afficher(f"  Erreur inattendue : {err.message}")
+    fin
+fin

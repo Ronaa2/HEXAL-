@@ -1,0 +1,60 @@
+# Tutoriel 21 : Interface moderne Qt Quick / QML pilotée depuis HEXAL 2.0
+importer interface
+importer systeme
+
+variable source_qml = """
+import QtQuick
+
+Rectangle {
+    width: 680
+    height: 360
+    color: "#141824"
+    property int score: 10
+    property string message: "Bonjour depuis Qt Quick / QML !"
+
+    function calculer_bonus(x) {
+        return x * 5
+    }
+
+    Column {
+        anchors.centerIn: parent
+        spacing: 16
+        Text {
+            text: message + " (Score: " + score + ")"
+            color: "#e6edf7"
+            font.pixelSize: 20
+            font.bold: true
+        }
+        Rectangle {
+            width: 220; height: 46; radius: 10; color: "#4f7cff"
+            Text { anchors.centerIn: parent; text: "Déclencher signal HEXAL"; color: "white"; font.bold: true }
+            MouseArea { anchors.fill: parent; onClicked: hexal.emettre("ajouter_points", 15) }
+        }
+    }
+}
+"""
+
+variable vue = interface.creer_vue_qml(
+    source = source_qml,
+    titre = "HEXAL 2.0 + Qt Quick / QML",
+    largeur = 680,
+    hauteur = 360
+)
+
+variable total_points = 10
+vue.connecter_signal("ajouter_points", fonction(delta)
+    total_points += delta
+    vue.definir_propriete("score", total_points)
+fin)
+
+si systeme.env("QT_QPA_PLATFORM") == "offscreen" ou "--auto-test" dans systeme.arguments() alors
+    interface.differe(25, fonction()
+        vue.emettre_test("ajouter_points", 15)
+        variable bonus = vue.appeler_qml("calculer_bonus", 4)
+        afficher("Tuto 21 OK : score=", vue.obtenir_propriete("score"), "bonus=", bonus)
+        vue.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

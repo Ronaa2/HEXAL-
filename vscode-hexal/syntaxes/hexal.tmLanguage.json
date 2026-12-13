@@ -1,0 +1,122 @@
+{
+  "scopeName": "source.hexal",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#fstring-triple" },
+    { "include": "#fstring" },
+    { "include": "#string-triple" },
+    { "include": "#string-double" },
+    { "include": "#string-single" },
+    { "include": "#number" },
+    { "include": "#type-annotation" },
+    { "include": "#declaration" },
+    { "include": "#keyword" },
+    { "include": "#constant" },
+    { "include": "#error-type" },
+    { "include": "#builtin" },
+    { "include": "#stdlib-module" },
+    { "include": "#call" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.hexal",
+      "match": "#(?!\\{).*$"
+    },
+    "fstring-triple": {
+      "name": "string.quoted.triple.fstring.hexal",
+      "begin": "f\"\"\"",
+      "end": "\"\"\"",
+      "patterns": [
+        { "include": "#interpolation" },
+        { "name": "constant.character.escape.hexal", "match": "\\\\." }
+      ]
+    },
+    "fstring": {
+      "name": "string.quoted.double.fstring.hexal",
+      "begin": "f\"",
+      "end": "\"",
+      "patterns": [
+        { "include": "#interpolation" },
+        { "name": "constant.character.escape.hexal", "match": "\\\\." }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.interpolation.hexal",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.hexal" } },
+      "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.hexal" } },
+      "patterns": [
+        { "include": "$self" }
+      ]
+    },
+    "string-triple": {
+      "name": "string.quoted.triple.hexal",
+      "begin": "\"\"\"",
+      "end": "\"\"\"",
+      "patterns": [
+        { "name": "constant.character.escape.hexal", "match": "\\\\." }
+      ]
+    },
+    "string-double": {
+      "name": "string.quoted.double.hexal",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.hexal", "match": "\\\\(u[0-9a-fA-F]{4}|.)" }
+      ]
+    },
+    "string-single": {
+      "name": "string.quoted.single.hexal",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        { "name": "constant.character.escape.hexal", "match": "\\\\(u[0-9a-fA-F]{4}|.)" }
+      ]
+    },
+    "number": {
+      "name": "constant.numeric.hexal",
+      "match": "\\b(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*(\\.[0-9][0-9_]*)?([eE][+-]?[0-9]+)?)\\b"
+    },
+    "type-annotation": {
+      "name": "storage.type.hexal",
+      "match": "(?<=:|->)\\s*(entier|decimal|nombre|texte|chaine|booleen|bool|liste|dictionnaire|dico|tuple|ensemble|optionnel|nul|auto|tout|fonction)\\b"
+    },
+    "declaration": {
+      "match": "\\b(fonction|classe|structure|interface|enumeration)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": { "name": "keyword.declaration.hexal" },
+        "2": { "name": "entity.name.type.hexal" }
+      }
+    },
+    "keyword": {
+      "name": "keyword.control.hexal",
+      "match": "\\b(variable|constante|affecter|si|alors|sinon|sinonsi|fin|repeter|fois|tantque|faire|pour|chaque|de|a|pas|dans|selon|cas|defaut|arreter|continuer|asynchrone|attendre|fonction|retourner|classe|structure|interface|enumeration|constructeur|herite|implemente|public|prive|essayer|attraper|enfin|lever|importer|depuis|comme|type|et|ou|non)\\b"
+    },
+    "constant": {
+      "name": "constant.language.hexal",
+      "match": "\\b(vrai|faux|nul|moi|super)\\b"
+    },
+    "error-type": {
+      "name": "support.type.exception.hexal",
+      "match": "\\b(Erreur|ErreurType|ErreurValeur|ErreurIndice|ErreurCle|ErreurDivisionZero|ErreurFichier|ErreurReseau|ErreurSysteme|ErreurFormat|ErreurAssertion|ErreurAttribut)\\b"
+    },
+    "builtin": {
+      "name": "support.function.builtin.hexal",
+      "match": "\\b(afficher|afficher_sans_saut|saisir|longueur|texte|entier|decimal|nombre|booleen|liste|tuple|ensemble|ajouter|plage|type_de|est_instance|abs|min|max|somme|trier|inverser|enumerer|zipper|tout|au_moins_un|affirmer|attendre)\\b(?=\\s*\\()"
+    },
+    "stdlib-module": {
+      "name": "support.class.module.hexal",
+      "match": "\\b(math|texte|fichiers|systeme|reseau|json|regex|crypto|journal|compression|tests|concurrence|interface|fenetres|notifications|presse_papiers|audio|images|graphique|base_de_donnees|temps|processus|ffi|serveur|auth|xml|ia|graphique3d)\\b(?=\\s*\\.)"
+    },
+    "call": {
+      "name": "entity.name.function.hexal",
+      "match": "\\b([\\p{L}_][\\p{L}\\p{N}_]*)\\b(?=\\s*\\()"
+    },
+    "operator": {
+      "name": "keyword.operator.hexal",
+      "match": "(\\*\\*=|//=|\\+=|-=|\\*=|/=|%=|\\*\\*|//|==|!=|<=|>=|->|=>|\\?\\?|[+*/%=<>!?])"
+    }
+  }
+}

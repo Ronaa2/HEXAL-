@@ -1,0 +1,22 @@
+# Premier programme HEXAL
+variable nom = "Aaron"
+variable age = 15
+
+afficher("Bonjour", nom)
+afficher("Tu as", age, "ans.")
+
+si age >= 18 alors
+    afficher("Tu es majeur !")
+sinon
+    afficher("Tu es mineur !")
+fin
+
+repeter 3 fois
+    afficher("Bienvenue dans HEXAL !")
+fin
+
+fonction carre(nombre) 
+    retourner nombre * nombre
+fin
+
+afficher("Le carré de 7 est :", carre(7))

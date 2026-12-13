@@ -1,0 +1,82 @@
+# Tutoriel 22 — Dessin 2D (Canvas) et graphiques statistiques (Qt 6)
+
+importer interface
+importer graphique
+importer fichiers
+importer systeme
+
+variable auto_test = ("--auto-test" dans systeme.arguments()) ou (systeme.env("QT_QPA_PLATFORM") == "offscreen")
+
+variable fenetre = interface.creer_fenetre(
+    titre = "Tutoriel 22 — Canvas 2D & Graphiques",
+    largeur = 980,
+    hauteur = 620,
+    theme = "sombre"
+)
+
+variable grille = interface.grille(espacement = 12)
+
+# 1. Canvas de dessin vectoriel 2D
+variable toile = graphique.creer_canvas(largeur = 440, hauteur = 240, fond = "#161d2e")
+toile.rectangle(x = 20, y = 20, largeur = 140, hauteur = 80, couleur = "#4f7cff", rayon = 10)
+toile.cercle(x = 240, y = 65, rayon = 36, couleur = "#22c55e")
+toile.ligne(x1 = 20, y1 = 145, x2 = 410, y2 = 145, couleur = "#f59e0b", epaisseur = 3)
+toile.texte(texte = "Rendu vectoriel 2D HEXAL 2.0", x = 20, y = 195, couleur = "#e6edf7", taille = 13)
+
+# 2. Graphique en barres
+variable ventes = {"T1": 120, "T2": 185, "T3": 160, "T4": 240}
+variable barres = graphique.graphique_barres(
+    donnees = ventes,
+    titre = "Ventes trimestrielles (k€)",
+    couleur = "#4f7cff",
+    largeur = 440,
+    hauteur = 240
+)
+
+# 3. Graphique en courbe
+variable perf = [
+    {"etiquette": "v0.5", "valeur": 12},
+    {"etiquette": "v1.0", "valeur": 48},
+    {"etiquette": "v1.5", "valeur": 74},
+    {"etiquette": "v2.0", "valeur": 96}
+]
+variable courbe = graphique.graphique_ligne(
+    donnees = perf,
+    titre = "Indice de maturité",
+    couleur = "#22c55e",
+    largeur = 440,
+    hauteur = 240
+)
+
+# 4. Diagramme circulaire
+variable repartition = {"Qt Widgets": 45, "Qt Quick": 30, "Console": 25}
+variable camembert = graphique.graphique_camembert(
+    donnees = repartition,
+    titre = "Répartition des projets",
+    largeur = 440,
+    hauteur = 240
+)
+
+grille.ajouter_grille(toile, 0, 0)
+grille.ajouter_grille(barres, 0, 1)
+grille.ajouter_grille(courbe, 1, 0)
+grille.ajouter_grille(camembert, 1, 1)
+fenetre.ajouter(grille)
+
+# Export PNG réel d'un canvas
+variable dossier_tmp = systeme.repertoires()["temporaire"]
+variable fichier_png = fichiers.joindre_chemin(dossier_tmp, "hexal_tuto22_canvas.png")
+variable export_ok = toile.exporter_png(fichier_png)
+variable taille_png = fichiers.taille(fichier_png)
+fichiers.supprimer(fichier_png)
+
+afficher("Canvas & graphiques prêts — Export PNG :", export_ok, "(", taille_png, "octets)")
+
+si auto_test alors
+    interface.differe(25, fonction()
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

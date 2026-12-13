@@ -1,0 +1,57 @@
+importer tests
+
+# Listes : indexation négative, slicing, méthodes fonctionnelles
+variable nums: liste<entier> = [10, 20, 30, 40, 50]
+tests.affirmer_egal(nums[-1], 50)
+tests.affirmer_egal(nums[1:4], [20, 30, 40])
+tests.affirmer_egal(nums[:2], [10, 20])
+tests.affirmer_egal(nums[::-1], [50, 40, 30, 20, 10])
+
+nums.ajouter(60)
+nums[0] = 5
+tests.affirmer_egal(nums.depiler(), 60)
+tests.affirmer_egal(nums.contient(30), vrai)
+tests.affirmer_egal(30 dans nums, vrai)
+tests.affirmer_egal(999 pas dans nums, vrai)
+
+variable pairs = [1, 2, 3, 4, 5, 6].filtrer((x) => x % 2 == 0)
+variable carres = pairs.transformer((x) => x * x)
+variable somme_c = carres.reduire((acc, x) => acc + x, 0)
+tests.affirmer_egal(pairs, [2, 4, 6])
+tests.affirmer_egal(carres, [4, 16, 36])
+tests.affirmer_egal(somme_c, 56)
+
+variable desordre = [30, 5, 12, 1]
+tests.affirmer_egal(trier(desordre), [1, 5, 12, 30])
+tests.affirmer_egal(trier(desordre, (a, b) => a > b), [30, 12, 5, 1])
+
+# Dictionnaires
+variable d: dictionnaire<texte, entier> = {"a": 1, "b": 2}
+d["c"] = 3
+d["a"] += 9
+tests.affirmer_egal(d["a"], 10)
+tests.affirmer_egal(d.obtenir("z", -1), -1)
+tests.affirmer_egal("b" dans d, vrai)
+tests.affirmer_egal(d.supprimer("b"), vrai)
+tests.affirmer_egal(longueur(d), 2)
+tests.affirmer_egal(d.cles(), ["a", "c"])
+
+# Tuples et déstructuration
+variable point = (12, 34, 56)
+variable (px, py, pz) = point
+tests.affirmer_egal(px + py + pz, 102)
+tests.affirmer_egal(point[1:], (34, 56))
+
+# Ensembles
+variable e1 = #{1, 2, 3, 3}
+variable e2 = #{3, 4, 5}
+tests.affirmer_egal(longueur(e1), 3)
+tests.affirmer_egal(e1.union(e2), #{1, 2, 3, 4, 5})
+tests.affirmer_egal(e1.intersection(e2), #{3})
+tests.affirmer_egal(e1.difference(e2), #{1, 2})
+
+# Collections imbriquées
+variable matrice = [[1, 2], [3, 4]]
+tests.affirmer_egal(matrice[1][0], 3)
+
+afficher("OK 04_collections")

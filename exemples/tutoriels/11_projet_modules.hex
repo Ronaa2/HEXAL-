@@ -1,0 +1,12 @@
+# Tutoriel 11 — Projet modulaire multi-fichiers
+
+importer geometrie comme geo
+depuis geometrie importer Point2D, aire_cercle
+
+variable p1 = Point2D(0.0, 0.0)
+variable p2 = Point2D(3.0, 4.0)
+
+afficher("=== Projet Modulaire Géométrie ===")
+afficher(f"Distance p1 -> p2 : {geo.distance(p1, p2)}")
+afficher(f"Aire d'un cercle (r=5) : {aire_cercle(5.0)}")
+afficher(f"Périmètre 10x4 : {geo.perimetre_rectangle(10.0, 4.0)}")

@@ -1,0 +1,54 @@
+# Tutoriel 20 : Moteur d'animations Qt 6 (opacité, dimensions, séquences, parallèles)
+importer interface
+importer systeme
+
+variable fenetre = interface.creer_fenetre(
+    titre = "Animations fluides HEXAL 2.0",
+    largeur = 640,
+    hauteur = 360,
+    theme = "sombre"
+)
+
+variable statut = interface.texte("Cliquez pour lancer une séquence d'animations.")
+variable bouton = interface.bouton("Animer ce bouton !")
+variable finies = 0
+
+bouton.quand_clique(fonction()
+    variable a1 = bouton.animer(
+        propriete = "opacite",
+        debut = 0.35,
+        valeur = 1.0,
+        duree = 60,
+        courbe = "ease_out",
+        auto_demarrer = faux
+    )
+    variable a2 = bouton.animer(
+        propriete = "largeur",
+        debut = 180,
+        valeur = 280,
+        duree = 60,
+        courbe = "rebond",
+        auto_demarrer = faux
+    )
+    variable seq = interface.animer_sequence([a1, a2])
+    seq.quand_termine(fonction()
+        finies += 1
+        statut.definir_texte(f"Animation terminée (#{finies}) !")
+    fin)
+fin)
+
+fenetre.ajouter(statut)
+fenetre.ajouter(bouton)
+
+si systeme.env("QT_QPA_PLATFORM") == "offscreen" ou "--auto-test" dans systeme.arguments() alors
+    interface.differe(15, fonction()
+        bouton.cliquer()
+    fin)
+    interface.differe(220, fonction()
+        afficher("Tuto 20 OK :", statut.obtenir_texte(), "finies=", finies)
+        fenetre.fermer()
+        interface.quitter(0)
+    fin)
+fin
+
+interface.lancer()

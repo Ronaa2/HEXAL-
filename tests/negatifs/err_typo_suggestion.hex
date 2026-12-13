@@ -1,0 +1,3 @@
+# Test négatif HEXAL 3.0 — faute d'accent/orthographe détectée avec suggestion intelligente
+variable résultat = 42
+afficher(resultat)

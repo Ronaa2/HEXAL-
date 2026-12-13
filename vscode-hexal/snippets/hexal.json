@@ -1,0 +1,267 @@
+{
+  "Programme HEXAL": {
+    "prefix": "programme",
+    "body": [
+      "# ${1:Description du programme HEXAL}",
+      "",
+      "afficher(\"Bonjour HEXAL !\")"
+    ],
+    "description": "Créer un programme HEXAL"
+  },
+  "Variable": {
+    "prefix": "variable",
+    "body": ["variable ${1:nom} = ${2:valeur}"],
+    "description": "Déclarer une variable"
+  },
+  "Variable typée": {
+    "prefix": "variable-type",
+    "body": ["variable ${1:nom}: ${2|entier,decimal,nombre,texte,booleen,liste,dictionnaire,tuple,ensemble|} = ${3:valeur}"],
+    "description": "Déclarer une variable avec type explicite"
+  },
+  "Constante": {
+    "prefix": "constante",
+    "body": ["constante ${1:NOM}: ${2|entier,decimal,texte,booleen|} = ${3:valeur}"],
+    "description": "Déclarer une constante immuable"
+  },
+  "Condition si sinon": {
+    "prefix": "si",
+    "body": [
+      "si ${1:condition} alors",
+      "    ${2:afficher(\"Vrai\")}",
+      "sinon",
+      "    ${3:afficher(\"Faux\")}",
+      "fin"
+    ],
+    "description": "Bloc conditionnel si / sinon"
+  },
+  "Condition si sinon si": {
+    "prefix": "sinonsi",
+    "body": [
+      "si ${1:cond1} alors",
+      "    ${2:# cas 1}",
+      "sinon si ${3:cond2} alors",
+      "    ${4:# cas 2}",
+      "sinon",
+      "    ${5:# défaut}",
+      "fin"
+    ],
+    "description": "Bloc conditionnel multi-branches"
+  },
+  "Boucle répétée": {
+    "prefix": "repeter",
+    "body": [
+      "repeter ${1:5} fois",
+      "    ${2:afficher(\"Bonjour\")}",
+      "fin"
+    ],
+    "description": "Répéter un bloc N fois"
+  },
+  "Boucle tant que": {
+    "prefix": "tantque",
+    "body": [
+      "tantque ${1:condition} faire",
+      "    ${2:# corps}",
+      "fin"
+    ],
+    "description": "Boucle tant que"
+  },
+  "Boucle pour chaque": {
+    "prefix": "pour",
+    "body": [
+      "pour ${1:element} dans ${2:collection} faire",
+      "    ${3:afficher(${1:element})}",
+      "fin"
+    ],
+    "description": "Parcourir une collection"
+  },
+  "Boucle compteur": {
+    "prefix": "pour-compteur",
+    "body": [
+      "pour ${1:i} de ${2:1} a ${3:10} faire",
+      "    ${4:afficher(${1:i})}",
+      "fin"
+    ],
+    "description": "Boucle avec compteur de début à fin"
+  },
+  "Correspondance selon": {
+    "prefix": "selon",
+    "body": [
+      "selon ${1:valeur}",
+      "    cas ${2:1} alors",
+      "        ${3:afficher(\"Un\")}",
+      "    defaut",
+      "        ${4:afficher(\"Autre\")}",
+      "fin"
+    ],
+    "description": "Correspondance de motifs selon / cas / defaut"
+  },
+  "Fonction typée": {
+    "prefix": "fonction",
+    "body": [
+      "fonction ${1:calculer}(${2:x}: ${3:entier}) -> ${4:entier}",
+      "    retourner ${5:x * 2}",
+      "fin"
+    ],
+    "description": "Déclarer une fonction typée"
+  },
+  "Fonction anonyme (lambda)": {
+    "prefix": "lambda",
+    "body": ["(${1:x}) => ${2:x * 2}"],
+    "description": "Expression fonction anonyme"
+  },
+  "Classe": {
+    "prefix": "classe",
+    "body": [
+      "classe ${1:MaClasse}",
+      "    public ${2:nom}: texte",
+      "",
+      "    constructeur(${2:nom}: texte)",
+      "        moi.${2:nom} = ${2:nom}",
+      "    fin",
+      "",
+      "    fonction decrire() -> texte",
+      "        retourner f\"${1:MaClasse}({moi.${2:nom}})\"",
+      "    fin",
+      "fin"
+    ],
+    "description": "Déclarer une classe avec constructeur et méthode"
+  },
+  "Structure": {
+    "prefix": "structure",
+    "body": [
+      "structure ${1:Point}",
+      "    x: decimal = 0.0",
+      "    y: decimal = 0.0",
+      "fin"
+    ],
+    "description": "Déclarer une structure de données"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:Affichable}",
+      "    fonction decrire() -> texte",
+      "fin"
+    ],
+    "description": "Déclarer une interface"
+  },
+  "Énumération": {
+    "prefix": "enumeration",
+    "body": [
+      "enumeration ${1:Statut}",
+      "    ${2:EnAttente}",
+      "    ${3:Termine}",
+      "fin"
+    ],
+    "description": "Déclarer une énumération"
+  },
+  "Gestion d'exceptions": {
+    "prefix": "essayer",
+    "body": [
+      "essayer",
+      "    ${1:# code risqué}",
+      "attraper ${2:err}",
+      "    afficher(\"Erreur :\", ${2:err}.message)",
+      "enfin",
+      "    ${3:# nettoyage}",
+      "fin"
+    ],
+    "description": "Bloc essayer / attraper / enfin"
+  },
+  "Importer module": {
+    "prefix": "importer",
+    "body": ["importer ${1|interface,fenetres,notifications,presse_papiers,audio,images,graphique,base_de_donnees,temps,processus,ffi,math,texte,fichiers,systeme,reseau,json,regex,crypto,journal,compression,tests,concurrence|}"],
+    "description": "Importer un module standard HEXAL 2.0"
+  },
+  "Application graphique Qt 6 Widgets": {
+    "prefix": "fenetre",
+    "body": [
+      "importer interface",
+      "",
+      "variable fenetre = interface.creer_fenetre(",
+      "    titre = \"${1:Mon application HEXAL 2.0}\",",
+      "    largeur = ${2:900},",
+      "    hauteur = ${3:600},",
+      "    theme = \"${4|sombre,clair|}\"",
+      ")",
+      "",
+      "variable titre = interface.texte(\"${5:Bienvenue dans HEXAL 2.0 !}\", taille = 16, gras = vrai)",
+      "variable bouton = interface.bouton(\"${6:Clique-moi}\")",
+      "bouton.quand_clique(fonction()",
+      "    ${7:afficher(\"Bouton cliqué !\")}",
+      "fin)",
+      "",
+      "fenetre.ajouter(titre)",
+      "fenetre.ajouter(bouton)",
+      "interface.lancer()"
+    ],
+    "description": "Créer une application graphique Qt 6 Widgets"
+  },
+  "Application Qt Quick / QML": {
+    "prefix": "qml",
+    "body": [
+      "importer interface",
+      "",
+      "variable vue = interface.creer_vue_qml(",
+      "    source = \"${1:ressources/styles/vue.qml}\",",
+      "    titre = \"${2:HEXAL Qt Quick}\",",
+      "    largeur = ${3:800},",
+      "    hauteur = ${4:500}",
+      ")",
+      "vue.connecter_signal(\"${5:action}\", fonction(val)",
+      "    afficher(\"Signal QML :\", val)",
+      "fin)",
+      "interface.lancer()"
+    ],
+    "description": "Créer une interface moderne Qt Quick / QML"
+  },
+  "Animation Qt 6": {
+    "prefix": "animer",
+    "body": [
+      "${1:bouton}.animer(",
+      "    propriete = \"${2|opacite,largeur,hauteur,x,y,zoom,couleur_fond|}\",",
+      "    valeur = ${3:1.0},",
+      "    duree = ${4:300},",
+      "    courbe = \"${5|ease_out,ease_in,ease_in_out,lineaire,rebond,elastique,back|}\"",
+      ")"
+    ],
+    "description": "Animer une propriété d'un composant Qt 6"
+  },
+  "Fonction asynchrone": {
+    "prefix": "asynchrone",
+    "body": [
+      "asynchrone fonction ${1:charger_donnees}(${2:param}: ${3:texte}) -> ${4:texte}",
+      "    ${5:retourner param}",
+      "fin"
+    ],
+    "description": "Déclarer une fonction asynchrone exécutée sans bloquer l'interface"
+  },
+  "Base SQLite": {
+    "prefix": "sqlite",
+    "body": [
+      "importer base_de_donnees",
+      "",
+      "variable db = base_de_donnees.ouvrir(\"${1::memory:}\")",
+      "db.executer(\"CREATE TABLE IF NOT EXISTS ${2:items} (id INTEGER PRIMARY KEY, nom TEXT)\")",
+      "db.executer(\"INSERT INTO ${2:items} (nom) VALUES (?)\", [\"${3:Exemple}\"])",
+      "variable lignes = db.requete(\"SELECT * FROM ${2:items}\")",
+      "afficher(lignes)",
+      "db.fermer()"
+    ],
+    "description": "Ouvrir et interroger une base SQLite 3"
+  },
+  "Depuis importer": {
+    "prefix": "depuis",
+    "body": ["depuis ${1:math} importer ${2:racine, PI}"],
+    "description": "Importer des symboles spécifiques depuis un module"
+  },
+  "Test unitaire": {
+    "prefix": "test",
+    "body": [
+      "importer tests",
+      "",
+      "tests.affirmer_egal(${1:obtenu}, ${2:attendu}, \"${3:Description}\")"
+    ],
+    "description": "Écrire une assertion de test unitaire"
+  }
+}

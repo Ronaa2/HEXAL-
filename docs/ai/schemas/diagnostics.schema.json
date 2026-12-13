@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hexal.dev/schemas/3.0.0/diagnostics.schema.json",
+  "title": "HEXAL 3.0.0 Diagnostics JSON",
+  "type": "object",
+  "required": ["schema_version", "nb_erreurs", "nb_avertissements", "diagnostics"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "3.0.0" },
+    "langue": { "type": "string", "enum": ["fr", "en", "es", "de"] },
+    "nb_erreurs": { "type": "integer", "minimum": 0 },
+    "nb_avertissements": { "type": "integer", "minimum": 0 },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "severite", "categorie", "titre", "message", "fichier", "ligne", "colonne"],
+        "properties": {
+          "code": { "type": "string" },
+          "severite": { "type": "string", "enum": ["erreur", "avertissement", "information", "conseil", "optimisation"] },
+          "categorie": { "type": "string" },
+          "titre": { "type": "string" },
+          "message": { "type": "string" },
+          "explication": { "type": "string" },
+          "conseil": { "type": "string" },
+          "action": { "type": "string" },
+          "exemple_corrige": { "type": "string" },
+          "doc_url": { "type": "string" },
+          "fichier": { "type": "string" },
+          "ligne": { "type": "integer" },
+          "colonne": { "type": "integer" },
+          "fixes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fichier": { "type": "string" },
+                "ligne": { "type": "integer" },
+                "colonne_debut": { "type": "integer" },
+                "colonne_fin": { "type": "integer" },
+                "remplacement": { "type": "string" },
+                "description": { "type": "string" },
+                "sure": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

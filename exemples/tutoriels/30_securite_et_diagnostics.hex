@@ -1,0 +1,65 @@
+# Tutoriel 30 — Sécurité OAuth 2.0 PKCE, secrets masqués et sockets TCP/UDP/DNS (HEXAL 3.0)
+
+importer auth
+importer reseau
+importer concurrence
+
+# 1. OAuth 2.0 + PKCE S256 (RFC 7636)
+variable pkce = auth.pkce_generer()
+affirmer(pkce["methode"] == "S256", "PKCE doit utiliser S256")
+affirmer(longueur(pkce["verifieur"]) >= 32, "Vérifieur PKCE robuste")
+
+variable url_oauth = auth.oauth2_url_autorisation(
+    "https://idp.exemple.org/oauth2/authorize",
+    "hexal-desktop-client",
+    "http://127.0.0.1:8765/callback",
+    "openid profile email",
+    "etat_aleatoire_123",
+    pkce["defi"]
+)
+affirmer(url_oauth.contient("code_challenge_method=S256"), "URL OAuth 2.0 avec PKCE S256")
+afficher("URL OAuth 2.0 PKCE générée avec succès.")
+
+# 2. Masquage de secrets dans les journaux
+variable masque = auth.masquer_secret("hx_live_9876543210abcdef")
+afficher("Secret masqué :", masque)
+affirmer(masque == "hx_...cdef", "Masquage sécurisé attendu")
+
+# 3. Résolution DNS native
+variable ips = reseau.resoudre_dns("localhost")
+affirmer(longueur(ips) >= 1, "Résolution DNS localhost")
+afficher("DNS localhost :", ips)
+
+# 4. Sockets TCP natifs
+variable srv_tcp = reseau.tcp_ecouter(0)
+variable port_tcp = srv_tcp.port()
+variable t_srv = concurrence.lancer(fonction()
+    variable client = srv_tcp.accepter(3000)
+    variable msg = client.recevoir(256)
+    client.envoyer("ECHO:" + msg)
+    client.fermer()
+    retourner vrai
+fin)
+
+variable cli_tcp = reseau.tcp_connecter("127.0.0.1", port_tcp, 3000)
+cli_tcp.envoyer("HEXAL-3.0")
+variable rep_tcp = cli_tcp.recevoir(256)
+cli_tcp.fermer()
+concurrence.attendre(t_srv)
+srv_tcp.fermer()
+
+afficher("Réponse TCP :", rep_tcp)
+affirmer(rep_tcp == "ECHO:HEXAL-3.0", "Communication TCP bidirectionnelle réussie")
+
+# 5. Sockets UDP natifs
+variable udp_rx = reseau.udp_creer(0)
+variable udp_tx = reseau.udp_creer(0)
+udp_tx.envoyer("127.0.0.1", udp_rx.port(), "PING-UDP-3.0")
+variable paquet = udp_rx.recevoir(256, 2000)
+udp_tx.fermer()
+udp_rx.fermer()
+
+afficher("Paquet UDP reçu :", paquet["donnees"])
+affirmer(paquet["donnees"] == "PING-UDP-3.0", "Datagramme UDP reçu intact")
+
+afficher("Tutoriel 30 réussi !")

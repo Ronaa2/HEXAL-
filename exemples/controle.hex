@@ -1,0 +1,12 @@
+variable compteur = 0
+
+ tantque compteur < 3 faire
+    afficher("Compteur :", compteur)
+    compteur = compteur + 1
+ fin
+
+fonction additionner(a, b)
+    retourner a + b
+fin
+
+afficher("Résultat :", additionner(20, 22))

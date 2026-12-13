@@ -1,0 +1,30 @@
+{
+  "comments": {
+    "lineComment": "#"
+  },
+  "brackets": [
+    ["(", ")"],
+    ["[", "]"],
+    ["{", "}"]
+  ],
+  "autoClosingPairs": [
+    { "open": "(", "close": ")" },
+    { "open": "[", "close": "]" },
+    { "open": "{", "close": "}" },
+    { "open": "\"", "close": "\"", "notIn": ["string"] },
+    { "open": "'", "close": "'", "notIn": ["string"] },
+    { "open": "\"\"\"", "close": "\"\"\"", "notIn": ["string"] }
+  ],
+  "surroundingPairs": [
+    ["(", ")"],
+    ["[", "]"],
+    ["{", "}"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "indentationRules": {
+    "increaseIndentPattern": "^\\s*(si\\b.*\\balors|sinon\\b.*|sinonsi\\b.*\\balors|repeter\\b.*\\bfois|tantque\\b.*\\bfaire|pour\\b.*\\bfaire|selon\\b.*|cas\\b.*|defaut\\b.*|fonction\\b(?!.*=>).*|classe\\b.*|structure\\b.*|interface\\b.*|enumeration\\b.*|constructeur\\b.*|essayer\\b.*|attraper\\b.*|enfin\\b.*)\\s*$",
+    "decreaseIndentPattern": "^\\s*(fin|sinon|sinonsi|attraper|enfin|cas|defaut)\\b"
+  },
+  "wordPattern": "[\\p{L}_][\\p{L}\\p{N}_]*"
+}

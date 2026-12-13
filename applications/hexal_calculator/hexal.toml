@@ -1,0 +1,13 @@
+[projet]
+nom = "HEXAL_Calculator"
+version = "2.0.0"
+description = "Calculatrice graphique moderne Qt 6 écrite en HEXAL 2.0"
+auteur = "HEXAL Team"
+point_entree = "src/principal.hex"
+type = "executable"
+
+[compilation]
+optimisation = "release"
+cible = "windows-x64"
+
+[dependances]

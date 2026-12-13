@@ -1,0 +1,78 @@
+importer tests
+importer reseau
+importer json
+importer concurrence
+importer systeme
+
+# 1. Concurrence multi-threads natifs + verrous + canaux
+variable canal = concurrence.creer_canal()
+variable verrou = concurrence.creer_verrou()
+
+fonction travailleur(id: entier) -> entier
+    concurrence.verrouiller(verrou)
+    concurrence.envoyer(canal, f"tache-{id}")
+    concurrence.deverrouiller(verrou)
+    retourner id * id
+fin
+
+variable t1 = concurrence.lancer(travailleur, 5)
+variable t2 = concurrence.lancer(travailleur, 7)
+variable resultats = concurrence.attendre_tout([t1, t2])
+tests.affirmer_egal(resultats, [25, 49])
+
+variable msg1 = concurrence.recevoir(canal)
+variable msg2 = concurrence.recevoir(canal)
+tests.affirmer(msg1 == "tache-5" ou msg1 == "tache-7")
+tests.affirmer(msg2 == "tache-5" ou msg2 == "tache-7")
+tests.affirmer_different(msg1, msg2)
+
+# 2. Véritable serveur HTTP local + client HTTP WinHTTP dans le même binaire natif !
+variable srv = reseau.creer_serveur_http(0)
+variable port = reseau.port_serveur(srv)
+tests.affirmer(port > 0, "Le serveur doit avoir un port attribué")
+
+fonction gestionnaire(req)
+    si req["chemin"] == "/salut" alors
+        retourner {
+            "statut": 200,
+            "type": "application/json; charset=utf-8",
+            "corps": json.serialiser({"message": "Bonjour depuis HEXAL HTTP !", "methode": req["methode"]})
+        }
+    sinon si req["chemin"] == "/echo" alors
+        retourner {
+            "statut": 201,
+            "type": "application/json; charset=utf-8",
+            "corps": req["corps"]
+        }
+    sinon
+        retourner {"statut": 404, "corps": "Introuvable"}
+    fin
+fin
+
+# Servir 2 requêtes dans un fil d'exécution dédié
+variable t_srv = concurrence.lancer(fonction()
+    reseau.servir_une_requete(srv, gestionnaire)
+    reseau.servir_une_requete(srv, gestionnaire)
+    retourner vrai
+fin)
+
+systeme.dormir(50)
+
+variable rep_get = reseau.get(f"http://127.0.0.1:{port}/salut")
+tests.affirmer_egal(rep_get["statut"], 200)
+tests.affirmer_egal(rep_get["ok"], vrai)
+variable data_get = json.analyser(rep_get["corps"])
+tests.affirmer_egal(data_get["message"], "Bonjour depuis HEXAL HTTP !")
+tests.affirmer_egal(data_get["methode"], "GET")
+
+variable payload = json.serialiser({"cle": "valeur_post", "n": 99})
+variable rep_post = reseau.post(f"http://127.0.0.1:{port}/echo", payload, {"Content-Type": "application/json"})
+tests.affirmer_egal(rep_post["statut"], 201)
+variable data_post = json.analyser(rep_post["corps"])
+tests.affirmer_egal(data_post["cle"], "valeur_post")
+tests.affirmer_egal(data_post["n"], 99)
+
+concurrence.attendre(t_srv)
+reseau.fermer_serveur(srv)
+
+afficher("OK 10_stdlib_reseau_concurrence")
