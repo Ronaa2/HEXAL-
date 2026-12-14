@@ -4,6 +4,7 @@ on:
   push:
     branches: [ main, master ]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build-and-test-windows-x64:
@@ -54,12 +55,13 @@ jobs:
 
   build-and-test-linux-x64:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Install Qt 6 + OpenGL + QML + SQLite packages
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
             qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev \
             libqt6sql6-sqlite libqt6opengl6-dev \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window \
@@ -111,7 +113,8 @@ jobs:
             dist/hexal_3.1.0_*.deb.sha256
 
   build-and-test-macos-arm64:
-    runs-on: macos-latest
+    runs-on: macos-14
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install Qt 6 via Homebrew
