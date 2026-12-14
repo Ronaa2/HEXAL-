@@ -258,12 +258,16 @@ if (Test-Path $pubTmp) { Remove-Item -Recurse -Force $pubTmp }
 Copy-Item (Join-Path $root "applications\hexal_calculator") $pubTmp -Recurse
 Push-Location $pubTmp
 try {
-    & $hexal publier *> $null
+    $pubLog = (& $hexal publier 2>&1) -join " "
     $pubExe = Join-Path $pubTmp "dist\HEXAL_Calculator\HEXAL_Calculator.exe"
     $pubQt = Join-Path $pubTmp "dist\HEXAL_Calculator\hexal_qt6.dll"
     $pub3d = Join-Path $pubTmp "dist\HEXAL_Calculator\hexal_3d.dll"
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pubExe) -or -not (Test-Path $pubQt) -or (Test-Path $pub3d)) {
-        throw "Dépendances intelligentes incorrectes (3D ne doit pas être embarqué pour Calculator !)"
+        throw "Dépendances intelligentes incorrectes (pubLog=$pubLog)"
+    }
+    $hasQtCore = (Test-Path (Join-Path $pubTmp "dist\HEXAL_Calculator\Qt6Core.dll")) -or (Test-Path (Join-Path $pubTmp "dist\HEXAL_Calculator\qt\Qt6Core.dll"))
+    if (-not $hasQtCore) {
+        throw "Qt6Core.dll absent après hexal publier (pubLog=$pubLog)"
     }
     & $hexal verifier-integrite (Join-Path $pubTmp "dist\HEXAL_Calculator") *> $null
     if ($LASTEXITCODE -ne 0) { throw "verifier-integrite sur HEXAL_Calculator a échoué" }
@@ -325,11 +329,15 @@ if (Test-Path $pub3dTmp) { Remove-Item -Recurse -Force $pub3dTmp }
 Copy-Item (Join-Path $root "applications\hexal_3d_studio") $pub3dTmp -Recurse
 Push-Location $pub3dTmp
 try {
-    & $hexal publier *> $null
+    $pub3dLog = (& $hexal publier 2>&1) -join " "
     $p3Exe = Join-Path $pub3dTmp "dist\HEXAL_3D_Studio\HEXAL_3D_Studio.exe"
     $p3Dll = Join-Path $pub3dTmp "dist\HEXAL_3D_Studio\hexal_3d.dll"
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $p3Exe) -or -not (Test-Path $p3Dll)) {
-        throw "Artefacts dist/HEXAL_3D_Studio ou hexal_3d.dll manquants"
+        throw "Artefacts dist/HEXAL_3D_Studio ou hexal_3d.dll manquants (log=$pub3dLog)"
+    }
+    $hasQt3dCore = (Test-Path (Join-Path $pub3dTmp "dist\HEXAL_3D_Studio\Qt6Core.dll")) -or (Test-Path (Join-Path $pub3dTmp "dist\HEXAL_3D_Studio\qt\Qt6Core.dll"))
+    if (-not $hasQt3dCore) {
+        throw "Qt6Core.dll absent après hexal publier 3D (log=$pub3dLog)"
     }
     & $hexal verifier-integrite (Join-Path $pub3dTmp "dist\HEXAL_3D_Studio") *> $null
     if ($LASTEXITCODE -ne 0) { throw "verifier-integrite sur HEXAL_3D_Studio échoué" }

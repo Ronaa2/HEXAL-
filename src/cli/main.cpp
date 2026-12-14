@@ -19,6 +19,7 @@
 #include "sema/modules.hpp"
 #include "sema/sema.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -525,28 +526,52 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                 std::cout << "Dépendances Qt 6 copiées depuis l'installation HEXAL (" << bundledQt.string() << ").\n";
             } else {
                 fs::path windeploy;
-                if (const char* qd = std::getenv("HEXAL_QT_DIR")) {
-                    fs::path qbase = fs::u8path(qd);
-                    if (fs::is_regular_file(qbase / "bin" / "windeployqt.exe", ec)) windeploy = qbase / "bin" / "windeployqt.exe";
-                    else if (fs::is_regular_file(qbase.parent_path().parent_path().parent_path() / "bin" / "windeployqt.exe", ec))
-                        windeploy = qbase.parent_path().parent_path().parent_path() / "bin" / "windeployqt.exe";
+                auto tryQtHint = [&](const char* envName) {
+                    if (!windeploy.empty()) return;
+                    if (const char* qd = std::getenv(envName); qd && *qd) {
+                        fs::path qbase = fs::u8path(qd);
+                        if (fs::is_regular_file(qbase / "bin" / "windeployqt.exe", ec)) windeploy = qbase / "bin" / "windeployqt.exe";
+                        else if (fs::is_regular_file(qbase / "windeployqt.exe", ec)) windeploy = qbase / "windeployqt.exe";
+                        else if (fs::is_regular_file(qbase.parent_path().parent_path().parent_path() / "bin" / "windeployqt.exe", ec))
+                            windeploy = qbase.parent_path().parent_path().parent_path() / "bin" / "windeployqt.exe";
+                    }
+                };
+                tryQtHint("HEXAL_QT_DIR");
+                tryQtHint("Qt6_DIR");
+                tryQtHint("QT_ROOT_DIR");
+#ifdef _WIN32
+                if (windeploy.empty()) {
+                    wchar_t foundWd[MAX_PATH]{};
+                    if (SearchPathW(nullptr, L"windeployqt.exe", nullptr, MAX_PATH, foundWd, nullptr) > 0) {
+                        windeploy = fs::path(foundWd);
+                    }
                 }
+#endif
                 if (windeploy.empty() || !fs::exists(windeploy, ec)) windeploy = fs::path("C:/Qt/6.8.3/msvc2022_64/bin/windeployqt.exe");
                 if (fs::is_regular_file(windeploy, ec)) {
                     for (const auto& tgt : deployTargets) {
-                        std::string cmd = "\"" + windeploy.string() + "\" --release --no-translations --no-opengl-sw --dir \"" + pkgDir.string() + "\"";
-                        if (usage.usesQml && fs::is_directory(root / "ressources", ec)) {
-                            cmd += " --qmldir \"" + (root / "ressources").string() + "\"";
-                        }
-                        cmd += " \"" + tgt.string() + "\"";
                         std::cout << "Déploiement minimal Qt 6 pour " << tgt.filename().string() << "...\n";
 #ifdef _WIN32
-                        std::string fullCmd = "\"" + cmd + "\"";
-                        int wrc = std::system(fullCmd.c_str());
-#else
-                        int wrc = std::system(cmd.c_str());
-#endif
+                        std::wstring wcmd = L"\"" + windeploy.wstring() + L"\" --release --no-translations --no-opengl-sw --dir \"" + pkgDir.wstring() + L"\"";
+                        if (usage.usesQml && fs::is_directory(root / "ressources", ec)) {
+                            wcmd += L" --qmldir \"" + (root / "ressources").wstring() + L"\"";
+                        }
+                        wcmd += L" \"" + tgt.wstring() + L"\"";
+                        STARTUPINFOW si{}; si.cb = sizeof(si);
+                        PROCESS_INFORMATION pi{};
+                        DWORD wrc = 1;
+                        if (CreateProcessW(windeploy.wstring().c_str(), wcmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+                            WaitForSingleObject(pi.hProcess, 120000);
+                            GetExitCodeProcess(pi.hProcess, &wrc);
+                            CloseHandle(pi.hThread);
+                            CloseHandle(pi.hProcess);
+                        }
                         if (wrc != 0) std::cerr << "Avertissement : windeployqt a renvoyé " << wrc << ".\n";
+#else
+                        std::string cmd = "\"" + windeploy.string() + "\" --release --no-translations --no-opengl-sw --dir \"" + pkgDir.string() + "\" \"" + tgt.string() + "\"";
+                        int wrc = std::system(cmd.c_str());
+                        if (wrc != 0) std::cerr << "Avertissement : windeployqt a renvoyé " << wrc << ".\n";
+#endif
                     }
                     // Also bundle qoffscreen.dll so published apps run in headless/CI offscreen mode too
                     fs::path offscreenSrc = windeploy.parent_path().parent_path() / "plugins" / "platforms" / "qoffscreen.dll";
@@ -555,6 +580,8 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                         fs::copy_file(offscreenSrc, pkgDir / "platforms" / "qoffscreen.dll",
                                       fs::copy_options::overwrite_existing, ec);
                     }
+                } else {
+                    std::cerr << "Avertissement : windeployqt.exe introuvable (HEXAL_QT_DIR / Qt6_DIR / PATH). Les DLL Qt 6 n'ont pas été copiées.\n";
                 }
             }
         }

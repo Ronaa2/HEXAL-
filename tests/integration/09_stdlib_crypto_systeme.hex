@@ -42,7 +42,7 @@ tests.affirmer_egal(longueur(crypto.jeton_aleatoire(16)), 32)
 
 # Système
 tests.affirmer(systeme.os() dans ["windows", "linux", "macos"])
-tests.affirmer_egal(systeme.architecture(), "x86_64")
+tests.affirmer(systeme.architecture() dans ["x86_64", "arm64"])
 systeme.definir_env("HEXAL_TEST_VAR", "val_ok")
 tests.affirmer_egal(systeme.env("HEXAL_TEST_VAR"), "val_ok")
 variable dt = systeme.date_heure()
