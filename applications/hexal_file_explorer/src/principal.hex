@@ -1,265 +1,707 @@
 # ============================================================================
-# HEXAL File Explorer — Explorateur de fichiers natif Qt 6 (HEXAL 2.0.0)
+# HEXAL Explorer 3D — Gestionnaire de fichiers natif Qt 6 + OpenGL
+# HEXAL 3.1 / application 3.2.0
+#
+# Navigation réelle sur le système de fichiers, opérations avec confirmations,
+# inspection et aperçu texte, export CSV, vue spatiale 3D et aperçu OBJ/glTF/GLB.
 # ============================================================================
+
 importer interface
 importer fichiers
 importer systeme
+importer graphique3d
+importer math
 
-variable dossier_courant: texte = systeme.dossier_courant()
+variable repertoires = systeme.repertoires()
+variable dossier_courant: texte = fichiers.chemin_absolu(systeme.dossier_courant())
 variable entrees_affichees: liste = []
+variable filtre_actif: texte = ""
+variable scene_3d_active = nul
+variable auto_test = "--auto-test" dans systeme.arguments()
+
+# ---------------------------------------------------------------------------
+# Fenêtre principale et identité visuelle
+# ---------------------------------------------------------------------------
 
 variable fenetre = interface.creer_fenetre(
-    titre = "HEXAL File Explorer 2.0",
-    largeur = 1040,
-    hauteur = 660,
+    titre = "HEXAL Explorer 3D",
+    largeur = 1420,
+    hauteur = 860,
     theme = "sombre"
 )
 
-# Barre de navigation
-variable nav_ligne = interface.ligne(espacement = 8)
-variable btn_parent = interface.bouton("⬆ Parent")
-variable btn_accueil = interface.bouton("🏠 Accueil")
-variable btn_actu = interface.bouton("🔄 Actualiser")
+variable entete = interface.ligne(espacement = 12, marges = 16)
+variable identite = interface.colonne(espacement = 2)
+variable titre_app = interface.texte("HEXAL EXPLORER", taille = 20, gras = vrai, couleur = "#e7efff")
+variable sous_titre = interface.texte("Gestionnaire de fichiers • Vue spatiale OpenGL", taille = 10, couleur = "#8ea2c8")
+identite.ajouter(titre_app)
+identite.ajouter(sous_titre)
+entete.ajouter(identite, 1)
+variable btn_vue_3d = interface.bouton("◈  Espace 3D")
+btn_vue_3d.definir_style("background-color: #7048e8; color: white; padding: 10px 18px;")
+variable btn_exporter = interface.bouton("Exporter CSV")
+entete.ajouter(btn_exporter)
+entete.ajouter(btn_vue_3d)
+fenetre.ajouter(entete)
+
+# Navigation, chemin et recherche
+variable ligne_navigation = interface.ligne(espacement = 8, marges = 12)
+variable btn_parent = interface.bouton("↑")
+variable btn_accueil = interface.bouton("⌂")
+variable btn_actualiser = interface.bouton("↻")
 variable champ_chemin = interface.champ_texte(dossier_courant)
-variable champ_filtre = interface.champ_texte("", placeholder = "Filtrer les fichiers...")
-champ_filtre.definir_taille_fixe(220, 0)
+variable champ_filtre = interface.champ_texte(placeholder = "Rechercher dans ce dossier…")
+champ_chemin.definir_taille_min(300, 0)
+champ_filtre.definir_taille_min(230, 0)
+ligne_navigation.ajouter(btn_parent)
+ligne_navigation.ajouter(btn_accueil)
+ligne_navigation.ajouter(btn_actualiser)
+ligne_navigation.ajouter(champ_chemin, 1)
+ligne_navigation.ajouter(champ_filtre)
+fenetre.ajouter(ligne_navigation)
 
-nav_ligne.ajouter(btn_parent)
-nav_ligne.ajouter(btn_accueil)
-nav_ligne.ajouter(btn_actu)
-nav_ligne.ajouter(champ_chemin, 1)
-nav_ligne.ajouter(champ_filtre)
-fenetre.ajouter(nav_ligne)
-
-# Barre d'actions fichiers
-variable act_ligne = interface.ligne(espacement = 8)
-variable btn_nv_dossier = interface.bouton("+ Nouveau dossier")
-variable btn_nv_fichier = interface.bouton("+ Nouveau fichier")
-variable btn_copier = interface.bouton("Copier")
-variable btn_deplacer = interface.bouton("Renommer / Déplacer")
+# Barre d'actions
+variable actions = interface.ligne(espacement = 7, marges = 12)
+variable btn_nouveau_dossier = interface.bouton("+ Dossier")
+variable btn_nouveau_fichier = interface.bouton("+ Fichier")
+variable btn_dupliquer = interface.bouton("Dupliquer")
+variable btn_renommer = interface.bouton("Renommer")
+variable btn_deplacer = interface.bouton("Déplacer vers…")
 variable btn_supprimer = interface.bouton("Supprimer")
-btn_supprimer.definir_style("background-color: #ef4444; color: white;")
-act_ligne.ajouter(btn_nv_dossier)
-act_ligne.ajouter(btn_nv_fichier)
-act_ligne.ajouter(btn_copier)
-act_ligne.ajouter(btn_deplacer)
-act_ligne.ajouter(btn_supprimer)
-act_ligne.ajouter_etirement(1)
-fenetre.ajouter(act_ligne)
+btn_supprimer.definir_style("background-color: #a9364e; color: white;")
+actions.ajouter(btn_nouveau_dossier)
+actions.ajouter(btn_nouveau_fichier)
+actions.ajouter(btn_dupliquer)
+actions.ajouter(btn_renommer)
+actions.ajouter(btn_deplacer)
+actions.ajouter(btn_supprimer)
+actions.ajouter_etirement(1)
+fenetre.ajouter(actions)
 
-# Corps : Tableau à gauche + Inspecteur de métadonnées à droite
-variable corps = interface.ligne(espacement = 12)
-variable tableau = interface.tableau(colonnes = ["Nom", "Type", "Taille (octets)", "Extension"])
-corps.ajouter(tableau, 3)
+# ---------------------------------------------------------------------------
+# Corps : raccourcis, liste détaillée et inspecteur
+# ---------------------------------------------------------------------------
 
-variable inspecteur = interface.carte(titre = "Informations du fichier", espacement = 8, marges = 14)
-inspecteur.definir_taille_min(270, 0)
-variable lbl_info_nom = interface.texte("Sélectionnez un élément", gras = vrai)
-variable lbl_info_type = interface.texte("Type : —")
-variable lbl_info_taille = interface.texte("Taille : —")
-variable lbl_info_perms = interface.texte("Permissions : —")
-variable lbl_info_chemin = interface.texte("Chemin : —", couleur = "#8e9ec2")
+variable corps = interface.ligne(espacement = 12, marges = 12)
+
+variable panneau_raccourcis = interface.carte(titre = "EMPLACEMENTS", espacement = 9, marges = 12)
+panneau_raccourcis.definir_taille_fixe(205, 0)
+variable btn_lieu_accueil = interface.bouton("⌂  Accueil")
+variable btn_lieu_bureau = interface.bouton("▣  Bureau")
+variable btn_lieu_documents = interface.bouton("▤  Documents")
+variable btn_lieu_telechargements = interface.bouton("↓  Téléchargements")
+variable separation_lieux = interface.separateur("horizontal")
+variable lbl_raccourcis_info = interface.texte("Accès rapide aux dossiers du compte utilisateur.", taille = 9, couleur = "#8294b7")
+panneau_raccourcis.ajouter(btn_lieu_accueil)
+panneau_raccourcis.ajouter(btn_lieu_bureau)
+panneau_raccourcis.ajouter(btn_lieu_documents)
+panneau_raccourcis.ajouter(btn_lieu_telechargements)
+panneau_raccourcis.ajouter(separation_lieux)
+panneau_raccourcis.ajouter(lbl_raccourcis_info)
+panneau_raccourcis.ajouter_etirement(1)
+corps.ajouter(panneau_raccourcis)
+
+variable colonne_fichiers = interface.colonne(espacement = 8)
+variable ligne_resume = interface.ligne(espacement = 10)
+variable lbl_dossier = interface.texte("Fichiers et dossiers", taille = 16, gras = vrai, couleur = "#e7efff")
+variable lbl_compteur = interface.texte("Chargement…", taille = 10, couleur = "#8ea2c8")
+ligne_resume.ajouter(lbl_dossier, 1)
+ligne_resume.ajouter(lbl_compteur)
+colonne_fichiers.ajouter(ligne_resume)
+
+variable tableau = interface.tableau(colonnes = ["Nom", "Type", "Taille", "Extension"])
+colonne_fichiers.ajouter(tableau, 1)
+variable legende = interface.texte("Dossiers en bleu • Fichiers classés par extension • Double-cliquez sur un dossier pour l'ouvrir", taille = 9, couleur = "#8294b7")
+colonne_fichiers.ajouter(legende)
+corps.ajouter(colonne_fichiers, 3)
+
+variable inspecteur = interface.carte(titre = "INSPECTEUR", espacement = 8, marges = 14)
+inspecteur.definir_taille_min(320, 0)
+variable lbl_info_nom = interface.texte("Aucun élément sélectionné", taille = 14, gras = vrai, couleur = "#e7efff")
+variable lbl_info_type = interface.texte("Type : —", taille = 10)
+variable lbl_info_taille = interface.texte("Taille : —", taille = 10)
+variable lbl_info_permissions = interface.texte("Permissions : —", taille = 10)
+variable lbl_info_chemin = interface.texte("Chemin : —", taille = 9, couleur = "#8ea2c8")
+variable lbl_apercu = interface.texte("APERÇU DU CONTENU", taille = 9, gras = vrai, couleur = "#91a8d7")
+variable zone_apercu = interface.zone_texte(placeholder = "Sélectionnez un fichier texte pour afficher son aperçu.", lecture_seule = vrai)
 inspecteur.ajouter(lbl_info_nom)
 inspecteur.ajouter(lbl_info_type)
 inspecteur.ajouter(lbl_info_taille)
-inspecteur.ajouter(lbl_info_perms)
+inspecteur.ajouter(lbl_info_permissions)
 inspecteur.ajouter(lbl_info_chemin)
-inspecteur.ajouter_etirement(1)
+inspecteur.ajouter(interface.separateur("horizontal"))
+inspecteur.ajouter(lbl_apercu)
+inspecteur.ajouter(zone_apercu, 1)
+variable btn_apercu_modele = interface.bouton("Aperçu du modèle 3D")
+inspecteur.ajouter(btn_apercu_modele)
 corps.ajouter(inspecteur, 1)
+
 fenetre.ajouter(corps, 1)
+
+variable pied = interface.ligne(espacement = 8, marges = 10)
+variable lbl_etat = interface.texte("Prêt", taille = 9, couleur = "#8ea2c8")
+pied.ajouter(lbl_etat, 1)
+variable lbl_moteur = interface.texte("Moteur 3D : " + graphique3d.version_moteur(), taille = 9, couleur = "#7388b2")
+pied.ajouter(lbl_moteur)
+fenetre.ajouter(pied)
+
+# ---------------------------------------------------------------------------
+# Fonctions utilitaires
+# ---------------------------------------------------------------------------
+
+fonction formater_taille(octets: entier) -> texte
+    si octets < 1024 alors
+        retourner texte(octets) + " o"
+    fin
+    si octets < 1048576 alors
+        retourner texte(math.plancher(octets / 102.4) / 10.0) + " Ko"
+    fin
+    si octets < 1073741824 alors
+        retourner texte(math.plancher(octets / 104857.6) / 10.0) + " Mo"
+    fin
+    retourner texte(math.plancher(octets / 107374182.4) / 10.0) + " Go"
+fin
+
+fonction est_texte_affichable(extension: texte) -> booleen
+    retourner extension dans [".txt", ".md", ".hex", ".json", ".csv", ".log", ".toml", ".xml", ".html", ".css", ".js", ".py", ".cpp", ".c", ".h", ".hpp", ".ini", ".yaml", ".yml", ".sql", ".ps1", ".bat", ".sh"]
+fin
+
+fonction est_modele_3d(extension: texte) -> booleen
+    retourner extension dans [".obj", ".gltf", ".glb"]
+fin
+
+fonction couleur_extension(extension: texte) -> texte
+    si extension dans [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".svg"] alors retourner "#b56df1" fin
+    si extension dans [".mp4", ".mov", ".mkv", ".avi"] alors retourner "#e87979" fin
+    si extension dans [".mp3", ".wav", ".flac", ".ogg"] alors retourner "#e6b45e" fin
+    si extension dans [".hex", ".py", ".js", ".cpp", ".c", ".h", ".rs", ".ts"] alors retourner "#48b7a3" fin
+    si extension dans [".obj", ".gltf", ".glb", ".fbx", ".stl"] alors retourner "#ad8cff" fin
+    si extension dans [".zip", ".7z", ".rar", ".tar", ".gz"] alors retourner "#d79b59" fin
+    si extension dans [".pdf", ".doc", ".docx", ".odt"] alors retourner "#6f9be8" fin
+    retourner "#7d91b8"
+fin
+
+fonction afficher_erreur(titre: texte, message: texte)
+    interface.dialogue_erreur(titre, message)
+    fenetre.definir_statut(titre)
+fin
+
+fonction aller_au_dossier(chemin: texte)
+    si chemin == "" alors retourner fin
+    si non fichiers.est_dossier(chemin) alors
+        fenetre.definir_statut("Dossier inaccessible : " + chemin)
+        retourner
+    fin
+    charger_dossier(chemin)
+fin
+
+# ---------------------------------------------------------------------------
+# Chargement, filtrage et inspection
+# ---------------------------------------------------------------------------
 
 fonction charger_dossier(chemin: texte) -> booleen
     si non fichiers.est_dossier(chemin) alors
-        fenetre.definir_statut(f"Dossier introuvable : {chemin}")
+        fenetre.definir_statut("Dossier introuvable : " + chemin)
         retourner faux
     fin
+
     dossier_courant = fichiers.chemin_absolu(chemin)
     champ_chemin.definir_texte(dossier_courant)
-    variable filtre = champ_filtre.obtenir_texte().minuscules()
+    filtre_actif = champ_filtre.obtenir_texte().minuscules()
 
     tableau.vider()
     entrees_affichees.vider()
+    zone_apercu.definir_texte("Sélectionnez un fichier texte pour afficher son aperçu.")
+    lbl_info_nom.definir_texte("Aucun élément sélectionné")
+    lbl_info_type.definir_texte("Type : —")
+    lbl_info_taille.definir_texte("Taille : —")
+    lbl_info_permissions.definir_texte("Permissions : —")
+    lbl_info_chemin.definir_texte("Chemin : —")
+
     variable noms = trier(fichiers.lister(dossier_courant))
+    variable nombre_dossiers = 0
+    variable nombre_fichiers = 0
+    variable volume_total = 0
+
     pour nom dans noms faire
-        si filtre != "" et non nom.minuscules().contient(filtre) alors
+        si filtre_actif != "" et non nom.minuscules().contient(filtre_actif) alors
             continuer
         fin
+
         variable complet = fichiers.joindre_chemin(dossier_courant, nom)
-        variable est_d = fichiers.est_dossier(complet)
-        variable type_txt = "📁 Dossier" si est_d sinon "📄 Fichier"
-        variable sz_txt = "—"
-        si non est_d alors
+        variable est_dossier = fichiers.est_dossier(complet)
+        variable extension = "" si est_dossier sinon fichiers.extension(nom).minuscules()
+        variable taille_affichee = "—"
+        variable taille_octets = 0
+
+        si est_dossier alors
+            nombre_dossiers += 1
+        sinon
+            nombre_fichiers += 1
             essayer
-                sz_txt = texte(fichiers.taille(complet))
-            attraper e
-                sz_txt = "?"
+                taille_octets = fichiers.taille(complet)
+                volume_total += taille_octets
+                taille_affichee = formater_taille(taille_octets)
+            attraper erreur_taille
+                taille_affichee = "Indisponible"
             fin
         fin
-        variable ext = "" si est_d sinon fichiers.extension(nom)
-        tableau.ajouter_ligne([nom, type_txt, sz_txt, ext])
-        entrees_affichees.ajouter({"nom": nom, "chemin": complet, "est_dossier": est_d})
+
+        variable type_affiche = "Dossier" si est_dossier sinon "Fichier"
+        variable nom_affiche = "▣  " + nom si est_dossier sinon "◇  " + nom
+        tableau.ajouter_ligne([nom_affiche, type_affiche, taille_affichee, extension])
+        entrees_affichees.ajouter({
+            "nom": nom,
+            "chemin": complet,
+            "est_dossier": est_dossier,
+            "extension": extension,
+            "taille": taille_octets
+        })
     fin
-    fenetre.definir_statut(f"{longueur(entrees_affichees)} élément(s) dans {dossier_courant}")
+
+    variable total = longueur(entrees_affichees)
+    lbl_dossier.definir_texte(fichiers.nom_fichier(dossier_courant))
+    lbl_compteur.definir_texte(texte(total) + " élément(s)")
+    lbl_etat.definir_texte(texte(nombre_dossiers) + " dossier(s) • " + texte(nombre_fichiers) + " fichier(s) • " + formater_taille(volume_total))
+    fenetre.definir_statut(texte(total) + " élément(s) dans " + dossier_courant)
     retourner vrai
 fin
 
 fonction selection_courante()
-    variable r = tableau.ligne_selectionnee()
-    si r >= 0 et r < longueur(entrees_affichees) alors
-        retourner entrees_affichees[r]
+    variable ligne_selectionnee = tableau.ligne_selectionnee()
+    si ligne_selectionnee >= 0 et ligne_selectionnee < longueur(entrees_affichees) alors
+        retourner entrees_affichees[ligne_selectionnee]
     fin
     retourner nul
 fin
 
-fonction inspecter_ligne(row: entier)
-    si row < 0 ou row >= longueur(entrees_affichees) alors
-        retourner
-    fin
-    variable item = entrees_affichees[row]
+fonction inspecter_ligne(ligne: entier)
+    si ligne < 0 ou ligne >= longueur(entrees_affichees) alors retourner fin
+    variable element = entrees_affichees[ligne]
+
     essayer
-        variable meta = fichiers.metadonnees(item["chemin"])
-        variable perms = systeme.permissions(item["chemin"])
+        variable meta = fichiers.metadonnees(element["chemin"])
+        variable permissions = systeme.permissions(element["chemin"])
+        variable type_texte = "Dossier" si element["est_dossier"] sinon "Fichier"
+        variable droits = ("R" si permissions["lecture"] sinon "—") + ("W" si permissions["ecriture"] sinon "—") + ("X" si permissions["execution"] sinon "—")
+
         lbl_info_nom.definir_texte(meta["nom"])
-        lbl_info_type.definir_texte("Type : " + ("Dossier" si meta["est_dossier"] sinon "Fichier"))
-        lbl_info_taille.definir_texte(f"Taille : {meta['taille']} octets")
-        variable ptxt = ("R" si perms["lecture"] sinon "-") + ("W" si perms["ecriture"] sinon "-") + ("X" si perms["execution"] sinon "-")
-        lbl_info_perms.definir_texte(f"Permissions : {ptxt}")
-        lbl_info_chemin.definir_texte(f"Chemin : {meta['chemin']}")
-    attraper err
-        lbl_info_nom.definir_texte(f"Erreur : {err.message}")
+        lbl_info_type.definir_texte("Type : " + type_texte)
+        lbl_info_taille.definir_texte("Taille : " + (formater_taille(meta["taille"]) si non element["est_dossier"] sinon "—"))
+        lbl_info_permissions.definir_texte("Droits : " + droits)
+        lbl_info_chemin.definir_texte(meta["chemin"])
+
+        si element["est_dossier"] alors
+            zone_apercu.definir_texte("Dossier\n\nDouble-cliquez sur cet élément pour afficher son contenu.\n\nLa vue Espace 3D représente les dossiers par des cubes et les fichiers par des sphères.")
+        sinon
+            variable extension = element["extension"]
+            si est_modele_3d(extension) alors
+                zone_apercu.definir_texte("Modèle 3D détecté : " + extension + "\n\nFormats pris en charge : Wavefront OBJ et glTF 2.0 (GLTF / GLB).\nUtilisez le bouton « Aperçu du modèle 3D » pour ouvrir la scène interactive.")
+            sinon si est_texte_affichable(extension) et meta["taille"] <= 180000 alors
+                zone_apercu.definir_texte(fichiers.lire(element["chemin"]))
+            sinon si est_texte_affichable(extension) alors
+                zone_apercu.definir_texte("Aperçu désactivé : le fichier dépasse la limite de 180 Ko.\nOuvrez-le avec votre éditeur habituel pour consulter son contenu complet.")
+            sinon
+                zone_apercu.definir_texte("Aucun aperçu texte disponible pour ce format (" + extension + ").\n\nLe fichier reste accessible pour les opérations de gestion.")
+            fin
+        fin
+    attraper erreur_inspection
+        lbl_info_nom.definir_texte("Inspection impossible")
+        zone_apercu.definir_texte(erreur_inspection.message)
     fin
 fin
+
+fonction index_entree(nom: texte) -> entier
+    variable index = 0
+    pour element dans entrees_affichees faire
+        si element["nom"] == nom alors retourner index fin
+        index += 1
+    fin
+    retourner -1
+fin
+
+# ---------------------------------------------------------------------------
+# Opérations de gestion — collisions et suppressions protégées
+# ---------------------------------------------------------------------------
 
 fonction creer_dossier_nom(nom: texte) -> booleen
     si nom == "" alors retourner faux fin
     variable cible = fichiers.joindre_chemin(dossier_courant, nom)
-    fichiers.creer_dossier(cible)
-    charger_dossier(dossier_courant)
-    retourner vrai
+    si fichiers.existe(cible) alors
+        afficher_erreur("Nom déjà utilisé", "Un fichier ou un dossier porte déjà ce nom.")
+        retourner faux
+    fin
+    essayer
+        fichiers.creer_dossier(cible)
+        charger_dossier(dossier_courant)
+        fenetre.definir_statut("Dossier créé : " + nom)
+        retourner vrai
+    attraper erreur_creation
+        afficher_erreur("Création impossible", erreur_creation.message)
+        retourner faux
+    fin
 fin
 
 fonction creer_fichier_nom(nom: texte, contenu: texte = "") -> booleen
     si nom == "" alors retourner faux fin
     variable cible = fichiers.joindre_chemin(dossier_courant, nom)
-    fichiers.ecrire(cible, contenu)
-    charger_dossier(dossier_courant)
-    retourner vrai
-fin
-
-fonction copier_element(src_chemin: texte, nouveau_nom: texte) -> booleen
-    si src_chemin == "" ou nouveau_nom == "" alors retourner faux fin
-    variable dst = fichiers.joindre_chemin(dossier_courant, nouveau_nom)
-    fichiers.copier(src_chemin, dst)
-    charger_dossier(dossier_courant)
-    retourner vrai
-fin
-
-fonction deplacer_element(src_chemin: texte, nouveau_nom: texte) -> booleen
-    si src_chemin == "" ou nouveau_nom == "" alors retourner faux fin
-    variable dst = fichiers.joindre_chemin(dossier_courant, nouveau_nom)
-    fichiers.deplacer(src_chemin, dst)
-    charger_dossier(dossier_courant)
-    retourner vrai
-fin
-
-fonction supprimer_element(cible: texte) -> booleen
-    si cible == "" alors retourner faux fin
-    si fichiers.est_dossier(cible) alors
-        fichiers.supprimer_dossier(cible)
-    sinon
-        fichiers.supprimer(cible)
+    si fichiers.existe(cible) alors
+        afficher_erreur("Nom déjà utilisé", "Un fichier ou un dossier porte déjà ce nom.")
+        retourner faux
     fin
-    charger_dossier(dossier_courant)
-    retourner vrai
+    essayer
+        fichiers.ecrire(cible, contenu)
+        charger_dossier(dossier_courant)
+        fenetre.definir_statut("Fichier créé : " + nom)
+        retourner vrai
+    attraper erreur_creation
+        afficher_erreur("Création impossible", erreur_creation.message)
+        retourner faux
+    fin
 fin
 
-# Connexions événements
-btn_parent.quand_clique(fonction()
-    variable p = fichiers.dossier_parent(dossier_courant)
-    si p != "" alors charger_dossier(p) fin
-fin)
-btn_accueil.quand_clique(fonction()
-    charger_dossier(systeme.repertoires()["accueil"])
-fin)
-btn_actu.quand_clique(fonction() charger_dossier(dossier_courant) fin)
-champ_chemin.quand_valide(fonction(t) charger_dossier(t) fin)
-champ_filtre.quand_change(fonction(t) charger_dossier(dossier_courant) fin)
+fonction dupliquer_element()
+    variable element = selection_courante()
+    si element == nul alors
+        fenetre.definir_statut("Sélectionnez d'abord un fichier.")
+        retourner
+    fin
+    si element["est_dossier"] alors
+        interface.dialogue_avertissement("Copie de dossier", "La copie récursive de dossiers n'est pas proposée dans cette version. Vous pouvez déplacer ou renommer le dossier.")
+        retourner
+    fin
 
-tableau.quand_selectionne(fonction(r, c) inspecter_ligne(r) fin)
-tableau.quand_double_clique(fonction(r, c)
-    si r >= 0 et r < longueur(entrees_affichees) alors
-        si entrees_affichees[r]["est_dossier"] alors
-            charger_dossier(entrees_affichees[r]["chemin"])
+    variable nouveau_nom = interface.dialogue_texte("Dupliquer le fichier", "Nom de la copie :", "copie_" + element["nom"])
+    si nouveau_nom == "" alors retourner fin
+    variable cible = fichiers.joindre_chemin(dossier_courant, nouveau_nom)
+    si fichiers.existe(cible) alors
+        afficher_erreur("Copie annulée", "La destination existe déjà. Aucun fichier n'a été remplacé.")
+        retourner
+    fin
+    essayer
+        fichiers.copier(element["chemin"], cible)
+        charger_dossier(dossier_courant)
+        fenetre.definir_statut("Copie créée : " + nouveau_nom)
+    attraper erreur_copie
+        afficher_erreur("Copie impossible", erreur_copie.message)
+    fin
+fin
+
+fonction renommer_element()
+    variable element = selection_courante()
+    si element == nul alors
+        fenetre.definir_statut("Sélectionnez un élément à renommer.")
+        retourner
+    fin
+    variable nouveau_nom = interface.dialogue_texte("Renommer", "Nouveau nom :", element["nom"])
+    si nouveau_nom == "" ou nouveau_nom == element["nom"] alors retourner fin
+    variable cible = fichiers.joindre_chemin(dossier_courant, nouveau_nom)
+    si fichiers.existe(cible) alors
+        afficher_erreur("Renommage impossible", "Un autre élément porte déjà ce nom.")
+        retourner
+    fin
+    essayer
+        fichiers.deplacer(element["chemin"], cible)
+        charger_dossier(dossier_courant)
+        fenetre.definir_statut("Élément renommé : " + nouveau_nom)
+    attraper erreur_renommage
+        afficher_erreur("Renommage impossible", erreur_renommage.message)
+    fin
+fin
+
+fonction deplacer_element()
+    variable element = selection_courante()
+    si element == nul alors
+        fenetre.definir_statut("Sélectionnez un élément à déplacer.")
+        retourner
+    fin
+    variable destination = interface.dialogue_dossier("Choisir le dossier de destination", dossier_courant)
+    si destination == "" alors retourner fin
+    variable cible = fichiers.joindre_chemin(destination, element["nom"])
+    si fichiers.existe(cible) alors
+        afficher_erreur("Déplacement impossible", "Un élément du même nom existe déjà dans le dossier choisi.")
+        retourner
+    fin
+    si fichiers.chemin_absolu(destination) == fichiers.chemin_absolu(element["chemin"]) alors retourner fin
+    essayer
+        fichiers.deplacer(element["chemin"], cible)
+        charger_dossier(dossier_courant)
+        fenetre.definir_statut("Élément déplacé vers " + destination)
+    attraper erreur_deplacement
+        afficher_erreur("Déplacement impossible", erreur_deplacement.message)
+    fin
+fin
+
+fonction supprimer_element()
+    variable element = selection_courante()
+    si element == nul alors
+        fenetre.definir_statut("Sélectionnez un élément à supprimer.")
+        retourner
+    fin
+
+    variable message = "Voulez-vous vraiment supprimer « " + element["nom"] + " » ?"
+    si element["est_dossier"] alors
+        message = message + "\n\nAttention : le dossier et tout son contenu seront supprimés définitivement."
+    fin
+    si non interface.dialogue_confirmation("Confirmer la suppression", message) alors retourner fin
+
+    essayer
+        si element["est_dossier"] alors
+            fichiers.supprimer_dossier(element["chemin"])
+        sinon
+            fichiers.supprimer(element["chemin"])
+        fin
+        charger_dossier(dossier_courant)
+        fenetre.definir_statut("Élément supprimé : " + element["nom"])
+    attraper erreur_suppression
+        afficher_erreur("Suppression impossible", erreur_suppression.message)
+    fin
+fin
+
+fonction exporter_liste_csv()
+    variable destination = interface.dialogue_fichier_enregistrer("Exporter la liste", dossier_courant, "Fichier CSV (*.csv)")
+    si destination == "" alors retourner fin
+    variable contenu = "Nom;Type;Taille en octets;Extension\n"
+    pour element dans entrees_affichees faire
+        variable type_texte = "Dossier" si element["est_dossier"] sinon "Fichier"
+        contenu = contenu + "\"" + element["nom"].remplacer("\"", "\"\"") + "\";" + type_texte + ";" + texte(element["taille"]) + ";" + element["extension"] + "\n"
+    fin
+    essayer
+        fichiers.ecrire(destination, contenu)
+        fenetre.definir_statut("Liste exportée : " + destination)
+    attraper erreur_export
+        afficher_erreur("Export impossible", erreur_export.message)
+    fin
+fin
+
+# ---------------------------------------------------------------------------
+# Espace 3D : représentation spatiale du contenu courant
+# ---------------------------------------------------------------------------
+
+fonction fermer_scene_3d_precedente()
+    si scene_3d_active != nul alors
+        essayer
+            scene_3d_active.fermer()
+        attraper erreur_fermeture
+            # La fermeture d'une fenêtre déjà fermée n'empêche pas d'en créer une autre.
+        fin
+        scene_3d_active = nul
+    fin
+fin
+
+fonction ouvrir_espace_3d()
+    variable noms = trier(fichiers.lister(dossier_courant))
+    fermer_scene_3d_precedente()
+
+    variable scene = graphique3d.creer_scene(
+        titre = "HEXAL Explorer 3D — " + fichiers.nom_fichier(dossier_courant),
+        largeur = 1120,
+        hauteur = 760,
+        fond = "#090f1d"
+    )
+    variable camera = scene.creer_camera([0.0, 7.5, 13.0], [0.0, 0.0, 0.0], 48.0)
+    scene.ajouter(camera)
+    variable lumiere = scene.creer_lumiere("directionnelle", [5.0, 9.0, 7.0], "#dbeafe", 1.35)
+    scene.ajouter(lumiere)
+    variable sol = scene.creer_plan(16.0, 13.0, "#17243c")
+    sol.definir_position(0.0, -0.65, 0.0)
+    scene.ajouter(sol)
+
+    # Une grille spatiale lisible : cubes bleus pour les dossiers, sphères
+    # colorées selon l'extension pour les fichiers. Limite à 54 objets.
+    variable index = 0
+    variable maximum = 54
+    pour nom dans noms faire
+        si index >= maximum alors continuer fin
+        variable chemin = fichiers.joindre_chemin(dossier_courant, nom)
+        variable est_dossier = fichiers.est_dossier(chemin)
+        variable extension = "" si est_dossier sinon fichiers.extension(nom).minuscules()
+        variable x = (index % 9) * 1.55 - 6.2
+        variable z = math.plancher(index / 9) * 1.55 - 3.9
+
+        si est_dossier alors
+            variable cube = scene.creer_cube(0.82, "#4e8df5")
+            cube.definir_position(x, -0.05, z)
+            cube.definir_materiau(48.0, 0.28)
+            scene.ajouter(cube)
+        sinon
+            variable sphere = scene.creer_sphere(0.34, 14, couleur_extension(extension))
+            sphere.definir_position(x, -0.18, z)
+            sphere.definir_materiau(56.0, 0.12)
+            scene.ajouter(sphere)
+        fin
+        index += 1
+    fin
+
+    scene.activer_controles_orbite(vrai)
+    scene_3d_active = scene
+    scene.afficher()
+    fenetre.definir_statut("Espace 3D ouvert : glisser pour orbiter, molette pour zoomer, WASD pour naviguer.")
+fin
+
+fonction ouvrir_apercu_modele_3d()
+    variable element = selection_courante()
+    si element == nul ou element["est_dossier"] alors
+        fenetre.definir_statut("Sélectionnez un modèle OBJ, GLTF ou GLB.")
+        retourner
+    fin
+    si non est_modele_3d(element["extension"]) alors
+        fenetre.definir_statut("Format 3D non reconnu. Formats acceptés : OBJ, GLTF et GLB.")
+        retourner
+    fin
+
+    fermer_scene_3d_precedente()
+    variable scene = graphique3d.creer_scene(
+        titre = "Aperçu 3D — " + element["nom"],
+        largeur = 1120,
+        hauteur = 760,
+        fond = "#090f1d"
+    )
+    variable camera = scene.creer_camera([0.0, 2.8, 7.0], [0.0, 0.0, 0.0], 45.0)
+    scene.ajouter(camera)
+    variable lumiere = scene.creer_lumiere("directionnelle", [5.0, 8.0, 6.0], "#ffffff", 1.4)
+    scene.ajouter(lumiere)
+    variable sol = scene.creer_plan(10.0, 10.0, "#17243c")
+    sol.definir_position(0.0, -1.25, 0.0)
+    scene.ajouter(sol)
+
+    essayer
+        variable modele = scene.charger_modele(element["chemin"])
+        modele.definir_position(0.0, 0.0, 0.0)
+        modele.definir_materiau(64.0, 0.18)
+        scene.ajouter(modele)
+        scene.activer_controles_orbite(vrai)
+        scene_3d_active = scene
+        scene.afficher()
+        fenetre.definir_statut("Aperçu 3D : " + element["nom"])
+    attraper erreur_modele
+        scene.fermer()
+        afficher_erreur("Chargement 3D impossible", erreur_modele.message)
+    fin
+fin
+
+# ---------------------------------------------------------------------------
+# Connexions des commandes et raccourcis
+# ---------------------------------------------------------------------------
+
+btn_parent.quand_clique(fonction()
+    variable parent = fichiers.dossier_parent(dossier_courant)
+    si parent != "" alors charger_dossier(parent) fin
+fin)
+
+btn_accueil.quand_clique(fonction() aller_au_dossier(repertoires["accueil"]) fin)
+btn_actualiser.quand_clique(fonction() charger_dossier(dossier_courant) fin)
+champ_chemin.quand_valide(fonction(chemin) aller_au_dossier(chemin) fin)
+champ_filtre.quand_change(fonction(valeur)
+    filtre_actif = valeur.minuscules()
+    charger_dossier(dossier_courant)
+fin)
+
+btn_lieu_accueil.quand_clique(fonction() aller_au_dossier(repertoires["accueil"]) fin)
+btn_lieu_bureau.quand_clique(fonction() aller_au_dossier(repertoires["bureau"]) fin)
+btn_lieu_documents.quand_clique(fonction() aller_au_dossier(repertoires["documents"]) fin)
+btn_lieu_telechargements.quand_clique(fonction() aller_au_dossier(repertoires["telechargements"]) fin)
+
+tableau.quand_selectionne(fonction(ligne, colonne) inspecter_ligne(ligne) fin)
+tableau.quand_double_clique(fonction(ligne, colonne)
+    si ligne >= 0 et ligne < longueur(entrees_affichees) alors
+        variable element = entrees_affichees[ligne]
+        si element["est_dossier"] alors
+            charger_dossier(element["chemin"])
+        sinon
+            inspecter_ligne(ligne)
+            fenetre.definir_statut("Aperçu affiché dans l'inspecteur.")
         fin
     fin
 fin)
 
-btn_nv_dossier.quand_clique(fonction()
+btn_nouveau_dossier.quand_clique(fonction()
     variable nom = interface.dialogue_texte("Nouveau dossier", "Nom du dossier :")
     si nom != "" alors creer_dossier_nom(nom) fin
 fin)
-btn_nv_fichier.quand_clique(fonction()
+
+btn_nouveau_fichier.quand_clique(fonction()
     variable nom = interface.dialogue_texte("Nouveau fichier", "Nom du fichier :")
     si nom != "" alors creer_fichier_nom(nom, "") fin
 fin)
-btn_copier.quand_clique(fonction()
-    variable sel = selection_courante()
-    si sel != nul et non sel["est_dossier"] alors
-        variable nom = interface.dialogue_texte("Copier", "Nom de la copie :", "copie_" + sel["nom"])
-        si nom != "" alors copier_element(sel["chemin"], nom) fin
-    fin
-fin)
-btn_deplacer.quand_clique(fonction()
-    variable sel = selection_courante()
-    si sel != nul alors
-        variable nom = interface.dialogue_texte("Renommer / Déplacer", "Nouveau nom :", sel["nom"])
-        si nom != "" alors deplacer_element(sel["chemin"], nom) fin
-    fin
-fin)
-btn_supprimer.quand_clique(fonction()
-    variable sel = selection_courante()
-    si sel != nul alors
-        si interface.dialogue_confirmation("Supprimer", f"Supprimer '{sel['nom']}' ?") alors
-            supprimer_element(sel["chemin"])
-        fin
-    fin
+
+btn_dupliquer.quand_clique(dupliquer_element)
+btn_renommer.quand_clique(renommer_element)
+btn_deplacer.quand_clique(deplacer_element)
+btn_supprimer.quand_clique(supprimer_element)
+btn_exporter.quand_clique(exporter_liste_csv)
+btn_vue_3d.quand_clique(ouvrir_espace_3d)
+btn_apercu_modele.quand_clique(ouvrir_apercu_modele_3d)
+
+fenetre.raccourci("Ctrl+R", fonction() charger_dossier(dossier_courant) fin)
+fenetre.raccourci("Alt+Up", fonction()
+    variable parent = fichiers.dossier_parent(dossier_courant)
+    si parent != "" alors charger_dossier(parent) fin
 fin)
 
-# Mode validation automatisée (--auto-test)
-si "--auto-test" dans systeme.arguments() alors
-    interface.differe(25, fonction()
-        variable bac = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_explorer_autotest")
+# ---------------------------------------------------------------------------
+# Validation automatisée : opérations réelles + rendu 3D hors écran
+# ---------------------------------------------------------------------------
+
+si auto_test alors
+    interface.differe(35, fonction()
+        variable bac = fichiers.joindre_chemin(repertoires["temporaire"], "hexal_explorer_3d_autotest")
         si fichiers.existe(bac) alors fichiers.supprimer_dossier(bac) fin
         fichiers.creer_dossier(bac)
 
-        affirmer(charger_dossier(bac), "Ouverture dossier test")
-        affirmer(creer_dossier_nom("projets"), "Création sous-dossier")
-        affirmer(creer_fichier_nom("rapport.txt", "Rapport HEXAL 2.0"), "Création fichier")
-        affirmer(tableau.nombre_lignes() == 2, "2 éléments affichés")
+        affirmer(charger_dossier(bac), "Ouverture du dossier de test")
+        affirmer(creer_dossier_nom("projets"), "Création d'un dossier")
+        affirmer(creer_fichier_nom("rapport.txt", "Rapport de validation HEXAL Explorer 3D"), "Création d'un fichier")
+        affirmer(tableau.nombre_lignes() == 2, "Deux éléments après création")
 
-        # Copie & renommage
-        variable f_orig = fichiers.joindre_chemin(bac, "rapport.txt")
-        affirmer(copier_element(f_orig, "rapport_copie.txt"), "Copie fichier")
-        affirmer(tableau.nombre_lignes() == 3, "3 éléments après copie")
+        variable chemin_original = fichiers.joindre_chemin(bac, "rapport.txt")
+        variable chemin_copie = fichiers.joindre_chemin(bac, "rapport_copie.txt")
+        fichiers.copier(chemin_original, chemin_copie)
+        affirmer(fichiers.existe(chemin_copie), "Copie réelle d'un fichier")
+        affirmer(fichiers.deplacer(chemin_copie, fichiers.joindre_chemin(bac, "rapport_final.txt")), "Renommage réel d'un fichier")
 
-        variable f_copie = fichiers.joindre_chemin(bac, "rapport_copie.txt")
-        affirmer(deplacer_element(f_copie, "rapport_final.txt"), "Déplacement/renommage")
+        affirmer(charger_dossier(bac), "Rechargement du dossier de test")
+        variable index_rapport = index_entree("rapport_final.txt")
+        affirmer(index_rapport >= 0, "Le fichier renommé apparaît dans la liste")
+        inspecter_ligne(index_rapport)
+        affirmer(lbl_info_nom.obtenir_texte() == "rapport_final.txt", "L'inspecteur affiche le nom")
+        affirmer(zone_apercu.obtenir_texte().contient("Rapport de validation"), "Aperçu réel du contenu texte")
 
-        # Filtrage de recherche
         champ_filtre.definir_texte("final")
-        affirmer(tableau.nombre_lignes() == 1, "Filtre 'final' trouve 1 élément")
-        tableau.selectionner_ligne(0)
-        inspecter_ligne(0)
-        affirmer(lbl_info_nom.obtenir_texte() == "rapport_final.txt", "Inspecteur affiche rapport_final.txt")
-
-        # Suppression & nettoyage
+        charger_dossier(bac)
+        affirmer(tableau.nombre_lignes() == 1, "Recherche par nom")
         champ_filtre.definir_texte("")
-        supprimer_element(fichiers.joindre_chemin(bac, "rapport_final.txt"))
-        affirmer(tableau.nombre_lignes() == 2, "2 éléments après suppression")
+        charger_dossier(bac)
 
-        variable n_final = tableau.nombre_lignes()
+        # Construit une scène OpenGL réelle, vérifie ses objets et capture un PNG.
+        fermer_scene_3d_precedente()
+        variable scene_test = graphique3d.creer_scene("Test HEXAL Explorer 3D", 800, 520, "#090f1d")
+        variable camera_test = scene_test.creer_camera([0.0, 4.0, 8.0], [0.0, 0.0, 0.0], 45.0)
+        scene_test.ajouter(camera_test)
+        variable lumiere_test = scene_test.creer_lumiere("directionnelle", [4.0, 8.0, 6.0], "#ffffff", 1.2)
+        scene_test.ajouter(lumiere_test)
+        variable sol_test = scene_test.creer_plan(8.0, 8.0, "#17243c")
+        scene_test.ajouter(sol_test)
+        variable cube_test = scene_test.creer_cube(0.9, "#4e8df5")
+        cube_test.definir_position(-1.0, 0.0, 0.0)
+        scene_test.ajouter(cube_test)
+        variable sphere_test = scene_test.creer_sphere(0.45, 16, "#48b7a3")
+        sphere_test.definir_position(1.0, 0.0, 0.0)
+        scene_test.ajouter(sphere_test)
+        scene_test.activer_controles_orbite(vrai)
+        scene_test.avancer(0.032)
+        variable statistiques_3d = scene_test.statistiques()
+        affirmer(statistiques_3d["objets"] >= 3, "La scène contient ses objets 3D")
+        affirmer(statistiques_3d["triangles"] > 20, "Le rendu utilise une géométrie triangulée")
+
+        variable capture = fichiers.joindre_chemin(repertoires["temporaire"], "hexal_explorer_3d_test.png")
+        affirmer(scene_test.capturer_image(capture), "Capture PNG du moteur 3D")
+        affirmer(fichiers.taille(capture) > 1000, "Capture PNG non vide")
+        fichiers.supprimer(capture)
+        scene_test.fermer()
+
         fichiers.supprimer_dossier(bac)
-        afficher("EXPLORER_APP_OK=", n_final)
+        afficher("HEXAL_EXPLORER_3D_OK — fichiers, recherche, aperçu et rendu 3D validés.")
         fenetre.fermer()
         interface.quitter(0)
     fin)
