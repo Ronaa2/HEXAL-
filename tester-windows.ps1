@@ -12,6 +12,13 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 $failed = 0
 $passed = 0
+$failDetails = [System.Collections.Generic.List[string]]::new()
+function Fail([string]$msg) {
+    $script:failed++
+    $script:failDetails.Add($msg)
+    Write-Host "  $msg" -ForegroundColor Red
+    if ($env:GITHUB_ACTIONS) { Write-Host "::error::$msg" }
+}
 
 Write-Host "==============================================================" -ForegroundColor Magenta
 Write-Host "    SUITE DE VALIDATION COMPLETE — HEXAL 3.0.0" -ForegroundColor Magenta
@@ -57,11 +64,11 @@ $integFiles = Get-ChildItem (Join-Path $root "tests\integration\*.hex") | Where-
 foreach ($f in $integFiles) {
     $exe = Join-Path $integDir ($f.BaseName + ".exe")
     $vmOut = (& $hexal lancer $f.FullName 2>&1) -join "`n"
-    if ($LASTEXITCODE -ne 0) { Write-Host "  [ECHEC VM] $($f.Name) : $vmOut" -ForegroundColor Red; $failed++; continue }
+    if ($LASTEXITCODE -ne 0) { Fail "[ECHEC VM] $($f.Name) : $vmOut"; continue }
     & $hexal compiler $f.FullName -o $exe --sans-cache | Out-Null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Write-Host "  [ECHEC COMPILE] $($f.Name)" -ForegroundColor Red; $failed++; continue }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Fail "[ECHEC COMPILE] $($f.Name)"; continue }
     $natOut = (& $exe 2>&1) -join "`n"
-    if ($LASTEXITCODE -ne 0) { Write-Host "  [ECHEC NATIF] $($f.Name) : $natOut" -ForegroundColor Red; $failed++; continue }
+    if ($LASTEXITCODE -ne 0) { Fail "[ECHEC NATIF] $($f.Name) : $natOut"; continue }
     Write-Host "  [OK] $($f.Name) -> $natOut" -ForegroundColor Green
     $passed++
 }
@@ -97,11 +104,11 @@ $tutoFiles = Get-ChildItem (Join-Path $root "exemples\tutoriels\*.hex") | Where-
 foreach ($tf in $tutoFiles) {
     $exe = Join-Path $tutoDir ($tf.BaseName + ".exe")
     & $hexal lancer $tf.FullName --auto-test *> $null
-    if ($LASTEXITCODE -ne 0) { Write-Host "  [ECHEC VM] $($tf.Name)" -ForegroundColor Red; $failed++; continue }
+    if ($LASTEXITCODE -ne 0) { Fail "[ECHEC VM TUTO] $($tf.Name)"; continue }
     & $hexal compiler $tf.FullName -o $exe --sans-cache *> $null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Write-Host "  [ECHEC COMPILE] $($tf.Name)" -ForegroundColor Red; $failed++; continue }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Fail "[ECHEC COMPILE TUTO] $($tf.Name)"; continue }
     & $exe --auto-test *> $null
-    if ($LASTEXITCODE -ne 0) { Write-Host "  [ECHEC NATIF] $($tf.Name)" -ForegroundColor Red; $failed++; continue }
+    if ($LASTEXITCODE -ne 0) { Fail "[ECHEC NATIF TUTO] $($tf.Name)"; continue }
     Write-Host "  [OK] $($tf.Name) (VM + PE natif)" -ForegroundColor Green
     $passed++
 }
@@ -122,11 +129,11 @@ foreach ($app in @("hexal_calculator", "hexal_notes", "hexal_dashboard", "hexal_
     Push-Location $appRoot
     try {
         $vmOut = (& $hexal $entry --auto-test 2>&1) -join " "
-        if ($LASTEXITCODE -ne 0) { Write-Host "  [ECHEC VM] $app : $vmOut" -ForegroundColor Red; $failed++; continue }
+        if ($LASTEXITCODE -ne 0) { Fail "[ECHEC VM APP] $app : $vmOut"; continue }
         & $hexal compiler $entry -o $exe --sans-cache *> $null
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Write-Host "  [ECHEC COMPILE] $app" -ForegroundColor Red; $failed++; continue }
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { Fail "[ECHEC COMPILE APP] $app"; continue }
         $natOut = (& $exe --auto-test 2>&1) -join " "
-        if ($LASTEXITCODE -ne 0) { Write-Host "  [ECHEC NATIF] $app : $natOut" -ForegroundColor Red; $failed++; continue }
+        if ($LASTEXITCODE -ne 0) { Fail "[ECHEC NATIF APP] $app : $natOut"; continue }
         Write-Host "  [OK] applications\$app -> $natOut" -ForegroundColor Green
         $passed++
     } finally {
@@ -192,8 +199,7 @@ try {
     Write-Host "  [OK] diagnostic, version --detail, jokers E1002, executer, analyser/documentation JSON, corriger, securite SEC001, cache" -ForegroundColor Green
     $passed++
 } catch {
-    Write-Host "  [ECHEC 3.0 TOOLS] $_" -ForegroundColor Red
-    $failed++
+    Fail "[ECHEC 3.0 TOOLS] $_"
 }
 
 # 8. CLI, Paquets SHA-256 (`dependances`/`supprimer`), `publier` + `verifier-integrite` & Cross-cibles
@@ -240,8 +246,7 @@ try {
     Write-Host "  [OK] CLI 3.0 : modèles, paquets SHA-256, dependances, supprimer, publier & verifier-integrite" -ForegroundColor Green
     $passed++
 } catch {
-    Write-Host "  [ECHEC CLI] $_" -ForegroundColor Red
-    $failed++
+    Fail "[ECHEC CLI] $_"
 } finally {
     Pop-Location
     Remove-Item -Recurse -Force $cliTmp -ErrorAction SilentlyContinue
@@ -277,8 +282,7 @@ try {
     Write-Host "  [OK] hexal publier (Qt 6 sans 3D superflu + SHA-256 vérifié + hors PATH Qt) -> $pubOut" -ForegroundColor Green
     $passed++
 } catch {
-    Write-Host "  [ECHEC PUBLIER] $_" -ForegroundColor Red
-    $failed++
+    Fail "[ECHEC PUBLIER] $_"
 } finally {
     Pop-Location
     Remove-Item -Recurse -Force $pubTmp -ErrorAction SilentlyContinue
@@ -349,8 +353,7 @@ try {
     Write-Host "  [OK] hexal publier 3D (HEXAL_3D_Studio + hexal_3d.dll + SHA-256 + rendu PNG hors PATH Qt)" -ForegroundColor Green
     $passed++
 } catch {
-    Write-Host "  [ECHEC PUBLIER 3D] $_" -ForegroundColor Red
-    $failed++
+    Fail "[ECHEC PUBLIER 3D] $_"
 } finally {
     Pop-Location
     Remove-Item -Recurse -Force $pub3dTmp -ErrorAction SilentlyContinue
@@ -388,8 +391,7 @@ if (Test-Path $setupExe) {
         Write-Host "  [OK] Installateur Windows 3.0.0 (Install + Réparation sans doublon + Désinstallation propre)" -ForegroundColor Green
         $passed++
     } catch {
-        Write-Host "  [ECHEC INSTALLATEUR] $_" -ForegroundColor Red
-        $failed++
+        Fail "[ECHEC INSTALLATEUR] $_"
     } finally {
         Remove-Item -Recurse -Force $instDir -ErrorAction SilentlyContinue
     }
@@ -412,5 +414,8 @@ if ($failed -eq 0) {
     exit 0
 } else {
     Write-Host "  ECHEC : $failed echec(s) sur $($passed + $failed) groupes." -ForegroundColor Red
+    if ($env:GITHUB_ACTIONS -and $failDetails.Count -gt 0) {
+        Write-Host ("::error::Echecs tester-windows.ps1: " + ($failDetails -join " | "))
+    }
     exit 1
 }

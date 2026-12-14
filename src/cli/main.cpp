@@ -525,7 +525,12 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                 std::cout << "Dépendances Qt 6 copiées depuis l'installation HEXAL (" << bundledQt.string() << ").\n";
             } else {
                 fs::path windeploy;
-                if (const char* qd = std::getenv("HEXAL_QT_DIR")) windeploy = fs::u8path(qd) / "bin" / "windeployqt.exe";
+                if (const char* qd = std::getenv("HEXAL_QT_DIR")) {
+                    fs::path qbase = fs::u8path(qd);
+                    if (fs::is_regular_file(qbase / "bin" / "windeployqt.exe", ec)) windeploy = qbase / "bin" / "windeployqt.exe";
+                    else if (fs::is_regular_file(qbase.parent_path().parent_path().parent_path() / "bin" / "windeployqt.exe", ec))
+                        windeploy = qbase.parent_path().parent_path().parent_path() / "bin" / "windeployqt.exe";
+                }
                 if (windeploy.empty() || !fs::exists(windeploy, ec)) windeploy = fs::path("C:/Qt/6.8.3/msvc2022_64/bin/windeployqt.exe");
                 if (fs::is_regular_file(windeploy, ec)) {
                     for (const auto& tgt : deployTargets) {
@@ -535,7 +540,12 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                         }
                         cmd += " \"" + tgt.string() + "\"";
                         std::cout << "Déploiement minimal Qt 6 pour " << tgt.filename().string() << "...\n";
+#ifdef _WIN32
+                        std::string fullCmd = "\"" + cmd + "\"";
+                        int wrc = std::system(fullCmd.c_str());
+#else
                         int wrc = std::system(cmd.c_str());
+#endif
                         if (wrc != 0) std::cerr << "Avertissement : windeployqt a renvoyé " << wrc << ".\n";
                     }
                     // Also bundle qoffscreen.dll so published apps run in headless/CI offscreen mode too

@@ -55,7 +55,12 @@ jobs:
       - name: Configure & Build HEXAL 3.0.0
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --parallel 2
+          if ! cmake --build build --parallel 2 > build_linux.log 2>&1; then
+            tail -n 60 build_linux.log
+            ERR_SUMMARY=$(grep -E "error:" build_linux.log | head -n 5 | tr '\n' ' ')
+            echo "::error::Linux build failed: ${ERR_SUMMARY}"
+            exit 1
+          fi
           cp -f build/hexal ./hexal
           if [ -f build/libhexal_qt6.so ]; then cp -f build/libhexal_qt6.so ./libhexal_qt6.so; fi
           if [ -f build/libhexal_3d.so ]; then cp -f build/libhexal_3d.so ./libhexal_3d.so; fi
@@ -65,7 +70,12 @@ jobs:
         run: |
           ./hexal version --detail
           ./hexal diagnostic
-          ctest --test-dir build --output-on-failure
+          if ! ctest --test-dir build --output-on-failure > ctest_linux.log 2>&1; then
+            cat ctest_linux.log
+            ERR_SUMMARY=$(grep -E "Failed|Erreur|ECHEC|Assertion|not found" ctest_linux.log | head -n 8 | tr '\n' ' ')
+            echo "::error::Linux CTest failed: ${ERR_SUMMARY}"
+            exit 1
+          fi
           ./hexal exemples/tutoriels/17_premiere_fenetre_qt.hex --auto-test
           ./hexal exemples/tutoriels/23_base_de_donnees_sqlite.hex
           ./hexal exemples/tutoriels/29_scene_3d_interactive.hex --auto-test
@@ -98,7 +108,12 @@ jobs:
         run: |
           ./hexal version --detail
           ./hexal diagnostic
-          ctest --test-dir build --output-on-failure
+          if ! ctest --test-dir build --output-on-failure > ctest_macos.log 2>&1; then
+            cat ctest_macos.log
+            ERR_SUMMARY=$(grep -E "Failed|Erreur|ECHEC|Assertion|not found" ctest_macos.log | head -n 8 | tr '\n' ' ')
+            echo "::error::macOS ARM64 CTest failed: ${ERR_SUMMARY}"
+            exit 1
+          fi
           ./hexal exemples/tutoriels/17_premiere_fenetre_qt.hex --auto-test
           ./hexal exemples/tutoriels/23_base_de_donnees_sqlite.hex
           ./hexal exemples/tutoriels/29_scene_3d_interactive.hex --auto-test
