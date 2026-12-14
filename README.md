@@ -1,26 +1,44 @@
-# HEXAL 3.0.0 — The Intelligent Native Development Ecosystem
+# HEXAL 3.1.0 — The French Intelligent Programming Ecosystem
 
-**HEXAL 3.0.0** est un langage de programmation généraliste moderne à syntaxe française, conçu aussi bien pour les développeurs humains que pour la collaboration native avec les agents d'intelligence artificielle.
+**HEXAL 3.1.0** est un langage de programmation généraliste moderne à syntaxe française, conçu pour offrir une expérience fluide aux développeurs humains et une référence vérifiée aux agents d'intelligence artificielle.
 
-- **Compilateur natif indépendant x86-64** : aucune génération intermédiaire de C++, aucune dépendance à Visual Studio, MSVC, GCC, Clang, LLVM, Python ou CMake pour l'utilisateur final.
-- **Installateur Windows autonome** (`HEXAL-3.0.0-Setup.exe`) : embarque le compilateur, le runtime, Qt 6, le moteur 3D OpenGL, la documentation et l'extension VS Code ; configure `PATH`, `HEXAL_HOME`, l'association `.hex` et se désinstalle proprement.
-- **Système de diagnostics multilingues exceptionnels (`fr` par défaut, `en`, `es`, `de`)** : explications pédagogiques, extraits soulignés, suggestions orthographiques intelligentes (Levenshtein UTF-8) et outil `hexal corriger` avec aperçu diff avant toute écriture.
-- **Écosystème AI-Native & Serveur MCP officiel** : `hexal mcp` (10 outils + 3 ressources avec contrôle strict des permissions `--racine`, `--lecture-seule`, `--sans-execution`), exports JSON versionnés `3.0.0` (`analyser`, `ast`, `types`, `diagnostics`, `documentation`), contexte canonique `docs/ai/HEXAL_AI_CONTEXT.md`.
-- **28 modules standard réels** : console, HTTP/HTTPS complet (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, params, cookies, formulaires, multipart, timeout, retries), WebSocket, TCP/UDP/DNS, serveur API REST (`serveur`), authentification JWT HS256 & OAuth 2.0 PKCE S256 (`auth`), XML 1.0 (`xml`), connecteurs IA & SSE (`ia`), Qt 6 Widgets + Qt Quick/QML (`interface`), SQLite 3 (`base_de_donnees`), et **moteur 3D OpenGL modulaire optionnel (`graphique3d`)**.
-- **Sécurité intégrée** : analyseur statique `hexal securite analyser` (`SEC001..SEC007`), verrouillage SHA-256 des dépendances (`hexal.lock`), et distribution intelligente `hexal publier` avec vérification d'intégrité `manifeste_distribution.json`.
-- **100 % rétrocompatible** avec HEXAL 0.5, 1.0 et 2.0.
+- **Compilateur natif indépendant x86-64** : génère directement des exécutables Windows PE, Linux ELF et macOS Mach-O sans produire de C++ ni exiger MSVC, GCC, Clang, LLVM, Python ou CMake chez l'utilisateur final.
+- **Installateur Windows moderne sans droits administrateur** (`distribution/windows/HEXAL-3.1.0-Setup.exe`) : assistant 8 écrans sombre/indigo aux couleurs HEXAL, manifeste `asInvoker` (zéro UAC requis), installation par défaut dans `%LOCALAPPDATA%\Programs\HEXAL\`, gestion propre du PATH utilisateur (sans doublons, nettoyage ciblé), composants optionnels (Qt 6, 3D, Documentation, Exemples, VS Code), réparation et désinstallation préservant les projets personnels.
+- **100 % en français & 48 diagnostics détaillés** : messages d'erreur pédagogiques (`CODE CONCERNÉ`, `CAUSE`, `CORRECTION POSSIBLE`, `SOLUTION`, `hexal documentation erreurs <CODE>`), suggestions sensibles aux accents, sortie JSON machine-readable (`--format json`) et mode multilingue optionnel (`--langue en|es|de`).
+- **Référence officielle anti-dérive pour IA** : [`HEXAL_AI_CONTEXT.md`](HEXAL_AI_CONTEXT.md) (40 sections, 31 modules, exemples vérifiés par CI) + [`AGENTS.md`](AGENTS.md) + serveur MCP officiel `hexal mcp` (10 outils, 3 ressources).
+- **15 nouveautés majeures en HEXAL 3.1.0** :
+  1. **Pattern matching avancé** (`selon` / `cas` avec déstructuration de variantes/tuples, joker `_`, gardes `si`, contrôle d'exhaustivité `W3104`).
+  2. **Types natifs `Resultat<T, E>` et `Option<T>`** (`Succes`, `Echec`, `Quelque`, `Aucun`, `.deballer()`, `.deballer_ou()`, `.transformer()`, `.et_puis()`).
+  3. **Asynchrone avancé** (`async`/`await`, `concurrence.avec_delai`, `selectionner`, `jeton_annulation`, `tache_courante_annulee`, `ordonnanceur_infos`).
+  4. **Canaux bornés et non bornés** (`concurrence.creer_canal(capacite)` avec contre-pression, `.essayer_envoyer`, `.recevoir_delai`, `.fermer`).
+  5. **Système d'événements natif** (module `evenements` : bus typé thread-safe, `abonner_une_fois`, isolation d'erreurs, historique).
+  6. **Macros contrôlées de compilation** (`macro nom(x) => expr` et macros de bloc, expansion hygiénique, limites `E2015`/`E2016`/`E2017`).
+  7. **Tests natifs & couverture réelle** (`tester "..." ... verifier ... fin` + `hexal tester --couverture` mesurée sur les lignes réellement exécutées).
+  8. **Gestion mémoire & ressources RAII** (`avec expr comme r faire ... fin`, avertissement `W3105`, statistiques ARC en direct `systeme.stats_memoire()` et `hexal lancer --diagnostic-memoire`).
+  9. **Configuration typée** (module `configuration` : TOML, JSON, profils dev/prod, surcharges ENV, validation de schémas).
+  10. **Générateur automatique de documentation** (`hexal documentation generer` produisant Markdown + HTML).
+  11. **Architecture officielle de plugins utilisateur** (`hexal plugin creer|installer|lister|inspecter|supprimer`, `plugin.toml`, ABI, SHA-256).
+  12. **Rechargement à chaud contrôlé** (`hexal surveiller <app.hex>` + Qt 6 `QFileSystemWatcher` pour QML et feuilles QSS).
+  13. **Sérialisation avancée** (module `serialisation` : JSON, TOML, format binaire versionné **HXB1** avec contrôle d'intégrité **CRC32**).
+  14. **Générateur de clients API OpenAPI 3.0 / 3.1** (`hexal api generer spec.yaml|json --sortie client.hex`).
+  15. **Analyse statique avancée** (`hexal analyser --complet` : code mort `W3106`, imports inutilisés `W3107`, ressources `W3105`, concurrence `W3108`, perf boucle `O3101`, sécurité `SEC001..SEC007`).
+- **31 modules standard réels** et **100 % rétrocompatible** avec HEXAL 0.5, 1.0, 2.0 et 3.0.
 
 ---
 
 ## Démarrage rapide
 
 ```powershell
-# Vérifier l'installation et les composants disponibles
-hexal version
+# Vérifier l'installation, les modules et le PATH
+hexal version --detail
+hexal environnement
 hexal diagnostic
 
 # Exécuter directement un programme HEXAL
 hexal exemples/bonjour.hex
+
+# Lancer les tests natifs avec mesure réelle de couverture
+hexal tester exemples/tutoriels/33_macros_tests_couverture.hex --couverture
 
 # Créer, compiler et distribuer un projet
 hexal nouveau MonApp --modele widgets
@@ -29,63 +47,55 @@ hexal construire
 hexal publier
 ```
 
-### Premier programme HEXAL
+### Aperçu de HEXAL 3.1.0
 
 ```hexal
-# bonjour.hex
-variable nom: texte = "Développeur"
+macro carre(x) => (x) * (x)
 
-fonction saluer(qui: texte) -> texte
-    retourner f"Bonjour {qui}, bienvenue dans HEXAL 3.0 !"
+fonction diviser(a: entier, b: entier) -> Resultat<entier, texte>
+    si b == 0 alors
+        retourner Echec("Division par zéro")
+    fin
+    retourner Succes(a // b)
 fin
 
-afficher(saluer(nom))
-```
+selon diviser(100, 4)
+    cas Succes(v) si v > 10
+        afficher("Résultat élevé :", v, "| carré :", carre(v))
+    cas Succes(v)
+        afficher("Résultat :", v)
+    cas Echec(err)
+        afficher("Erreur :", err)
+fin
 
-### API REST + JWT en 15 lignes
-
-```hexal
-importer serveur
-importer auth
-
-variable app = serveur.creer()
-app.get("/api/bonjour/:nom", fonction(req)
-    retourner serveur.reponse_json({"message": "Bonjour " + req["params"]["nom"]})
-fin)
-app.lancer(port = 8080)
-```
-
-### Scène 3D modulaire (`graphique3d`)
-
-```hexal
-importer graphique3d
-
-variable scene = graphique3d.creer_scene(titre = "Mon Cube 3D")
-variable cube = scene.creer_cube(1.5, "#579BFF")
-cube.animer_rotation(15.0, 45.0, 0.0)
-scene.ajouter(cube)
-scene.lancer()
+tester "Division et macro"
+    verifier diviser(20, 4).deballer() == 5
+    verifier carre(7) == 49
+fin
 ```
 
 ---
 
 ## Documentation complète
 
-- **Français** :
+- **Intelligence Artificielle & Agents** :
+  - [**`HEXAL_AI_CONTEXT.md`**](HEXAL_AI_CONTEXT.md) — Référence canonique officielle (40 sections, validée par CI)
+  - [**`AGENTS.md`**](AGENTS.md) — Règles de développement pour agents IA
+  - [Guide du serveur MCP officiel (`hexal mcp`)](docs/ai/MCP_GUIDE.md)
+  - [Intégrations Claude, Gemini, Copilot et ChatGPT](docs/ai/INTEGRATIONS_IA.md)
+- **Français (langue principale)** :
+  - [Guide d'installation sans administrateur, réparation & désinstallation](INSTALLATION.md)
+  - [Confiance Windows, Defender, SmartScreen et Signature Authenticode](docs/securite/signature-smartscreen.md)
+  - [Glossaire officiel français de HEXAL](docs/glossaire.md)
   - [Index de la documentation](docs/index.md)
-  - [Guide d'installation et désinstallation](INSTALLATION.md)
-  - [Guide de migration HEXAL 2.0 → 3.0](MIGRATION_2_VERS_3.md)
-  - [30 tutoriels progressifs exécutables](docs/tutoriels/index.md)
-  - [Catalogue complet des erreurs et suggestions](docs/erreurs/catalogue-erreurs.md)
+  - [35 tutoriels progressifs exécutables](exemples/tutoriels/)
+  - [Catalogue complet des erreurs et suggestions](docs/erreurs/catalogue-erreurs.md) (`hexal documentation erreurs`)
   - [Guide Réseau, API REST, JWT/OAuth2 et XML](docs/reseau/guide-api-rest-auth.md)
   - [Guide Moteur 3D OpenGL (`graphique3d`)](docs/graphique/guide-3d.md)
   - [Guide Sécurité & Distribution](docs/securite/guide-securite.md)
-  - [Référence technique complète](docs/reference/reference-technique.md)
-- **Intelligence Artificielle & MCP** :
-  - [Contexte canonique pour agents IA (`HEXAL_AI_CONTEXT.md`)](docs/ai/HEXAL_AI_CONTEXT.md)
-  - [Guide du serveur MCP officiel (`hexal mcp`)](docs/ai/MCP_GUIDE.md)
-  - [Intégrations Claude, Gemini, Copilot et ChatGPT](docs/ai/INTEGRATIONS_IA.md)
-- **English Documentation** :
+  - [Journal des modifications (`CHANGELOG.md`)](CHANGELOG.md)
+- **English Documentation (optional)** :
   - [English Overview](docs/en/README.md) · [Installation](docs/en/INSTALL.md) · [Language Guide](docs/en/LANGUAGE_GUIDE.md) · [AI & MCP](docs/en/AI_AND_MCP.md)
-- **Projet** :
-  - [Journal des modifications (`CHANGELOG.md`)](CHANGELOG.md) · [Contribuer (`CONTRIBUER.md`)](CONTRIBUER.md)
+- **Projet & Distribution** :
+  - [Distribution officielle (`distribution/`)](distribution/README.md)
+  - [Guide de contribution](CONTRIBUER.md)

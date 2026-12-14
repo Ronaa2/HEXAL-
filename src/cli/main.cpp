@@ -1,4 +1,5 @@
 #include "ai/ai_export.hpp"
+#include "ai/ecosystem_tools.hpp"
 #include "ai/mcp_server.hpp"
 #include "ai/security_analyzer.hpp"
 #include "backend/elf_emitter.hpp"
@@ -24,9 +25,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -44,7 +47,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const char* HEXAL_VERSION = "3.0.0";
+const char* HEXAL_VERSION = "3.1.0";
 
 fs::path getHexalExePath() {
 #ifdef _WIN32
@@ -177,13 +180,14 @@ bool correspondGlob(const std::string& pat, const std::string& str) {
 
 void afficherAide() {
     std::cout <<
-        "HEXAL " << HEXAL_VERSION << " — The Intelligent Native Development Ecosystem (x86-64 + Qt 6 + 3D + IA/MCP)\n\n"
+        "HEXAL " << HEXAL_VERSION << " — Écosystème de développement natif français intelligent (x86-64 + Qt 6 + 3D + IA/MCP)\n\n"
         "Exécution directe :\n"
         "  hexal <fichier.hex> [args...]                    Exécuter directement un programme HEXAL\n"
         "  hexal executer \"<motif.hex>\" [args...]           Exécuter tous les fichiers .hex correspondant à un motif (*, ?)\n\n"
         "Commandes principales :\n"
-        "  hexal lancer <fichier.hex> [-- args...]          Exécuter un programme HEXAL (VM IR)\n"
-        "  hexal verifier <fichier.hex>                     Analyser la syntaxe, les modules et les types\n"
+        "  hexal lancer <fichier.hex> [--diagnostic-memoire] [-- args...]\n"
+        "                                                   Exécuter un programme HEXAL (VM IR + stats mémoire ARC optionnelles)\n"
+        "  hexal verifier <fichier.hex>                     Analyser la syntaxe, les modules, les macros et les types\n"
         "  hexal compiler <fichier.hex> [options]           Compiler en exécutable natif autonome (sans C++)\n"
         "  hexal construire [--debug|--release]             Construire le projet défini par hexal.toml\n"
         "  hexal publier [--cible ...] [--format dossier|zip] [--sans-qt] [--certificat <pfx>]\n"
@@ -191,20 +195,30 @@ void afficherAide() {
         "  hexal verifier-integrite <dossier_dist>          Vérifier l'intégrité SHA-256 d'un manifeste de distribution\n"
         "  hexal nouveau <nom> [--modele <modele>]          Créer un nouveau projet HEXAL\n"
         "      Modèles : console, widgets, quick, bibliotheque, api, serveur, multiplateforme\n"
-        "  hexal tester [dossier_ou_fichier]                Exécuter la suite de tests HEXAL\n"
+        "  hexal tester [cible] [--couverture] [--format json]\n"
+        "                                                   Exécuter les tests (blocs `tester` natifs + couverture réelle)\n"
         "  hexal formater <fichier.hex> [--verifier]        Formater automatiquement un fichier source\n"
         "  hexal corriger <fichier.hex> [--appliquer] [--oui] Prévisualiser et appliquer des corrections sûres\n"
-        "  hexal diagnostic [--format json]                 Vérifier l'installation, les DLL, Qt 6, 3D, PATH et outils\n\n"
-        "Outils IA, Analyse & Sécurité (machine-readable) :\n"
-        "  hexal analyser <fichier.hex> [--format json]     Analyse complète (AST, types, diagnostics, sécurité)\n"
+        "  hexal surveiller <fichier.hex> [--dossier <dir>] Rechargement à chaud contrôlé (scripts, QML, QSS)\n"
+        "  hexal diagnostic [--format json]                 Vérifier l'installation, les DLL, Qt 6, 3D, PATH et outils\n"
+        "  hexal environnement [--corriger] [--format json] Auditer le PATH utilisateur, détecter les doublons et proposer des correctifs\n\n"
+        "Documentation, API, Plugins & Analyse IA :\n"
+        "  hexal documentation generer [source] [--sortie <dir>] Générer la documentation Markdown & HTML depuis le code\n"
+        "  hexal documentation erreurs [CODE]               Afficher la fiche détaillée d'un code d'erreur ou le catalogue complet\n"
+        "  hexal documentation [--module <m>] [--format json|texte] Référence des 31 modules standard et des erreurs\n"
+        "  hexal api generer <openapi.yaml|json> [--sortie <fichier.hex>]\n"
+        "                                                   Générer un client HTTP HEXAL typé depuis OpenAPI 3.0/3.1\n"
+        "  hexal plugin creer|installer|lister|inspecter|supprimer\n"
+        "                                                   Gérer les plugins officiels HEXAL (espace utilisateur)\n"
+        "  hexal analyser <fichier.hex> [--complet] [--format json]\n"
+        "                                                   Analyse statique avancée (types, code mort, ressources, sécurité)\n"
         "  hexal ast <fichier.hex> [--format json]          Exporter l'arbre syntaxique (AST) structuré\n"
         "  hexal types <fichier.hex> [--format json]        Exporter les symboles et types résolus\n"
         "  hexal diagnostics <fichier.hex> [--format json]  Exporter les diagnostics détaillés et correctifs\n"
-        "  hexal documentation [--module <m>] [--format json] Exporter la référence des 28 modules et erreurs\n"
         "  hexal securite analyser [cible] [--format json]  Auditer les vulnérabilités courantes (SEC001..SEC007)\n"
         "  hexal mcp [--racine <dir>] [--lecture-seule] [--sans-execution]\n"
         "                                                   Lancer le serveur MCP officiel sécurisé (JSON-RPC 2.0)\n\n"
-        "Gestion des paquets et environnement :\n"
+        "Gestion des paquets et outils IDE :\n"
         "  hexal dependances [--format json]                Vérifier versions SemVer et empreintes SHA-256 (hexal.lock)\n"
         "  hexal installer [paquet_ou_chemin]               Installer un paquet ou toutes les dépendances\n"
         "  hexal supprimer <paquet>                         Supprimer proprement un paquet du projet\n"
@@ -299,7 +313,7 @@ std::string computeCompileCacheKey(const std::vector<hexal::LoadedModule>& mods,
     return hx_sha256_hex(reinterpret_cast<const uint8_t*>(data.data()), data.size());
 }
 
-int lancerFichier(const fs::path& entree, const std::vector<std::string>& extraArgs) {
+int lancerFichier(const fs::path& entree, const std::vector<std::string>& extraArgs, bool diagMemoire = false) {
     if (entree.extension() != ".hex") {
         std::cerr << "Erreur HEXAL : les programmes HEXAL doivent utiliser l'extension '.hex'.\n";
         return 1;
@@ -315,7 +329,17 @@ int lancerFichier(const fs::path& entree, const std::vector<std::string>& extraA
     hexal::IRModule ir = builder.construire(mods);
     hexal::optimiserIR(ir, 2);
     hexal::IRVirtualMachine vm(ir);
-    return vm.executer(progArgs);
+    hexal::VMMemoryStats memStats;
+    int rc = vm.executer(progArgs, nullptr, diagMemoire ? &memStats : nullptr);
+    if (diagMemoire) {
+        std::cout << "\n=== DIAGNOSTIC MÉMOIRE ARC HEXAL " << HEXAL_VERSION << " ===\n"
+                  << "  Allocations totales   : " << memStats.allocations << "\n"
+                  << "  Libérations totales   : " << memStats.liberations << "\n"
+                  << "  Pic d'objets actifs   : " << memStats.picObjets << "\n"
+                  << "  Objets résiduels      : " << memStats.objetsActifs
+                  << (memStats.objetsActifs == 0 ? " (aucune fuite détectée)\n" : " (ATTENTION : objets non libérés)\n");
+    }
+    return rc;
 }
 
 int compilerFichier(const fs::path& entree, fs::path sortie, bool debugMode, int optLevel,
@@ -377,7 +401,7 @@ int compilerFichier(const fs::path& entree, fs::path sortie, bool debugMode, int
     hexal::CompiledNativeUnit unit = codegen.compiler(ir);
 
     if (emitAsm) {
-        std::cout << "; === Code machine x86-64 généré par HEXAL 3.0 ===\n" << unit.asmListing << "\n";
+        std::cout << "; === Code machine x86-64 généré par HEXAL 3.1 ===\n" << unit.asmListing << "\n";
     }
 
     int totalOpts = optStats.foldedConstants + optStats.simplifiedOps + optStats.removedDeadInsts +
@@ -599,7 +623,7 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                                        : (usage.needQt ? "Application graphique Qt 6" : "Application console autonome (0 DLL)");
     {
         std::ofstream readme(pkgDir / "LISEZMOI_DISTRIBUTION.txt", std::ios::binary);
-        readme << "Application HEXAL 3.0.0 : " << man.nom << " v" << man.version << "\n"
+        readme << "Application HEXAL 3.1.0 : " << man.nom << " v" << man.version << "\n"
                << "Profil détecté : " << appKind << "\n"
                << "Cible : " << cible << "\n"
                << "Signé numériquement : " << (signedOk ? "oui" : "non (aucun certificat configuré)") << "\n"
@@ -617,7 +641,7 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
     {
         std::ofstream mf(pkgDir / "manifeste_distribution.json", std::ios::binary | std::ios::trunc);
         mf << "{\n"
-           << "  \"schema_version\": \"3.0.0\",\n"
+           << "  \"schema_version\": \"3.1.0\",\n"
            << "  \"nom\": \"" << hexal::jsonEscape(man.nom) << "\",\n"
            << "  \"version\": \"" << hexal::jsonEscape(man.version) << "\",\n"
            << "  \"editeur\": \"" << hexal::jsonEscape(man.auteur.empty() ? "Non spécifié" : man.auteur) << "\",\n"
@@ -706,7 +730,8 @@ int executerDiagnostic(bool asJson) {
     bool hasBundledQt = fs::is_directory(exeDir / "qt", ec);
     bool hasSdkQt = fs::is_directory("C:/Qt/6.8.3/msvc2022_64/bin", ec) ||
                     (std::getenv("HEXAL_QT_DIR") != nullptr && *std::getenv("HEXAL_QT_DIR") != '\0');
-    bool hasVsix = fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.0.0.vsix", ec) ||
+    bool hasVsix = fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.1.0.vsix", ec) ||
+                   fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.0.0.vsix", ec) ||
                    fs::exists(exeDir / "vscode-hexal" / "hexal-language-2.0.0.vsix", ec);
 
     // Check if exeDir is in PATH
@@ -724,7 +749,7 @@ int executerDiagnostic(bool asJson) {
 
     if (asJson) {
         std::cout << "{"
-                  << "\"schema_version\":\"3.0.0\","
+                  << "\"schema_version\":\"3.1.0\","
                   << "\"version\":\"" << HEXAL_VERSION << "\","
                   << "\"executable\":\"" << hexal::jsonEscape(exePath.string()) << "\","
                   << "\"dans_path\":" << (inPath ? "true" : "false") << ","
@@ -741,9 +766,9 @@ int executerDiagnostic(bool asJson) {
 
     std::cout << "=== DIAGNOSTIC DE L'ENVIRONNEMENT HEXAL " << HEXAL_VERSION << " ===\n"
               << "  Exécutable           : " << exePath.string() << "\n"
-              << "  Présent dans le PATH : " << (inPath ? "OUI" : "NON (utilisez HEXAL-3.0.0-Setup.exe ou ajoutez le dossier au PATH)") << "\n"
+              << "  Présent dans le PATH : " << (inPath ? "OUI" : "NON (utilisez HEXAL-3.1.0-Setup.exe ou `hexal environnement`)") << "\n"
               << "  Backend natif        : x86-64 indépendant (Windows PE32+, Linux ELF64, macOS Mach-O 64, sans C++)\n"
-              << "  Modules standard     : " << nbModules << " modules (console, réseau, REST, auth, XML, IA, Qt 6, 3D)\n"
+              << "  Modules standard     : " << nbModules << " modules (console, réseau, REST, auth, XML, IA, événements, config, sérialisation, Qt 6, 3D)\n"
               << "  Moteur graphique Qt6 : " << (hasQtDll ? ("PRÊT (" + qtDll.string() + ")") : "ABSENT (mode console uniquement)") << "\n"
               << "  Moteur 3D (OpenGL)   : " << (has3dDll ? ("PRÊT (" + d3Dll.string() + ")") : "ABSENT (facultatif)") << "\n"
               << "  Runtime Qt embarqué  : " << (hasBundledQt ? "OUI (dossier qt/ autonome)" : (hasSdkQt ? "SDK Qt 6 détecté" : "NON détecté")) << "\n"
@@ -755,9 +780,236 @@ int executerDiagnostic(bool asJson) {
         for (size_t i = 0; i < allInPath.size(); ++i) {
             std::cout << "    " << (i + 1) << ". " << allInPath[i].string() << "\n";
         }
-        std::cout << "  Conseil : exécutez `where.exe hexal` (Windows) ou `which -a hexal` (Unix) et supprimez les anciennes installations.\n";
+        std::cout << "  Conseil : exécutez `hexal environnement` pour analyser et nettoyer les doublons dans votre PATH utilisateur.\n";
     }
     return okGlobal ? 0 : 1;
+}
+
+int executerEnvironnement(bool corriger, bool asJson) {
+    fs::path exePath = getHexalExePath();
+    fs::path exeDir = exePath.parent_path();
+    auto allInPath = findAllHexalInPath();
+    const char* hexalHome = std::getenv("HEXAL_HOME");
+    std::string homeStr = hexalHome ? hexalHome : "";
+    std::error_code ec;
+
+    fs::path recInstallDir;
+    fs::path userDataDir;
+#ifdef _WIN32
+    if (const char* la = std::getenv("LOCALAPPDATA"); la && *la) {
+        recInstallDir = fs::u8path(la) / "Programs" / "HEXAL";
+        userDataDir = fs::u8path(la) / "HEXAL";
+    }
+#else
+    if (const char* h = std::getenv("HOME"); h && *h) {
+        recInstallDir = fs::u8path(h) / ".local" / "bin";
+        userDataDir = fs::u8path(h) / ".hexal";
+    }
+#endif
+
+    // Check whether active exeDir is first in PATH
+    bool inPath = false;
+    bool isFirst = false;
+    fs::path canonExe = fs::weakly_canonical(exePath, ec);
+    if (ec) canonExe = exePath;
+    for (size_t i = 0; i < allInPath.size(); ++i) {
+        if (hexal::utf8ToLower(allInPath[i].string()) == hexal::utf8ToLower(canonExe.string())) {
+            inPath = true;
+            if (i == 0) isFirst = true;
+        }
+    }
+
+    std::vector<std::string> problemes;
+    std::vector<std::string> conseils;
+    if (!inPath) {
+        problemes.push_back("Le dossier de HEXAL (" + exeDir.string() + ") n'est pas présent dans la variable PATH de cette session.");
+        conseils.push_back("Si vous venez d'installer HEXAL, ouvrez un NOUVEAU terminal PowerShell pour recharger le PATH utilisateur.");
+        conseils.push_back("Sinon, lancez `hexal environnement --corriger` (sans droits administrateur).");
+    }
+    if (allInPath.size() > 1) {
+        problemes.push_back(std::to_string(allInPath.size()) + " installations HEXAL concurrentes détectées dans le PATH.");
+        if (!isFirst) {
+            problemes.push_back("Une autre installation (" + allInPath[0].string() + ") masque l'exécutable courant.");
+        }
+        conseils.push_back("Exécutez `hexal environnement --corriger` pour nettoyer les anciens dossiers HEXAL du PATH utilisateur.");
+    }
+#ifdef _WIN32
+    // Check stale legacy %LOCALAPPDATA%\HEXAL\hexal.exe from HEXAL 2.0/3.0
+    if (!userDataDir.empty() && fs::is_regular_file(userDataDir / "hexal.exe", ec) &&
+        hexal::utf8ToLower(userDataDir.string()) != hexal::utf8ToLower(exeDir.string())) {
+        problemes.push_back("Ancienne installation héritée détectée dans " + userDataDir.string() + ".");
+        conseils.push_back("L'installateur HEXAL 3.1.0 installe dans " + recInstallDir.string() + " ; vous pouvez nettoyer l'ancienne entrée PATH.");
+    }
+
+    bool fixedPath = false;
+    if (corriger) {
+        // Safely update HKCU\Environment\Path ONLY (never HKLM, zero admin needed!)
+        HKEY hk = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Environment", 0, KEY_READ | KEY_WRITE, &hk) == ERROR_SUCCESS) {
+            DWORD type = 0, bytes = 0;
+            std::wstring rawPath;
+            if (RegQueryValueExW(hk, L"Path", nullptr, &type, nullptr, &bytes) == ERROR_SUCCESS && bytes >= sizeof(wchar_t)) {
+                rawPath.resize(bytes / sizeof(wchar_t));
+                if (RegQueryValueExW(hk, L"Path", nullptr, &type, reinterpret_cast<LPBYTE>(rawPath.data()), &bytes) == ERROR_SUCCESS) {
+                    while (!rawPath.empty() && rawPath.back() == L'\0') rawPath.pop_back();
+                } else rawPath.clear();
+            }
+            // Split, deduplicate, remove obsolete hexal dirs that don't exist or are legacy %LOCALAPPDATA%\HEXAL, ensure exeDir is present
+            std::vector<std::wstring> parts;
+            size_t st = 0;
+            while (st <= rawPath.size()) {
+                size_t semi = rawPath.find(L';', st);
+                std::wstring item = (semi == std::wstring::npos) ? rawPath.substr(st) : rawPath.substr(st, semi - st);
+                if (!item.empty()) parts.push_back(item);
+                if (semi == std::wstring::npos) break;
+                st = semi + 1;
+            }
+            std::wstring targetW = exeDir.wstring();
+            std::wstring targetLow = targetW;
+            std::transform(targetLow.begin(), targetLow.end(), targetLow.begin(), ::towlower);
+            std::wstring legacyLow = userDataDir.wstring();
+            std::transform(legacyLow.begin(), legacyLow.end(), legacyLow.begin(), ::towlower);
+
+            std::vector<std::wstring> cleaned;
+            std::unordered_set<std::wstring> seenW;
+            cleaned.push_back(targetW);
+            seenW.insert(targetLow);
+            for (const auto& p : parts) {
+                std::wstring pl = p;
+                while (!pl.empty() && (pl.back() == L'\\' || pl.back() == L'/')) pl.pop_back();
+                std::transform(pl.begin(), pl.end(), pl.begin(), ::towlower);
+                if (pl.empty() || !seenW.insert(pl).second) continue;
+                if (pl == legacyLow && legacyLow != targetLow) continue; // drop stale legacy path
+                cleaned.push_back(p);
+            }
+            std::wstring joined;
+            for (size_t i = 0; i < cleaned.size(); ++i) { if (i) joined += L";"; joined += cleaned[i]; }
+            DWORD sz = static_cast<DWORD>((joined.size() + 1) * sizeof(wchar_t));
+            if (RegSetValueExW(hk, L"Path", 0, REG_EXPAND_SZ, reinterpret_cast<const BYTE*>(joined.c_str()), sz) == ERROR_SUCCESS) {
+                std::wstring homeW = exeDir.wstring();
+                RegSetValueExW(hk, L"HEXAL_HOME", 0, REG_SZ, reinterpret_cast<const BYTE*>(homeW.c_str()),
+                               static_cast<DWORD>((homeW.size() + 1) * sizeof(wchar_t)));
+                DWORD_PTR res = 0;
+                SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"Environment"), SMTO_ABORTIFHUNG, 1500, &res);
+                fixedPath = true;
+            }
+            RegCloseKey(hk);
+        }
+    }
+#else
+    bool fixedPath = false;
+    (void)corriger;
+#endif
+
+    if (asJson) {
+        std::cout << "{\"schema_version\":\"3.1.0\",\"version\":\"" << HEXAL_VERSION << "\","
+                  << "\"executable\":\"" << hexal::jsonEscape(exePath.string()) << "\","
+                  << "\"dossier_recommande\":\"" << hexal::jsonEscape(recInstallDir.string()) << "\","
+                  << "\"donnees_utilisateur\":\"" << hexal::jsonEscape(userDataDir.string()) << "\","
+                  << "\"hexal_home\":\"" << hexal::jsonEscape(homeStr) << "\","
+                  << "\"dans_path\":" << (inPath ? "true" : "false") << ","
+                  << "\"prioritaire_dans_path\":" << (isFirst ? "true" : "false") << ","
+                  << "\"installations_path\":[";
+        for (size_t i = 0; i < allInPath.size(); ++i) {
+            if (i) std::cout << ",";
+            std::cout << "\"" << hexal::jsonEscape(allInPath[i].string()) << "\"";
+        }
+        std::cout << "],\"problemes\":[";
+        for (size_t i = 0; i < problemes.size(); ++i) {
+            if (i) std::cout << ",";
+            std::cout << "\"" << hexal::jsonEscape(problemes[i]) << "\"";
+        }
+        std::cout << "],\"corrige\":" << (fixedPath ? "true" : "false") << "}\n";
+        return 0;
+    }
+
+    std::cout << "=== AUDIT D'ENVIRONNEMENT & PATH HEXAL " << HEXAL_VERSION << " ===\n"
+              << "  Exécutable actif          : " << exePath.string() << "\n"
+              << "  Dossier utilisateur rec.  : " << recInstallDir.string() << " (sans droits administrateur)\n"
+              << "  Données & plugins user    : " << userDataDir.string() << "\n"
+              << "  Variable HEXAL_HOME       : " << (homeStr.empty() ? "(non définie)" : homeStr) << "\n"
+              << "  Présent dans le PATH      : " << (inPath ? (isFirst ? "OUI (prioritaire)" : "OUI (masqué par une autre version)") : "NON") << "\n"
+              << "  Exécutables dans le PATH  : " << allInPath.size() << "\n";
+    for (size_t i = 0; i < allInPath.size(); ++i) {
+        std::cout << "    " << (i + 1) << ". " << allInPath[i].string() << "\n";
+    }
+    if (problemes.empty()) {
+        std::cout << "\n  Statut PATH : SAIN — aucun conflit ni doublon détecté.\n";
+    } else {
+        std::cout << "\n  Problèmes détectés :\n";
+        for (const auto& p : problemes) std::cout << "    ! " << p << "\n";
+        std::cout << "\n  Recommandations :\n";
+        for (const auto& c : conseils) std::cout << "    -> " << c << "\n";
+    }
+    if (fixedPath) {
+        std::cout << "\n  [CORRIGÉ] Le PATH utilisateur (HKCU) a été nettoyé et mis à jour avec " << exeDir.string() << ".\n"
+                  << "  Ouvrez un nouveau terminal PowerShell pour appliquer immédiatement le changement.\n";
+    }
+    return 0;
+}
+
+int executerSurveillance(const fs::path& fichierHex, const fs::path& dossierOpt, int maxCycles) {
+    std::error_code ec;
+    if (!fs::is_regular_file(fichierHex, ec)) {
+        std::cerr << "ERREUR E1002 — FICHIER INTROUVABLE\nLe fichier « " << fichierHex.string() << " » est introuvable.\n";
+        return 1;
+    }
+    fs::path watchDir = dossierOpt.empty() ? fichierHex.parent_path() : dossierOpt;
+    if (watchDir.empty()) watchDir = fs::current_path();
+
+    auto snapshotTimes = [&]() {
+        std::unordered_map<std::string, fs::file_time_type> snap;
+        for (auto it = fs::recursive_directory_iterator(watchDir, ec);
+             it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (ec) break;
+            if (!it->is_regular_file(ec)) continue;
+            auto ext = it->path().extension().string();
+            if (ext == ".hex" || ext == ".qml" || ext == ".qss") {
+                snap[it->path().string()] = fs::last_write_time(it->path(), ec);
+            }
+        }
+        return snap;
+    };
+
+    std::cout << "=== SURVEILLANCE & RECHARGEMENT À CHAUD HEXAL " << HEXAL_VERSION << " ===\n"
+              << "  Programme : " << fichierHex.string() << "\n"
+              << "  Dossier   : " << watchDir.string() << " (.hex, .qml, .qss)\n"
+              << "  Remarque  : les vues QML et feuilles QSS se rechargent à chaud dans Qt 6 ;\n"
+              << "              les modifications .hex déclenchent une vérification puis un relancement rapide.\n"
+              << "  Appuyez sur Ctrl+C pour arrêter.\n\n";
+
+    auto prevSnap = snapshotTimes();
+    int rc = lancerFichier(fichierHex, {});
+    if (maxCycles == 1) return rc;
+
+    int cycles = 1;
+    while (maxCycles < 0 || cycles < maxCycles) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        auto curSnap = snapshotTimes();
+        std::string changedFile;
+        for (const auto& kv : curSnap) {
+            auto pit = prevSnap.find(kv.first);
+            if (pit == prevSnap.end() || pit->second != kv.second) {
+                changedFile = kv.first;
+                break;
+            }
+        }
+        if (!changedFile.empty()) {
+            prevSnap = std::move(curSnap);
+            std::cout << "\n[RECHARGEMENT] Modification détectée : " << changedFile << "\n";
+            std::vector<hexal::LoadedModule> mods;
+            hexal::SemaResult sr;
+            if (chargerEtVerifier(fichierHex, mods, sr)) {
+                rc = lancerFichier(fichierHex, {});
+            } else {
+                std::cerr << "[RECHARGEMENT] Erreur détectée — en attente de correction...\n";
+            }
+            ++cycles;
+        } else if (maxCycles > 0) {
+            ++cycles;
+        }
+    }
+    return rc;
 }
 
 int executerCorriger(const fs::path& fichier, bool appliquer, bool ouiForce) {
@@ -909,6 +1161,90 @@ int main(int argc, char** argv) {
             }
             return executerDiagnostic(asJson);
         }
+        if (cmd == "environnement" || cmd == "env") {
+            bool corriger = false, asJson = false;
+            for (size_t i = 2; i < args.size(); ++i) {
+                if (args[i] == "--corriger") corriger = true;
+                else if (args[i] == "--format" && i + 1 < args.size() && args[i + 1] == "json") { asJson = true; ++i; }
+                else if (args[i] == "--json") asJson = true;
+            }
+            return executerEnvironnement(corriger, asJson);
+        }
+        if (cmd == "surveiller" || cmd == "watch") {
+            if (args.size() < 3) {
+                std::cerr << "Utilisation : hexal surveiller <fichier.hex> [--dossier <dir>] [--cycles <N>]\n";
+                return 1;
+            }
+            fs::path f = fs::u8path(args[2]);
+            fs::path dirOpt;
+            int maxCycles = -1;
+            for (size_t i = 3; i < args.size(); ++i) {
+                if (args[i] == "--dossier" && i + 1 < args.size()) dirOpt = fs::u8path(args[++i]);
+                else if (args[i] == "--cycles" && i + 1 < args.size()) maxCycles = std::stoi(args[++i]);
+            }
+            return executerSurveillance(f, dirOpt, maxCycles);
+        }
+        if (cmd == "api") {
+            if (args.size() < 4 || args[2] != "generer") {
+                std::cerr << "Utilisation : hexal api generer <spec_openapi.yaml|json> [--sortie <client.hex>]\n";
+                return 1;
+            }
+            fs::path spec = fs::u8path(args[3]);
+            fs::path sortie = spec;
+            sortie.replace_extension(".client.hex");
+            for (size_t i = 4; i < args.size(); ++i) {
+                if ((args[i] == "--sortie" || args[i] == "-o") && i + 1 < args.size()) sortie = fs::u8path(args[++i]);
+            }
+            std::string rep;
+            if (!hexal::genererClientOpenApi(spec, sortie, rep)) {
+                std::cerr << "Erreur HEXAL API : " << rep << "\n";
+                return 1;
+            }
+            std::cout << rep << "\n";
+            return 0;
+        }
+        if (cmd == "plugin" || cmd == "plugins") {
+            if (args.size() < 3) {
+                std::cerr << "Utilisation : hexal plugin <creer|installer|lister|inspecter|supprimer> [arguments]\n";
+                return 1;
+            }
+            const std::string& sub = args[2];
+            bool asJson = false;
+            for (size_t i = 3; i < args.size(); ++i) {
+                if ((args[i] == "--format" && i + 1 < args.size() && args[i + 1] == "json") || args[i] == "--json") asJson = true;
+            }
+            if (sub == "lister" || sub == "liste") {
+                std::cout << hexal::PluginManager::listerPlugins(asJson) << (asJson ? "\n" : "");
+                return 0;
+            }
+            if (sub == "creer" && args.size() >= 4) {
+                std::string msg;
+                fs::path cible = (args.size() >= 5 && args[4][0] != '-') ? fs::u8path(args[4]) : fs::u8path(args[3]);
+                if (!hexal::PluginManager::creerPlugin(cible, args[3], msg)) { std::cerr << "Erreur plugin : " << msg << "\n"; return 1; }
+                std::cout << msg << "\n";
+                return 0;
+            }
+            if (sub == "installer" && args.size() >= 4) {
+                std::string msg;
+                if (!hexal::PluginManager::installerPlugin(fs::u8path(args[3]), msg)) { std::cerr << "Erreur plugin : " << msg << "\n"; return 1; }
+                std::cout << msg << "\n";
+                return 0;
+            }
+            if (sub == "supprimer" && args.size() >= 4) {
+                std::string msg;
+                if (!hexal::PluginManager::supprimerPlugin(args[3], msg)) { std::cerr << "Erreur plugin : " << msg << "\n"; return 1; }
+                std::cout << msg << "\n";
+                return 0;
+            }
+            if (sub == "inspecter" && args.size() >= 4) {
+                std::string out;
+                if (!hexal::PluginManager::inspecterPlugin(args[3], out, asJson)) { std::cerr << "Erreur plugin : " << out << "\n"; return 1; }
+                std::cout << out << (asJson ? "\n" : "");
+                return 0;
+            }
+            std::cerr << "Sous-commande plugin inconnue ou incomplète. Utilisez : creer, installer, lister, inspecter, supprimer.\n";
+            return 1;
+        }
 
         // Explicit wildcard detection when user passes `hexal mon_programme.hex*`
         if (contientJokers(cmd)) {
@@ -991,6 +1327,41 @@ int main(int argc, char** argv) {
 
         // AI-Native Machine-Readable Inspection Commands: analyser, ast, types, diagnostics, documentation
         if (cmd == "documentation" || cmd == "doc") {
+            if (args.size() >= 3 && args[2] == "generer") {
+                fs::path src = fs::exists(fs::current_path() / "src") ? (fs::current_path() / "src") : fs::current_path();
+                fs::path sortie = fs::current_path() / "docs_generees";
+                for (size_t i = 3; i < args.size(); ++i) {
+                    if ((args[i] == "--sortie" || args[i] == "-o") && i + 1 < args.size()) sortie = fs::u8path(args[++i]);
+                    else if (args[i][0] != '-') src = fs::u8path(args[i]);
+                }
+                std::string rep;
+                if (!hexal::genererDocumentationProjet(src, sortie, rep)) {
+                    std::cerr << "Erreur documentation : " << rep << "\n";
+                    return 1;
+                }
+                std::cout << rep << "\n";
+                return 0;
+            }
+            if (args.size() >= 3 && (args[2] == "erreurs" || args[2] == "erreur")) {
+                if (args.size() >= 4) {
+                    const auto* e = hexal::findDiagCatalogEntry(args[3]);
+                    if (!e) {
+                        std::cerr << "Code de diagnostic inconnu : « " << args[3] << " ».\nUtilisez `hexal documentation erreurs` pour lister tous les codes.\n";
+                        return 1;
+                    }
+                    std::cout << "=== FICHE DIAGNOSTIC HEXAL " << e->code << " — " << e->titreFr << " ===\n"
+                              << "Catégorie   : " << e->categorieFr << "\n"
+                              << "Explication : " << e->explicationFr << "\n"
+                              << "Solution    : " << e->actionFr << "\n";
+                    return 0;
+                }
+                const auto& cat = hexal::getDiagCatalog();
+                std::cout << "=== CATALOGUE OFFICIEL DES DIAGNOSTICS HEXAL " << HEXAL_VERSION << " (" << cat.size() << " codes) ===\n";
+                for (const auto& e : cat) {
+                    std::cout << "  " << e.code << " [" << e.categorieFr << "] — " << e.titreFr << "\n";
+                }
+                return 0;
+            }
             std::string modFilter;
             bool asJson = true;
             for (size_t i = 2; i < args.size(); ++i) {
@@ -1015,9 +1386,19 @@ int main(int argc, char** argv) {
         }
         if (cmd == "ast" || cmd == "types" || cmd == "diagnostics" || cmd == "analyser") {
             if (args.size() < 3) {
-                std::cerr << "Utilisation : hexal " << cmd << " <fichier.hex> [--format json]\n";
+                std::cerr << "Utilisation : hexal " << cmd << " <fichier.hex> [--complet] [--format json]\n";
                 return 1;
             }
+            bool complet = false;
+            bool asJson = (cmd != "analyser"); // `analyser --complet` defaults to readable French unless `--format json`
+            bool formatExplicit = false;
+            for (size_t i = 3; i < args.size(); ++i) {
+                if (args[i] == "--complet") complet = true;
+                else if (args[i] == "--format" && i + 1 < args.size()) { asJson = (args[++i] == "json"); formatExplicit = true; }
+                else if (args[i] == "--json") { asJson = true; formatExplicit = true; }
+            }
+            if (cmd == "analyser" && !complet && !formatExplicit) asJson = true; // backward compat for `hexal analyser file.hex`
+
             fs::path fp = fs::u8path(args[2]);
             std::vector<hexal::LoadedModule> mods;
             hexal::DiagnosticList ld;
@@ -1030,7 +1411,13 @@ int main(int argc, char** argv) {
                 sources[fp.string()] = ss.str();
             }
             if (!okLoad || ld.contientErreurs()) {
-                std::cout << hexal::exporterDiagnosticsJson(ld, sources) << "\n";
+                if (asJson) std::cout << hexal::exporterDiagnosticsJson(ld, sources) << "\n";
+                else {
+                    for (const auto& d : ld.tous()) {
+                        std::string src = sources.count(d.loc.fichier) ? sources[d.loc.fichier] : "";
+                        std::cerr << d.formater(src) << "\n";
+                    }
+                }
                 return 1;
             }
             if (cmd == "ast") {
@@ -1049,7 +1436,24 @@ int main(int argc, char** argv) {
             }
             // cmd == "analyser"
             hexal::SecurityReport sec = hexal::analyserSecurite(mods);
-            std::cout << hexal::exporterAnalyseCompleteJson(mods, sr, sec, sources) << "\n";
+            if (asJson) {
+                std::cout << hexal::exporterAnalyseCompleteJson(mods, sr, sec, sources) << "\n";
+            } else {
+                std::cout << "=== ANALYSE STATIQUE COMPLÈTE HEXAL " << HEXAL_VERSION << " ===\n"
+                          << "  Fichier           : " << fp.string() << "\n"
+                          << "  Modules analysés  : " << mods.size() << "\n"
+                          << "  Erreurs           : " << sr.diags.nombreErreurs() << "\n"
+                          << "  Avertissements    : " << sr.diags.nombreAvertissements() << "\n"
+                          << "  Alertes sécurité  : " << sec.findings.size() << "\n\n";
+                for (const auto& d : sr.diags.tous()) {
+                    std::string src = sources.count(d.loc.fichier) ? sources[d.loc.fichier] : "";
+                    std::cout << d.formater(src) << "\n";
+                }
+                if (!sec.findings.empty()) std::cout << sec.formaterTexte();
+                if (sr.diags.tous().empty() && sec.findings.empty()) {
+                    std::cout << "Aucun problème détecté : code propre, typé et sûr.\n";
+                }
+            }
             return sr.diags.contientErreurs() ? 1 : 0;
         }
 
@@ -1202,15 +1606,17 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (cmd == "lancer" || cmd == "run") {
-            if (args.size() < 3) { std::cerr << "Utilisation : hexal lancer <fichier.hex> [-- args...]\n"; return 1; }
+            if (args.size() < 3) { std::cerr << "Utilisation : hexal lancer <fichier.hex> [--diagnostic-memoire] [-- args...]\n"; return 1; }
             if (contientJokers(args[2])) { afficherErreurJokers(args[2]); return 1; }
             fs::path entree = fs::u8path(args[2]);
+            bool diagMem = false;
             std::vector<std::string> extra;
             for (size_t i = 3; i < args.size(); ++i) {
                 if (args[i] == "--") continue;
+                if (args[i] == "--diagnostic-memoire") { diagMem = true; continue; }
                 extra.push_back(args[i]);
             }
-            return lancerFichier(entree, extra);
+            return lancerFichier(entree, extra, diagMem);
         }
         if (cmd == "compiler") {
             if (args.size() < 3) { std::cerr << "Utilisation : hexal compiler <fichier.hex> [-o sortie.exe] [--debug|--release]\n"; return 1; }
@@ -1261,7 +1667,15 @@ int main(int argc, char** argv) {
             return compilerFichier(entree, sortie, debugMode, optLevel, cible, false, false, useCache);
         }
         if (cmd == "tester") {
-            fs::path target = (args.size() >= 3) ? fs::u8path(args[2]) : (fs::current_path() / "tests");
+            fs::path target = fs::current_path() / "tests";
+            bool couverture = false;
+            bool asJson = false;
+            for (size_t i = 2; i < args.size(); ++i) {
+                if (args[i] == "--couverture" || args[i] == "--coverage") couverture = true;
+                else if (args[i] == "--format" && i + 1 < args.size() && args[i + 1] == "json") { asJson = true; ++i; }
+                else if (args[i] == "--json") asJson = true;
+                else if (args[i][0] != '-') target = fs::u8path(args[i]);
+            }
             std::vector<fs::path> files;
             if (fs::is_regular_file(target)) {
                 files.push_back(target);
@@ -1271,29 +1685,105 @@ int main(int argc, char** argv) {
                         files.push_back(entry.path());
                     }
                 }
+                std::sort(files.begin(), files.end());
             } else {
                 std::cerr << "Erreur HEXAL : cible de test introuvable : " << target.string() << "\n";
                 return 1;
             }
             int passed = 0, failed = 0;
+            hexal::VMCoverageReport totalCov;
             for (const auto& f : files) {
-                std::cout << "[TEST] " << f.filename().string() << " ... ";
+                if (!asJson) std::cout << "[TEST] " << f.filename().string() << " ... ";
                 std::vector<hexal::LoadedModule> mods;
                 hexal::SemaResult semaRes;
                 if (!chargerEtVerifier(f, mods, semaRes)) { ++failed; continue; }
                 hexal::IRBuilder builder;
                 hexal::IRModule ir = builder.construire(mods);
-                hexal::optimiserIR(ir, 2);
+                hexal::optimiserIR(ir, couverture ? 0 : 2);
                 hexal::IRVirtualMachine vm(ir);
-                if (vm.executer({f.string()}) == 0) {
-                    std::cout << "OK\n";
-                    ++passed;
+
+                hexal::VMCoverageReport fileCov;
+                if (!ir.tests.empty()) {
+                    std::vector<hexal::VMTestCaseResult> results;
+                    int rc = vm.executerTestsNatifs({f.string()}, results, couverture ? &fileCov : nullptr);
+                    if (!asJson) std::cout << "\n";
+                    for (const auto& tr : results) {
+                        if (tr.reussi) {
+                            ++passed;
+                            if (!asJson) std::cout << "    [OK]    tester \"" << tr.nom << "\"\n";
+                        } else {
+                            ++failed;
+                            if (!asJson) std::cout << "    [ÉCHEC] tester \"" << tr.nom << "\" : " << tr.erreur << "\n";
+                        }
+                    }
+                    (void)rc;
                 } else {
-                    std::cout << "ÉCHEC\n";
-                    ++failed;
+                    if (vm.executer({f.string()}, couverture ? &fileCov : nullptr) == 0) {
+                        if (!asJson) std::cout << "OK\n";
+                        ++passed;
+                    } else {
+                        if (!asJson) std::cout << "ÉCHEC\n";
+                        ++failed;
+                    }
+                }
+                if (couverture) {
+                    for (const auto& kv : fileCov.lignesExecutables) {
+                        totalCov.lignesExecutables[kv.first].insert(kv.second.begin(), kv.second.end());
+                    }
+                    for (const auto& kv : fileCov.lignesExecutees) {
+                        totalCov.lignesExecutees[kv.first].insert(kv.second.begin(), kv.second.end());
+                    }
                 }
             }
-            std::cout << "\nBilan des tests : " << passed << " réussi(s), " << failed << " échec(s).\n";
+
+            size_t totExec = 0, totHit = 0;
+            for (const auto& kv : totalCov.lignesExecutables) {
+                totExec += kv.second.size();
+                if (totalCov.lignesExecutees.count(kv.first)) {
+                    for (int ln : kv.second) {
+                        if (totalCov.lignesExecutees[kv.first].count(ln)) ++totHit;
+                    }
+                }
+            }
+            double pct = (totExec > 0) ? (100.0 * static_cast<double>(totHit) / static_cast<double>(totExec)) : 0.0;
+
+            if (asJson) {
+                std::cout << "{\"schema_version\":\"3.1.0\",\"reussis\":" << passed << ",\"echecs\":" << failed;
+                if (couverture) {
+                    std::cout << ",\"couverture\":{\"lignes_executables\":" << totExec
+                              << ",\"lignes_executees\":" << totHit
+                              << ",\"pourcentage\":" << std::fixed << std::setprecision(2) << pct << "}";
+                }
+                std::cout << "}\n";
+            } else {
+                std::cout << "\nBilan des tests : " << passed << " réussi(s), " << failed << " échec(s).\n";
+                if (couverture) {
+                    std::cout << "\n=== RAPPORT DE COUVERTURE RÉELLE (HEXAL " << HEXAL_VERSION << ") ===\n";
+                    for (const auto& kv : totalCov.lignesExecutables) {
+                        size_t fExec = kv.second.size();
+                        size_t fHit = 0;
+                        std::vector<int> missed;
+                        for (int ln : kv.second) {
+                            if (totalCov.lignesExecutees.count(kv.first) && totalCov.lignesExecutees[kv.first].count(ln)) ++fHit;
+                            else missed.push_back(ln);
+                        }
+                        double fpct = fExec > 0 ? (100.0 * static_cast<double>(fHit) / static_cast<double>(fExec)) : 100.0;
+                        std::cout << "  " << fs::u8path(kv.first).filename().string() << " : "
+                                  << fHit << "/" << fExec << " lignes (" << std::fixed << std::setprecision(1) << fpct << "%)";
+                        if (!missed.empty()) {
+                            std::cout << " — non couvertes : ";
+                            for (size_t k = 0; k < missed.size() && k < 10; ++k) {
+                                if (k) std::cout << ", ";
+                                std::cout << missed[k];
+                            }
+                            if (missed.size() > 10) std::cout << "...";
+                        }
+                        std::cout << "\n";
+                    }
+                    std::cout << "  TOTAL : " << totHit << "/" << totExec << " lignes ("
+                              << std::fixed << std::setprecision(1) << pct << "%)\n";
+                }
+            }
             return failed == 0 ? 0 : 1;
         }
         if (cmd == "formater") {

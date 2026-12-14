@@ -1,0 +1,44 @@
+# ============================================================================
+# Tutoriel 34 (HEXAL 3.1.0) — Configuration typée, Sérialisation HXB1 & RAII (`avec`)
+# Exécution : hexal exemples/tutoriels/34_configuration_serialisation_hxb1.hex
+# ============================================================================
+
+importer configuration
+importer serialisation
+importer base_de_donnees
+importer fichiers
+importer systeme
+
+afficher("=== Tutoriel 34 : Configuration TOML, HXB1 + CRC32 & RAII ===")
+
+# 1. Configuration TOML avec profils et validation de schéma
+variable contenu_toml = "service = \"Inventaire\"\nport = 8080\ndebug = true\n\n[profils.production]\nport = 443\ndebug = false\n"
+variable chemin_cfg = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "tuto34_cfg.toml")
+fichiers.ecrire(chemin_cfg, contenu_toml)
+
+variable schema = {
+    "service": {"type": "texte", "requis": vrai},
+    "port": {"type": "entier", "min": 1, "max": 65535},
+    "debug": {"type": "booleen"},
+    "region": {"type": "texte", "defaut": "europe"}
+}
+variable cfg = configuration.charger(chemin_cfg, {"profil": "production", "schema": schema})
+fichiers.supprimer(chemin_cfg)
+afficher(f"  Config prod : {cfg['service']} sur port {cfg['port']} (région={cfg['region']}, debug={cfg['debug']})")
+
+# 2. Sérialisation binaire versionnée HXB1 avec contrôle CRC32
+variable flux = serialisation.encoder_binaire(cfg, 1)
+variable relu = serialisation.decoder_binaire(flux, 1, 3)
+afficher("  HXB1 décodé v" + texte(relu["version"]), "-> service =", relu["valeur"]["service"])
+
+# 3. Gestion déterministe RAII avec `avec ... comme ... faire ... fin`
+avec base_de_donnees.ouvrir(":memory:") comme bd faire
+    bd.executer("CREATE TABLE produits (nom TEXT, prix REAL)")
+    bd.executer("INSERT INTO produits (nom, prix) VALUES (?, ?)", ["Clavier", 79.9])
+    variable rows = bd.requete("SELECT nom, prix FROM produits")
+    afficher("  Produits SQLite (RAII) :", longueur(rows))
+fin
+
+# 4. Statistiques mémoire ARC en direct
+variable mem = systeme.stats_memoire()
+afficher(f"  Mémoire ARC : {mem['allocations']} allocations, {mem['liberations']} libérations")

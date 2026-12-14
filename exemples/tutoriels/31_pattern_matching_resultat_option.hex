@@ -1,0 +1,82 @@
+# ============================================================================
+# Tutoriel 31 (HEXAL 3.1.0) — Pattern Matching avancé, Resultat<T, E> et Option<T>
+# Exécution : hexal exemples/tutoriels/31_pattern_matching_resultat_option.hex
+# ============================================================================
+
+enumeration Commande
+    Quitter
+    Deplacer(dx, dy)
+    Ecrire(message)
+fin
+
+fonction diviser_propre(a: entier, b: entier) -> Resultat<entier, texte>
+    si b == 0 alors
+        retourner Echec("Division par zéro impossible")
+    fin
+    retourner Succes(a // b)
+fin
+
+fonction chercher_utilisateur(id: entier) -> Option<texte>
+    variable annuaire = {1: "Aaron", 2: "Léa", 3: "Samir"}
+    si annuaire.contient(id) alors
+        retourner Quelque(annuaire[id])
+    fin
+    retourner Aucun
+fin
+
+fonction traiter_commande(cmd: Commande) -> texte
+    selon cmd
+        cas Commande.Quitter
+            retourner "Arrêt demandé"
+        cas Commande.Deplacer(x, y) si x == 0 et y == 0
+            retourner "Aucun déplacement"
+        cas Commande.Deplacer(x, y) si x == y
+            retourner f"Déplacement diagonal ({x}, {y})"
+        cas Commande.Deplacer(x, y)
+            retourner f"Déplacement vers ({x}, {y})"
+        cas Commande.Ecrire(txt)
+            retourner "Message : " + txt
+    fin
+fin
+
+afficher("=== Tutoriel 31 : Pattern Matching, Resultat & Option ===")
+
+# 1. Utilisation sûre de Resultat<T, E>
+pour chaque denom dans [5, 0] faire
+    variable res = diviser_propre(100, denom)
+    selon res
+        cas Succes(q) si q >= 20
+            afficher("  Résultat élevé :", q)
+        cas Succes(q)
+            afficher("  Résultat :", q)
+        cas Echec(err)
+            afficher("  Erreur gérée proprement :", err)
+    fin
+fin
+
+# 2. Chaînage fonctionnel avec .transformer() et .et_puis()
+variable chaine = diviser_propre(60, 3).transformer(fonction(v) retourner v + 5 fin).deballer_ou(0)
+afficher("  Chaînage Resultat :", chaine)
+
+# 3. Utilisation sûre de Option<T>
+pour chaque id dans [1, 99] faire
+    selon chercher_utilisateur(id)
+        cas Quelque(nom)
+            afficher("  Utilisateur trouvé :", nom)
+        cas Aucun
+            afficher("  Aucun utilisateur pour l'id", id)
+    fin
+fin
+
+# 4. Déstructuration d'énumérations et de tuples avec gardes
+afficher(" ", traiter_commande(Commande.Deplacer(4, 4)))
+afficher(" ", traiter_commande(Commande.Ecrire("HEXAL 3.1")))
+
+selon (10, 20)
+    cas (0, 0)
+        afficher("  Origine")
+    cas (x, _) si x > 5
+        afficher("  Abscisse forte :", x)
+    sinon
+        afficher("  Autre point")
+fin

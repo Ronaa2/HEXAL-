@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Construit un bundle macOS .app et une image disque .dmg pour HEXAL 3.0.0
+# Construit un bundle macOS .app et une image disque .dmg pour HEXAL 3.1.0
 # Signe et notarise uniquement si HEXAL_APPLE_SIGN_ID est défini.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-VER="3.0.0"
+VER="3.1.0"
 ARCH="$(uname -m)"
 STAGE="${ROOT_DIR}/build/dmg_stage"
 APP="${STAGE}/HEXAL.app"
@@ -18,6 +18,8 @@ chmod 755 "${APP}/Contents/MacOS/hexal"
 [ -f "${ROOT_DIR}/build/libhexal_qt6.dylib" ] && cp -f "${ROOT_DIR}/build/libhexal_qt6.dylib" "${APP}/Contents/MacOS/"
 [ -f "${ROOT_DIR}/build/libhexal_3d.dylib" ]  && cp -f "${ROOT_DIR}/build/libhexal_3d.dylib"  "${APP}/Contents/MacOS/"
 cp -rf "${ROOT_DIR}/docs" "${ROOT_DIR}/exemples" "${ROOT_DIR}/applications" "${APP}/Contents/Resources/"
+[ -f "${ROOT_DIR}/HEXAL_AI_CONTEXT.md" ] && cp -f "${ROOT_DIR}/HEXAL_AI_CONTEXT.md" "${APP}/Contents/Resources/"
+[ -f "${ROOT_DIR}/AGENTS.md" ] && cp -f "${ROOT_DIR}/AGENTS.md" "${APP}/Contents/Resources/"
 
 cat > "${APP}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

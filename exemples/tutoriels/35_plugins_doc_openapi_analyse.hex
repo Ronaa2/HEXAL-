@@ -1,0 +1,42 @@
+# ============================================================================
+# Tutoriel 35 (HEXAL 3.1.0) — Écosystème complet : Analyse, Doc, Plugins & OpenAPI
+# Exécution : hexal exemples/tutoriels/35_plugins_doc_openapi_analyse.hex
+# Génération doc : hexal documentation generer exemples/tutoriels/35_plugins_doc_openapi_analyse.hex --sortie dist/doc_tuto35
+# Analyse complète : hexal analyser exemples/tutoriels/35_plugins_doc_openapi_analyse.hex --complet
+# ============================================================================
+
+## Module de démonstration documenté pour HEXAL 3.1.0.
+
+## Calcule le prix TTC à partir d'un prix HT et d'un taux de TVA.
+## @exemple afficher(calculer_ttc(100.0, 0.20))
+fonction calculer_ttc(prix_ht: decimal, taux_tva: decimal = 0.20) -> Resultat<decimal, texte>
+    si prix_ht < 0.0 alors
+        retourner Echec("Le prix HT ne peut pas être négatif")
+    fin
+    retourner Succes(prix_ht * (1.0 + taux_tva))
+fin
+
+## Représente une ligne de facture simple.
+classe LigneFacture
+    attribut libelle: texte
+    attribut prix_ht: decimal
+
+    constructeur(libelle: texte, prix_ht: decimal)
+        moi.libelle = libelle
+        moi.prix_ht = prix_ht
+    fin
+
+    ## Renvoie le montant TTC avec TVA 20%.
+    fonction montant_ttc() -> decimal
+        retourner calculer_ttc(moi.prix_ht, 0.20).deballer_ou(0.0)
+    fin
+fin
+
+afficher("=== Tutoriel 35 : Code documenté, typé & analysable ===")
+variable ligne = LigneFacture("Licence HEXAL Pro", 100.0)
+afficher(f"  {ligne.libelle} -> {ligne.montant_ttc()} € TTC")
+
+tester "Calcul TTC"
+    verifier calculer_ttc(100.0, 0.20).deballer() == 120.0
+    verifier calculer_ttc(-5.0, 0.20).est_echec()
+fin

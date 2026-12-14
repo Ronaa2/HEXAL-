@@ -70,7 +70,8 @@ void Parser::synchroniser() {
         if (mot("variable") || mot("constante") || mot("fonction") || mot("classe") ||
             mot("structure") || mot("interface") || mot("enumeration") || mot("si") ||
             mot("tantque") || mot("pour") || mot("repeter") || mot("essayer") ||
-            mot("importer") || mot("depuis") || mot("retourner") || mot("fin")) {
+            mot("importer") || mot("depuis") || mot("retourner") || mot("fin") ||
+            mot("macro") || mot("tester") || mot("verifier") || mot("avec") || mot("selon")) {
             return;
         }
         prend();
@@ -230,7 +231,26 @@ StmtPtr Parser::instruction() {
     if (accepteMot("tantque")) return parseTantQue();
     if (accepteMot("pour")) return parsePour();
     if (accepteMot("selon")) return parseSelon();
-    if (mot("asynchrone") && peek(1).kind == TokenKind::Ident && peek(1).texte == "fonction") {
+    if (mot("macro") && peek(1).kind == TokenKind::Ident) {
+        prend();
+        return parseMacro();
+    }
+    if (mot("tester") && peek(1).kind == TokenKind::Texte) {
+        prend();
+        return parseTester();
+    }
+    if (mot("verifier") && peek(1).kind != TokenKind::Egal && peek(1).kind != TokenKind::Point &&
+        peek(1).kind != TokenKind::CrochetG) {
+        // Distinguish `verifier cond` from a user function call `verifier(x)` only when not followed by standalone `(`
+        // Note: `verifier (a + b) == 5` works too! So allow `verifier` as statement unless it's an assignment target.
+        prend();
+        return parseVerifier();
+    }
+    if (mot("avec") && peek(1).kind != TokenKind::Egal && peek(1).kind != TokenKind::ParentheseG && peek(1).kind != TokenKind::Point) {
+        prend();
+        return parseAvec();
+    }
+    if ((mot("asynchrone") || mot("async")) && peek(1).kind == TokenKind::Ident && peek(1).texte == "fonction") {
         prend();
         prend();
         return parseFonction(false, false, true);
@@ -447,22 +467,161 @@ StmtPtr Parser::parseSelon() {
             SelonCas sc;
             sc.loc = c().loc;
             do {
-                sc.motifs.push_back(expression());
+                CasPattern pat;
+                pat.loc = c().loc;
+                if (mot("_")) {
+                    prend();
+                    pat.kind = CasPatternKind::Joker;
+                } else if (est(TokenKind::ParentheseG) && peek(1).kind == TokenKind::Ident &&
+                           (peek(2).kind == TokenKind::Virgule || peek(2).kind == TokenKind::ParentheseD)) {
+                    // Tuple destructuring pattern: `cas (a, b)`
+                    size_t look = 1;
+                    bool allIdents = true;
+                    int count = 0;
+                    while (peek(look).kind != TokenKind::ParentheseD && peek(look).kind != TokenKind::Fin) {
+                        if (peek(look).kind != TokenKind::Ident) { allIdents = false; break; }
+                        ++count;
+                        ++look;
+                        if (peek(look).kind == TokenKind::Virgule) ++look;
+                        else if (peek(look).kind != TokenKind::ParentheseD) { allIdents = false; break; }
+                    }
+                    if (allIdents && count >= 2 && peek(look).kind == TokenKind::ParentheseD) {
+                        prend(); // '('
+                        pat.kind = CasPatternKind::Tuple;
+                        pat.aParentheses = true;
+                        do {
+                            if (est(TokenKind::ParentheseD)) break;
+                            pat.bindings.push_back(exige(TokenKind::Ident, "Nom de variable attendu dans le motif tuple").texte);
+                        } while (accepte(TokenKind::Virgule));
+                        exige(TokenKind::ParentheseD, "')' attendu dans le motif tuple");
+                    } else {
+                        pat.kind = CasPatternKind::Valeur;
+                        pat.expr = expression();
+                        sc.motifs.push_back(pat.expr);
+                    }
+                } else if (est(TokenKind::Ident) &&
+                           (peek(1).kind == TokenKind::ParentheseG ||
+                            (peek(1).kind == TokenKind::Point && peek(2).kind == TokenKind::Ident && peek(3).kind == TokenKind::ParentheseG))) {
+                    // Variant destructuring pattern: `cas Succes(v)` or `cas Forme.Cercle(r)`
+                    std::string first = prend().texte;
+                    if (accepte(TokenKind::Point)) {
+                        pat.enumNom = first;
+                        pat.varianteNom = exige(TokenKind::Ident, "Nom de variante attendu après '.'").texte;
+                    } else {
+                        pat.varianteNom = first;
+                    }
+                    pat.kind = CasPatternKind::Variante;
+                    pat.aParentheses = true;
+                    exige(TokenKind::ParentheseG, "'(' attendu");
+                    if (!est(TokenKind::ParentheseD)) {
+                        do {
+                            if (est(TokenKind::ParentheseD)) break;
+                            pat.bindings.push_back(exige(TokenKind::Ident, "Nom de variable attendu dans le motif de variante").texte);
+                        } while (accepte(TokenKind::Virgule));
+                    }
+                    exige(TokenKind::ParentheseD, "')' attendu après le motif de variante");
+                } else if (est(TokenKind::Ident) &&
+                           (c().texte == "Aucun" || c().texte == "Succes" || c().texte == "Echec") &&
+                           peek(1).kind != TokenKind::Point && peek(1).kind != TokenKind::Plus &&
+                           peek(1).kind != TokenKind::Moins) {
+                    pat.kind = CasPatternKind::Variante;
+                    pat.varianteNom = prend().texte;
+                    pat.aParentheses = false;
+                } else if (est(TokenKind::Ident) && peek(1).kind == TokenKind::Point && peek(2).kind == TokenKind::Ident &&
+                           (peek(3).kind == TokenKind::FinLigne || peek(3).kind == TokenKind::Virgule ||
+                            peek(3).kind == TokenKind::DeuxPoints ||
+                            (peek(3).kind == TokenKind::Ident && (peek(3).texte == "alors" || peek(3).texte == "si")))) {
+                    // Qualified unit variant or constant: keep expression for runtime equality + store variant info for exhaustiveness
+                    ExprPtr ex = expression();
+                    if (auto mem = std::dynamic_pointer_cast<MembreExpr>(ex)) {
+                        if (auto id = std::dynamic_pointer_cast<IdentExpr>(mem->objet)) {
+                            pat.enumNom = id->nom;
+                            pat.varianteNom = mem->membre;
+                        }
+                    }
+                    pat.kind = CasPatternKind::Valeur;
+                    pat.expr = ex;
+                    sc.motifs.push_back(ex);
+                } else {
+                    pat.kind = CasPatternKind::Valeur;
+                    pat.expr = expression();
+                    sc.motifs.push_back(pat.expr);
+                }
+                sc.motifsAvances.push_back(std::move(pat));
             } while (accepte(TokenKind::Virgule));
+
+            // Optional guard clause: `cas Succes(x) si x > 0 alors`
+            if (accepteMot("si")) {
+                sc.garde = expression();
+            }
             accepteMot("alors");
             accepte(TokenKind::DeuxPoints);
-            sc.corps = blocJusqua({"cas", "defaut", "fin"});
+            sc.corps = blocJusqua({"cas", "defaut", "défaut", "sinon", "fin"});
             st->cas.push_back(std::move(sc));
-        } else if (accepteMot("defaut") || accepteMot("défaut")) {
+        } else if (accepteMot("defaut") || accepteMot("défaut") || accepteMot("sinon")) {
             accepteMot("alors");
             accepte(TokenKind::DeuxPoints);
             st->defautCorps = blocJusqua({"fin"});
             break;
         } else {
-            erreur("E2007", "'cas', 'defaut' ou 'fin' attendu dans 'selon'.", c().loc);
+            erreur("E2007", "'cas', 'sinon', 'defaut' ou 'fin' attendu dans 'selon'.", c().loc);
         }
         fins();
     }
+    exigeMot("fin");
+    return st;
+}
+
+StmtPtr Parser::parseMacro() {
+    auto st = std::make_shared<MacroDeclStmt>();
+    Token nt = exige(TokenKind::Ident, "Nom de macro attendu");
+    st->nom = nt.texte;
+    st->loc = nt.loc;
+    exige(TokenKind::ParentheseG, "'(' attendu après le nom de la macro");
+    if (!est(TokenKind::ParentheseD)) {
+        do {
+            if (est(TokenKind::ParentheseD)) break;
+            st->params.push_back(exige(TokenKind::Ident, "Nom de paramètre de macro attendu").texte);
+        } while (accepte(TokenKind::Virgule));
+    }
+    exige(TokenKind::ParentheseD, "')' attendu après les paramètres de la macro");
+    if (accepte(TokenKind::FlecheDouble)) {
+        st->exprCorps = expression();
+    } else {
+        st->blocCorps = blocJusqua({"fin"});
+        exigeMot("fin");
+    }
+    return st;
+}
+
+StmtPtr Parser::parseTester() {
+    auto st = std::make_shared<TesterStmt>();
+    Token nameTok = exige(TokenKind::Texte, "Nom de test (chaîne de caractères) attendu après 'tester'");
+    st->nom = nameTok.texte;
+    st->loc = nameTok.loc;
+    st->corps = blocJusqua({"fin"});
+    exigeMot("fin");
+    return st;
+}
+
+StmtPtr Parser::parseVerifier() {
+    auto st = std::make_shared<VerifierStmt>();
+    st->loc = c().loc;
+    st->condition = expression();
+    if (accepte(TokenKind::Virgule)) {
+        st->message = expression();
+    }
+    return st;
+}
+
+StmtPtr Parser::parseAvec() {
+    auto st = std::make_shared<AvecStmt>();
+    st->loc = c().loc;
+    st->ressource = expression();
+    exigeMot("comme");
+    st->variable = exige(TokenKind::Ident, "Nom de variable attendu après 'comme' dans 'avec'").texte;
+    accepteMot("faire");
+    st->corps = blocJusqua({"fin"});
     exigeMot("fin");
     return st;
 }
@@ -513,14 +672,16 @@ StmtPtr Parser::parseClasse() {
 
         if (accepteMot("constructeur")) {
             st->constructeur = std::static_pointer_cast<FonctionStmt>(parseFonction(isPriv, true, false));
-        } else if (mot("asynchrone") && peek(1).kind == TokenKind::Ident && peek(1).texte == "fonction") {
+        } else if ((mot("asynchrone") || mot("async")) && peek(1).kind == TokenKind::Ident && peek(1).texte == "fonction") {
             prend(); prend();
             st->methodes.push_back(std::static_pointer_cast<FonctionStmt>(parseFonction(isPriv, false, true)));
         } else if (accepteMot("fonction")) {
             st->methodes.push_back(std::static_pointer_cast<FonctionStmt>(parseFonction(isPriv, false, false)));
         } else {
-            // Field declaration: [variable] nom[: Type] [= expr]
-            accepteMot("variable");
+            // Field declaration: [variable|attribut] nom[: Type] [= expr]
+            if ((mot("variable") || mot("attribut")) && peek(1).kind == TokenKind::Ident) {
+                prend();
+            }
             ChampDecl ch;
             Token ft = exige(TokenKind::Ident, "Nom d'attribut ou déclaration de méthode attendu");
             ch.nom = ft.texte;
@@ -548,12 +709,15 @@ StmtPtr Parser::parseStructure() {
         if (accepteMot("prive")) isPriv = true;
         else accepteMot("public");
 
-        if (mot("asynchrone") && peek(1).kind == TokenKind::Ident && peek(1).texte == "fonction") {
+        if ((mot("asynchrone") || mot("async")) && peek(1).kind == TokenKind::Ident && peek(1).texte == "fonction") {
             prend(); prend();
             st->methodes.push_back(std::static_pointer_cast<FonctionStmt>(parseFonction(isPriv, false, true)));
         } else if (accepteMot("fonction")) {
             st->methodes.push_back(std::static_pointer_cast<FonctionStmt>(parseFonction(isPriv, false, false)));
         } else {
+            if ((mot("variable") || mot("attribut")) && peek(1).kind == TokenKind::Ident) {
+                prend();
+            }
             accepteMot("variable");
             ChampDecl ch;
             Token ft = exige(TokenKind::Ident, "Nom de champ attendu");
@@ -800,7 +964,7 @@ ExprPtr Parser::unaire() {
         Token op = prend();
         return std::make_shared<UnaExpr>(op.kind == TokenKind::Moins ? UnaryOp::Neg : UnaryOp::Plus, unaire(), op.loc);
     }
-    if (mot("attendre")) {
+    if (mot("attendre") || mot("await")) {
         TokenKind nk = peek(1).kind;
         if (nk != TokenKind::ParentheseG && nk != TokenKind::Point && nk != TokenKind::Egal &&
             nk != TokenKind::Virgule && nk != TokenKind::ParentheseD && nk != TokenKind::CrochetD &&

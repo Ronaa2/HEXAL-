@@ -47,6 +47,10 @@ private:
     StmtPtr parseTantQue();
     StmtPtr parsePour();
     StmtPtr parseSelon();
+    StmtPtr parseMacro();
+    StmtPtr parseTester();
+    StmtPtr parseVerifier();
+    StmtPtr parseAvec();
     StmtPtr parseFonction(bool estPrive = false, bool estConstructeur = false, bool estAsynchrone = false);
     StmtPtr parseClasse();
     StmtPtr parseStructure();

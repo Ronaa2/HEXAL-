@@ -1,5 +1,6 @@
 #include "sema/modules.hpp"
 #include "lexer/lexer.hpp"
+#include "parser/macro_expander.hpp"
 #include "parser/parser.hpp"
 #include "runtime/hx_internal.hpp"
 
@@ -124,7 +125,8 @@ const std::vector<std::string>& ModuleResolver::modulesStandards() {
         "interface", "fenetres", "notifications", "presse_papiers",
         "audio", "images", "graphique", "base_de_donnees",
         "temps", "processus", "ffi",
-        "serveur", "auth", "xml", "ia", "graphique3d"
+        "serveur", "auth", "xml", "ia", "graphique3d",
+        "evenements", "configuration", "serialisation"
     };
     return mods;
 }
@@ -164,8 +166,32 @@ bool ModuleResolver::resoudreCheminModule(const std::string& nomModule,
             candidats.push_back(pkgDir / "index.hex");
             candidats.push_back(pkgDir / fs::u8path(nomModule + ".hex"));
         }
+        // Check project-local plugins in plugins_hexal/
+        fs::path locPlug = probe / "plugins_hexal" / fs::u8path(nomModule);
+        if (fs::exists(locPlug)) {
+            candidats.push_back(locPlug / "plugin.hex");
+            candidats.push_back(locPlug / "src" / "index.hex");
+            candidats.push_back(locPlug / fs::u8path(nomModule + ".hex"));
+        }
         if (probe == probe.parent_path()) break;
         probe = probe.parent_path();
+    }
+
+    // Check user-space installed HEXAL 3.1 plugins (HEXAL_PLUGINS_DIR, %LOCALAPPDATA%/HEXAL/plugins or ~/.hexal/plugins)
+    {
+        fs::path userPlugins;
+        if (const char* overrideDir = std::getenv("HEXAL_PLUGINS_DIR"); overrideDir && *overrideDir) {
+            userPlugins = fs::u8path(overrideDir) / fs::u8path(nomModule);
+        } else if (const char* localApp = std::getenv("LOCALAPPDATA"); localApp && *localApp) {
+            userPlugins = fs::u8path(localApp) / "HEXAL" / "plugins" / fs::u8path(nomModule);
+        } else if (const char* home = std::getenv("HOME"); home && *home) {
+            userPlugins = fs::u8path(home) / ".hexal" / "plugins" / fs::u8path(nomModule);
+        }
+        if (!userPlugins.empty() && fs::exists(userPlugins)) {
+            candidats.push_back(userPlugins / "plugin.hex");
+            candidats.push_back(userPlugins / "src" / "index.hex");
+            candidats.push_back(userPlugins / fs::u8path(nomModule + ".hex"));
+        }
     }
 
     for (const auto& c : candidats) {
@@ -220,6 +246,10 @@ bool ModuleResolver::chargerRec(const std::string& nomLogique,
 
     Parser parser(std::move(toks), fichier.string(), &diags);
     Programme ast = parser.analyser();
+    if (diags.contientErreurs()) { enCours_.erase(key); return false; }
+
+    // Controlled compile-time macro expansion (HEXAL 3.1.0)
+    MacroExpander::etendre(ast, diags);
     if (diags.contientErreurs()) { enCours_.erase(key); return false; }
 
     fs::path baseDir = fichier.parent_path();
@@ -308,7 +338,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     HexalManifest man;
     man.nom = nom;
     man.version = "0.1.0";
-    man.description = "Projet HEXAL 2.0 (" + modele + ") : " + nom;
+    man.description = "Projet HEXAL 3.1 (" + modele + ") : " + nom;
     man.pointEntree = (modele == "bibliotheque") ? "src/index.hex" : "src/principal.hex";
     man.typeProjet = (modele == "bibliotheque") ? "bibliotheque" : "executable";
     if (!man.sauvegarder(dossier / "hexal.toml", message)) return false;
@@ -318,7 +348,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
         std::ofstream f(dossier / "src" / "logique.hex", std::ios::binary);
         f << "# Logique métier du projet " << nom << "\n\n"
           << "fonction message_bienvenue(cible: texte) -> texte\n"
-          << "    retourner f\"Bienvenue dans {cible} (HEXAL 2.0.0) !\"\n"
+          << "    retourner f\"Bienvenue dans {cible} (HEXAL 3.1.0) !\"\n"
           << "fin\n\n"
           << "fonction calculer_carre(n: entier) -> entier\n"
           << "    retourner n * n\n"
@@ -333,7 +363,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
               << "importer logique\n\n"
               << "fonction construire_fenetre(auto_test: booleen = faux)\n"
               << "    variable fenetre = interface.creer_fenetre(\n"
-              << "        titre = \"" << nom << " — HEXAL 2.0\",\n"
+              << "        titre = \"" << nom << " — HEXAL 3.1\",\n"
               << "        largeur = 760,\n"
               << "        hauteur = 480,\n"
               << "        theme = \"sombre\"\n"
@@ -444,7 +474,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     } else if (modele == "api") {
         {
             std::ofstream f(dossier / "src" / "principal.hex", std::ios::binary);
-            f << "# Client API asynchrone HEXAL 2.0 : " << nom << "\n"
+            f << "# Client API asynchrone HEXAL 3.1 : " << nom << "\n"
               << "importer reseau\n"
               << "importer json\n"
               << "importer logique\n\n"
@@ -454,7 +484,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     } else if (modele == "serveur") {
         {
             std::ofstream f(dossier / "src" / "principal.hex", std::ios::binary);
-            f << "# Serveur HTTP HEXAL 2.0 : " << nom << "\n"
+            f << "# Serveur HTTP HEXAL 3.1 : " << nom << "\n"
               << "importer reseau\n"
               << "importer json\n"
               << "importer systeme\n\n"
@@ -477,7 +507,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     } else if (modele == "multiplateforme") {
         {
             std::ofstream f(dossier / "src" / "principal.hex", std::ios::binary);
-            f << "# Application multiplateforme HEXAL 2.0 : " << nom << "\n"
+            f << "# Application multiplateforme HEXAL 3.1 : " << nom << "\n"
               << "importer systeme\n"
               << "importer logique\n\n"
               << "variable mat = systeme.infos_materiel()\n"
@@ -502,7 +532,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     }
     {
         std::ofstream f(dossier / "docs" / "GUIDE.md", std::ios::binary);
-        f << "# Documentation — " << nom << "\n\nModèle : `" << modele << "` (HEXAL 2.0.0).\n";
+        f << "# Documentation — " << nom << "\n\nModèle : `" << modele << "` (HEXAL 3.1.0).\n";
     }
     {
         std::ofstream f(dossier / ".gitignore", std::ios::binary);
@@ -510,7 +540,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     }
     {
         std::ofstream f(dossier / "README.md", std::ios::binary);
-        f << "# " << nom << "\n\nProjet créé avec **HEXAL 2.0.0** (modèle `" << modele << "`).\n\n"
+        f << "# " << nom << "\n\nProjet créé avec **HEXAL 3.1.0** (modèle `" << modele << "`).\n\n"
           << "## Commandes\n\n"
           << "```powershell\n"
           << "hexal src/principal.hex\n"
@@ -519,7 +549,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
           << "hexal tester\n"
           << "```\n";
     }
-    message = "Projet HEXAL 3.0 (" + modele + ") créé dans : " + dossier.string();
+    message = "Projet HEXAL 3.1.0 (" + modele + ") créé dans : " + dossier.string();
     return true;
 }
 
@@ -551,7 +581,7 @@ std::string PackageManager::calculerSha256Dossier(const fs::path& dossier) {
 
 static void writeLockFile(const fs::path& dossierProjet, const HexalManifest& man) {
     std::ofstream lock(dossierProjet / "hexal.lock", std::ios::binary | std::ios::trunc);
-    lock << "# Fichier verrou HEXAL 3.0 généré automatiquement (avec intégrité SHA-256)\n";
+    lock << "# Fichier verrou HEXAL 3.1 généré automatiquement (avec intégrité SHA-256)\n";
     for (const auto& d : man.dependances) {
         fs::path pdir = dossierProjet / "paquets_hexal" / fs::u8path(d.nom);
         std::string hash = PackageManager::calculerSha256Dossier(pdir);
@@ -706,7 +736,7 @@ bool PackageManager::verifierDependances(const fs::path& dossierProjet, std::str
     bool allOk = true;
     std::ostringstream o;
     if (asJson) {
-        o << "{\"schema_version\":\"3.0.0\",\"projet\":\"" << jsonEscape(man.nom) << "\",\"dependances\":[";
+        o << "{\"schema_version\":\"3.1.0\",\"projet\":\"" << jsonEscape(man.nom) << "\",\"dependances\":[";
     } else {
         o << "=== Dépendances de " << man.nom << " (" << man.dependances.size() << ") ===\n";
     }

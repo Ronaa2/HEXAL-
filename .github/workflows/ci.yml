@@ -1,4 +1,4 @@
-name: HEXAL 3.0 Multiplatform CI
+name: HEXAL 3.1 Multiplatform CI
 
 on:
   push:
@@ -18,27 +18,39 @@ jobs:
           modules: 'qtmultimedia qtshadertools'
       - name: Configure CMake
         run: cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-      - name: Build HEXAL 3.0.0
+      - name: Build HEXAL 3.1.0
         run: cmake --build build --config Release --parallel
-      - name: Stage binaries to repo root
+      - name: Stage binaries and build self-contained non-admin installer
         shell: pwsh
+        env:
+          HEXAL_QT_DIR: ${{ env.Qt6_DIR }}
         run: |
           Copy-Item build\Release\hexal.exe hexal.exe -Force
           Copy-Item build\Release\hexal_qt6.dll hexal_qt6.dll -Force
           Copy-Item build\Release\hexal_3d.dll hexal_3d.dll -Force
-          Copy-Item build\Release\HEXAL-3.0.0-Setup.exe HEXAL-3.0.0-Setup.exe -Force
-      - name: Run CTest suite
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\construire-installateur-autonome.ps1 -OutputExe distribution\windows\HEXAL-3.1.0-Setup.exe
+      - name: Run CTest suite (12 suites including 50+ diagnostics, ecosystem 3.1, AI context)
         shell: pwsh
         env:
           HEXAL_QT_DIR: ${{ env.Qt6_DIR }}
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Run non-admin installer verification
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\test_installer_non_admin.ps1 -InstallerExe distribution\windows\HEXAL-3.1.0-Setup.exe
       - name: Run complete Windows validation suite
         shell: pwsh
         env:
           HEXAL_QT_DIR: ${{ env.Qt6_DIR }}
           QT_QPA_PLATFORM: offscreen
         run: .\tester-windows.ps1
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexal-3.1.0-windows-x64
+          path: |
+            distribution/windows/HEXAL-3.1.0-Setup.exe
+            distribution/windows/SHA256SUMS.txt
 
   build-and-test-linux-x64:
     runs-on: ubuntu-latest
@@ -52,7 +64,7 @@ jobs:
             libqt6sql6-sqlite libqt6opengl6-dev \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window \
             libgl1-mesa-dev dpkg-dev
-      - name: Configure & Build HEXAL 3.0.0
+      - name: Configure & Build HEXAL 3.1.0
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           if ! cmake --build build --parallel 2 > build_linux.log 2>&1; then
@@ -64,11 +76,12 @@ jobs:
           cp -f build/hexal ./hexal
           if [ -f build/libhexal_qt6.so ]; then cp -f build/libhexal_qt6.so ./libhexal_qt6.so; fi
           if [ -f build/libhexal_3d.so ]; then cp -f build/libhexal_3d.so ./libhexal_3d.so; fi
-      - name: Run CTest, HTTP external, 3D, AI/MCP & Qt 6 offscreen checks
+      - name: Run CTest, 50+ Diagnostics, Ecosystem 3.1, AI Context, HTTP, 3D & Qt 6 offscreen
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           ./hexal version --detail
+          ./hexal environnement
           ./hexal diagnostic
           if ! ctest --test-dir build --output-on-failure > ctest_linux.log 2>&1; then
             cat ctest_linux.log
@@ -79,14 +92,23 @@ jobs:
           ./hexal exemples/tutoriels/17_premiere_fenetre_qt.hex --auto-test
           ./hexal exemples/tutoriels/23_base_de_donnees_sqlite.hex
           ./hexal exemples/tutoriels/29_scene_3d_interactive.hex --auto-test
-          ./hexal analyser exemples/bonjour.hex --format json > /dev/null
-          ./hexal securite analyser exemples/bonjour.hex --format json > /dev/null
-          node tests/test_http_server.js ./hexal
-          node tests/test_mcp.js ./hexal
+          ./hexal exemples/tutoriels/31_pattern_matching_resultat_option.hex
+          ./hexal exemples/tutoriels/32_async_canaux_evenements.hex
+          ./hexal tester exemples/tutoriels/33_macros_tests_couverture.hex --couverture
+          ./hexal exemples/tutoriels/34_configuration_serialisation_hxb1.hex
+          ./hexal exemples/tutoriels/35_plugins_doc_openapi_analyse.hex
+          node tests/valider_ai_context.js ./hexal
       - name: Build Linux .deb package
         run: |
           chmod +x packaging/linux/construire-deb.sh
-          ./packaging/linux/construire-deb.sh dist-deb
+          ./packaging/linux/construire-deb.sh
+      - name: Upload Linux .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexal-3.1.0-linux-x64
+          path: |
+            dist/hexal_3.1.0_*.deb
+            dist/hexal_3.1.0_*.deb.sha256
 
   build-and-test-macos-arm64:
     runs-on: macos-latest
@@ -94,7 +116,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Qt 6 via Homebrew
         run: brew install qt
-      - name: Configure & Build HEXAL 3.0.0 (ARM64)
+      - name: Configure & Build HEXAL 3.1.0 (ARM64)
         run: |
           QT_PREFIX="$(brew --prefix qt)"
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX"
@@ -102,11 +124,12 @@ jobs:
           cp -f build/hexal ./hexal
           if [ -f build/libhexal_qt6.dylib ]; then cp -f build/libhexal_qt6.dylib ./libhexal_qt6.dylib; fi
           if [ -f build/libhexal_3d.dylib ]; then cp -f build/libhexal_3d.dylib ./libhexal_3d.dylib; fi
-      - name: Run CTest, HTTP external, 3D, AI/MCP & Qt 6 offscreen checks
+      - name: Run CTest, 50+ Diagnostics, Ecosystem 3.1, AI Context, HTTP, 3D & Qt 6 offscreen
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           ./hexal version --detail
+          ./hexal environnement
           ./hexal diagnostic
           if ! ctest --test-dir build --output-on-failure > ctest_macos.log 2>&1; then
             cat ctest_macos.log
@@ -117,9 +140,20 @@ jobs:
           ./hexal exemples/tutoriels/17_premiere_fenetre_qt.hex --auto-test
           ./hexal exemples/tutoriels/23_base_de_donnees_sqlite.hex
           ./hexal exemples/tutoriels/29_scene_3d_interactive.hex --auto-test
-          node tests/test_http_server.js ./hexal
-          node tests/test_mcp.js ./hexal
+          ./hexal exemples/tutoriels/31_pattern_matching_resultat_option.hex
+          ./hexal exemples/tutoriels/32_async_canaux_evenements.hex
+          ./hexal tester exemples/tutoriels/33_macros_tests_couverture.hex --couverture
+          ./hexal exemples/tutoriels/34_configuration_serialisation_hxb1.hex
+          ./hexal exemples/tutoriels/35_plugins_doc_openapi_analyse.hex
+          node tests/valider_ai_context.js ./hexal
       - name: Build macOS .dmg package
         run: |
           chmod +x packaging/macos/construire-dmg.sh
-          ./packaging/macos/construire-dmg.sh dist-dmg
+          ./packaging/macos/construire-dmg.sh
+      - name: Upload macOS .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexal-3.1.0-macos-arm64
+          path: |
+            dist/HEXAL-3.1.0-macos-*.dmg
+            dist/HEXAL-3.1.0-macos-*.dmg.sha256

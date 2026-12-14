@@ -88,7 +88,7 @@ void X86_64Assembler::bindLabel(int id) {
 void X86_64Assembler::resolveLocalLabels() {
     for (const auto& fx : fixups_) {
         if (!labelBound_[static_cast<size_t>(fx.labelId)]) {
-            throw std::runtime_error("Internal x86-64 encoder error: unbound local label " + std::to_string(fx.labelId));
+            throw std::runtime_error("Erreur interne de l'encodeur x86-64 : étiquette locale non liée " + std::to_string(fx.labelId));
         }
         int64_t target = static_cast<int64_t>(labelOffsets_[static_cast<size_t>(fx.labelId)]);
         int64_t nextRip = static_cast<int64_t>(fx.patchPos + 4);

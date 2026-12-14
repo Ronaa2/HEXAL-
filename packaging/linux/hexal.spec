@@ -1,7 +1,7 @@
 Name:           hexal
-Version:        3.0.0
+Version:        3.1.0
 Release:        1%{?dist}
-Summary:        HEXAL 3.0.0 — The Intelligent Native Development Ecosystem
+Summary:        HEXAL 3.1.0 — The French Intelligent Programming Ecosystem
 License:        MIT
 URL:            https://hexal.dev
 

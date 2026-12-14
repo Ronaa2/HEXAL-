@@ -81,10 +81,10 @@
     },
     "type-annotation": {
       "name": "storage.type.hexal",
-      "match": "(?<=:|->)\\s*(entier|decimal|nombre|texte|chaine|booleen|bool|liste|dictionnaire|dico|tuple|ensemble|optionnel|nul|auto|tout|fonction)\\b"
+      "match": "(?<=:|->)\\s*(entier|decimal|nombre|texte|chaine|booleen|bool|liste|dictionnaire|dico|tuple|ensemble|optionnel|nul|auto|tout|fonction|Resultat|Option)\\b"
     },
     "declaration": {
-      "match": "\\b(fonction|classe|structure|interface|enumeration)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "match": "\\b(fonction|classe|structure|interface|enumeration|macro)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
       "captures": {
         "1": { "name": "keyword.declaration.hexal" },
         "2": { "name": "entity.name.type.hexal" }
@@ -92,23 +92,23 @@
     },
     "keyword": {
       "name": "keyword.control.hexal",
-      "match": "\\b(variable|constante|affecter|si|alors|sinon|sinonsi|fin|repeter|fois|tantque|faire|pour|chaque|de|a|pas|dans|selon|cas|defaut|arreter|continuer|asynchrone|attendre|fonction|retourner|classe|structure|interface|enumeration|constructeur|herite|implemente|public|prive|essayer|attraper|enfin|lever|importer|depuis|comme|type|et|ou|non)\\b"
+      "match": "\\b(variable|constante|attribut|affecter|si|alors|sinon|sinonsi|fin|repeter|fois|tantque|faire|pour|chaque|de|a|pas|dans|selon|cas|defaut|arreter|continuer|asynchrone|async|attendre|await|fonction|retourner|classe|structure|interface|enumeration|constructeur|herite|implemente|public|prive|essayer|attraper|enfin|lever|importer|depuis|comme|type|macro|tester|verifier|avec|et|ou|non)\\b"
     },
     "constant": {
       "name": "constant.language.hexal",
-      "match": "\\b(vrai|faux|nul|moi|super)\\b"
+      "match": "\\b(vrai|faux|nul|moi|super|Aucun)\\b"
     },
     "error-type": {
       "name": "support.type.exception.hexal",
-      "match": "\\b(Erreur|ErreurType|ErreurValeur|ErreurIndice|ErreurCle|ErreurDivisionZero|ErreurFichier|ErreurReseau|ErreurSysteme|ErreurFormat|ErreurAssertion|ErreurAttribut)\\b"
+      "match": "\\b(Erreur|ErreurType|ErreurValeur|ErreurIndice|ErreurCle|ErreurDivisionZero|ErreurFichier|ErreurReseau|ErreurSysteme|ErreurFormat|ErreurAssertion|ErreurAttribut|ErreurDeballage|ErreurConfiguration|ErreurSerialisation|ErreurDelai|ErreurEtat|Resultat|Option)\\b"
     },
     "builtin": {
       "name": "support.function.builtin.hexal",
-      "match": "\\b(afficher|afficher_sans_saut|saisir|longueur|texte|entier|decimal|nombre|booleen|liste|tuple|ensemble|ajouter|plage|type_de|est_instance|abs|min|max|somme|trier|inverser|enumerer|zipper|tout|au_moins_un|affirmer|attendre)\\b(?=\\s*\\()"
+      "match": "\\b(afficher|afficher_sans_saut|saisir|longueur|texte|entier|decimal|nombre|booleen|liste|tuple|ensemble|ajouter|plage|type_de|est_instance|abs|min|max|somme|trier|inverser|enumerer|zipper|tout|au_moins_un|affirmer|attendre|await|Succes|Echec|Quelque|Aucun)\\b(?=\\s*\\()"
     },
     "stdlib-module": {
       "name": "support.class.module.hexal",
-      "match": "\\b(math|texte|fichiers|systeme|reseau|json|regex|crypto|journal|compression|tests|concurrence|interface|fenetres|notifications|presse_papiers|audio|images|graphique|base_de_donnees|temps|processus|ffi|serveur|auth|xml|ia|graphique3d)\\b(?=\\s*\\.)"
+      "match": "\\b(math|texte|fichiers|systeme|reseau|json|regex|crypto|journal|compression|tests|concurrence|interface|fenetres|notifications|presse_papiers|audio|images|graphique|base_de_donnees|temps|processus|ffi|serveur|auth|xml|ia|graphique3d|evenements|configuration|serialisation)\\b(?=\\s*\\.)"
     },
     "call": {
       "name": "entity.name.function.hexal",

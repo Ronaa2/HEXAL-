@@ -8,10 +8,28 @@ namespace hexal {
 IRVirtualMachine::IRVirtualMachine(const IRModule& mod, VMDebugHook* debugHook)
     : mod_(mod), debugHook_(debugHook) {}
 
-int IRVirtualMachine::executer(const std::vector<std::string>& cliArgs) {
+static void collectExecutableLines(const IRModule& mod, VMCoverageReport& cov) {
+    for (const auto& fn : mod.functions) {
+        if (fn.fichier.empty()) continue;
+        for (const auto& ins : fn.code) {
+            if (ins.op == IROp::SET_LINE && ins.immI > 0) {
+                cov.lignesExecutables[fn.fichier].insert(static_cast<int>(ins.immI));
+            }
+        }
+    }
+}
+
+int IRVirtualMachine::executer(const std::vector<std::string>& cliArgs,
+                               VMCoverageReport* coverageOut,
+                               VMMemoryStats* memStatsOut) {
+    coverage_ = coverageOut;
+    if (coverage_) collectExecutableLines(mod_, *coverage_);
+
     std::vector<char*> argv;
     std::vector<std::string> owned = cliArgs;
     for (auto& s : owned) argv.push_back(s.data());
+
+    if (memStatsOut) hx_mem_reset_stats();
 
     HxRuntimeAPI rt{};
     hx_runtime_init(&rt, static_cast<int>(argv.size()), argv.empty() ? nullptr : argv.data(),
@@ -27,7 +45,70 @@ int IRVirtualMachine::executer(const std::vector<std::string>& cliArgs) {
     }
     rt.release(&ret);
     hx_runtime_shutdown(&rt);
+    if (memStatsOut) {
+        hx_mem_get_stats(&memStatsOut->allocations, &memStatsOut->liberations,
+                         &memStatsOut->objetsActifs, &memStatsOut->picObjets);
+    }
+    coverage_ = nullptr;
     return exitCode;
+}
+
+int IRVirtualMachine::executerTestsNatifs(const std::vector<std::string>& cliArgs,
+                                          std::vector<VMTestCaseResult>& outResults,
+                                          VMCoverageReport* coverageOut) {
+    outResults.clear();
+    coverage_ = coverageOut;
+    if (coverage_) collectExecutableLines(mod_, *coverage_);
+
+    std::vector<char*> argv;
+    std::vector<std::string> owned = cliArgs;
+    for (auto& s : owned) argv.push_back(s.data());
+
+    HxRuntimeAPI rt{};
+    hx_runtime_init(&rt, static_cast<int>(argv.size()), argv.empty() ? nullptr : argv.data(),
+                    static_cast<uint64_t>(std::max(mod_.globalCount, 16)));
+
+    HxVal ret = hx_nul();
+    execFunc(&rt, mod_.entryFuncIdx, nullptr, 0, nullptr, &ret);
+    rt.release(&ret);
+
+    if (rt.has_exception) {
+        HxVal ev = hx_nul();
+        rt.get_exc(&rt, &ev);
+        outResults.push_back({"<initialisation>", mod_.functions[0].fichier, 1, false, hx_val_to_string(ev)});
+        rt.release(&ev);
+        hx_runtime_shutdown(&rt);
+        coverage_ = nullptr;
+        return 1;
+    }
+
+    int failures = 0;
+    for (const auto& tc : mod_.tests) {
+        VMTestCaseResult tr;
+        tr.nom = tc.nom;
+        tr.fichier = tc.fichier;
+        tr.ligne = tc.ligne;
+        rt.clear_exc(&rt);
+        HxVal tres = hx_nul();
+        execFunc(&rt, tc.funcIdx, nullptr, 0, nullptr, &tres);
+        rt.release(&tres);
+        if (rt.has_exception) {
+            HxVal ev = hx_nul();
+            rt.get_exc(&rt, &ev);
+            tr.reussi = false;
+            tr.erreur = hx_val_to_string(ev);
+            rt.release(&ev);
+            rt.clear_exc(&rt);
+            ++failures;
+        } else {
+            tr.reussi = true;
+        }
+        outResults.push_back(std::move(tr));
+    }
+
+    hx_runtime_shutdown(&rt);
+    coverage_ = nullptr;
+    return failures == 0 ? 0 : 1;
 }
 
 void IRVirtualMachine::execFunc(HxRuntimeAPI* rt, int funcIdx, const HxVal* args, int64_t argc, HxClosure* env, HxVal* retOut) {
@@ -95,6 +176,9 @@ void IRVirtualMachine::execFunc(HxRuntimeAPI* rt, int funcIdx, const HxVal* args
 
             case IROp::SET_LINE:
                 rt->frame_line(rt, ins.immI);
+                if (coverage_ && !fn.fichier.empty() && ins.immI > 0) {
+                    coverage_->lignesExecutees[fn.fichier].insert(static_cast<int>(ins.immI));
+                }
                 if (debugHook_) {
                     if (!debugStack_.empty()) debugStack_.back().ligne = static_cast<int>(ins.immI);
                     if (debugHook_->onLine) {

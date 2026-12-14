@@ -18,11 +18,16 @@
 #include <utility>
 #include <vector>
 
+void hx_mem_on_alloc();
+void hx_mem_on_free();
+void hx_mem_reset_stats();
+void hx_mem_get_stats(int64_t* allocs, int64_t* frees, int64_t* active, int64_t* peak);
+
 struct HxObjHeader {
     std::atomic<int64_t> refcount{1};
     HxKind kind;
-    explicit HxObjHeader(HxKind k) : kind(k) {}
-    virtual ~HxObjHeader() = default;
+    explicit HxObjHeader(HxKind k) : kind(k) { hx_mem_on_alloc(); }
+    virtual ~HxObjHeader() { hx_mem_on_free(); }
 };
 
 // RAII guard for HxVal inside runtime C++ functions
@@ -188,10 +193,12 @@ struct HxMutexObj : HxObjHeader {
 struct HxChannelObj : HxObjHeader {
     std::mutex mtx;
     std::condition_variable cv;
+    std::condition_variable cv_not_full;
     std::deque<HxVal> queue;
+    size_t capacity = 0; // 0 = unbounded async channel, >0 = bounded backpressure channel
     bool closed = false;
 
-    HxChannelObj() : HxObjHeader(HX_CANAL) {}
+    explicit HxChannelObj(size_t cap = 0) : HxObjHeader(HX_CANAL), capacity(cap) {}
     ~HxChannelObj() override {
         for (auto& v : queue) hx_release_val(v);
     }
@@ -239,6 +246,10 @@ struct HxGlobalState {
     std::string log_level = "INFO";
     std::string log_file;
     uint64_t rng_state = 0;
+    std::atomic<int64_t> tasks_launched{0};
+    std::atomic<int64_t> tasks_active{0};
+    std::atomic<int64_t> tasks_completed{0};
+    std::atomic<int64_t> tasks_cancelled{0};
 
     ~HxGlobalState() {
         for (auto& g : globals) hx_release_val(g);
@@ -344,6 +355,12 @@ HxVal hx_build_mod_serveur(HxRuntimeAPI* rt);
 HxVal hx_build_mod_auth(HxRuntimeAPI* rt);
 HxVal hx_build_mod_xml(HxRuntimeAPI* rt);
 HxVal hx_build_mod_ia(HxRuntimeAPI* rt);
+
+// New HEXAL 3.1.0 standard modules (Événements, Configuration typée, Sérialisation avancée)
+HxVal hx_build_mod_evenements(HxRuntimeAPI* rt);
+HxVal hx_build_mod_configuration(HxRuntimeAPI* rt);
+HxVal hx_build_mod_serialisation(HxRuntimeAPI* rt);
+uint32_t hx_crc32_bytes(const uint8_t* data, size_t len);
 
 // Builtin method dispatch for strings, lists, dicts, sets, tuples, errors
 bool hx_dispatch_builtin_method(HxRuntimeAPI* rt, const HxVal* obj, const char* name,

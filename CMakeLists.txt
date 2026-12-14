@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(HEXAL VERSION 3.0.0 LANGUAGES CXX)
+project(HEXAL VERSION 3.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,7 @@ add_library(hexal_rt_lib STATIC
   src/runtime/hx_stdlib_core.cpp
   src/runtime/hx_stdlib_net.cpp
   src/runtime/hx_stdlib_web_ai.cpp
+  src/runtime/hx_stdlib_31.cpp
   src/runtime/hx_extensions.cpp
 )
 target_include_directories(hexal_rt_lib PUBLIC src)
@@ -69,7 +70,7 @@ add_custom_command(
   OUTPUT "${EMBEDDED_RT_CPP}"
   COMMAND hexal_bin2cpp "$<TARGET_FILE:hexal_rt_base>" "${EMBEDDED_RT_CPP}" HX_RT_BASE_PE
   DEPENDS hexal_bin2cpp hexal_rt_base
-  COMMENT "Embedding HEXAL 2.0 native runtime base image into compiler"
+  COMMENT "Embedding HEXAL 3.1 native runtime base image into compiler"
 )
 
 # 4. HEXAL Compiler Core Library (shared between hexal CLI and unit tests)
@@ -77,6 +78,7 @@ set(HEXAL_COMPILER_SOURCES
   src/common/diagnostic.cpp
   src/lexer/lexer.cpp
   src/parser/parser.cpp
+  src/parser/macro_expander.cpp
   src/parser/formatter.cpp
   src/sema/modules.cpp
   src/sema/sema.cpp
@@ -91,6 +93,7 @@ set(HEXAL_COMPILER_SOURCES
   src/lsp/lsp_server.cpp
   src/ai/security_analyzer.cpp
   src/ai/ai_export.cpp
+  src/ai/ecosystem_tools.cpp
   src/ai/mcp_server.cpp
   "${EMBEDDED_RT_CPP}"
 )
@@ -107,17 +110,22 @@ else()
   target_compile_options(hexal_compiler_lib PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
-# 5. Main HEXAL CLI Executable
-add_executable(hexal src/cli/main.cpp)
+# 5. Main HEXAL CLI Executable (with Win32 icon, French VERSIONINFO & asInvoker manifest)
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/installer/hexal_cli.rc")
+  add_executable(hexal src/cli/main.cpp installer/hexal_cli.rc)
+else()
+  add_executable(hexal src/cli/main.cpp)
+endif()
 target_link_libraries(hexal PRIVATE hexal_compiler_lib)
 if(MSVC)
   target_compile_options(hexal PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS)
+  target_link_options(hexal PRIVATE /MANIFEST:NO)
 endif()
 
 # 6. Pluggable Qt 6 Graphics, Media & SQLite Runtime Plugin (`hexal_qt6.dll` / `libhexal_qt6.so` / `.dylib`)
 find_package(Qt6 QUIET COMPONENTS Core Gui Widgets Quick Qml QuickWidgets QuickControls2 Multimedia Sql OpenGL OpenGLWidgets OPTIONAL_COMPONENTS Svg)
 if(Qt6_FOUND)
-  message(STATUS "HEXAL 3.0: Qt ${Qt6_VERSION} détecté — compilation de hexal_qt6 et du moteur 3D optionnel hexal_3d")
+  message(STATUS "HEXAL 3.1: Qt ${Qt6_VERSION} détecté — compilation de hexal_qt6 et du moteur 3D optionnel hexal_3d")
   add_library(hexal_qt6 SHARED
     src/qt/qt_common.hpp
     src/qt/qt_widgets_anim.cpp
@@ -165,16 +173,21 @@ if(Qt6_FOUND)
     target_link_libraries(hexal_3d PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets)
   endif()
 else()
-  message(WARNING "HEXAL 3.0: Qt 6 introuvable (CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}) — hexal_qt6 et hexal_3d non compilés")
+  message(WARNING "HEXAL 3.1: Qt 6 introuvable (CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}) — hexal_qt6 et hexal_3d non compilés")
 endif()
 
-# 7. Native Windows Installer (`HEXAL-3.0.0-Setup.exe`)
+# 7. Native Modern 8-Step Windows Installer (`HEXAL-3.1.0-Setup.exe`, asInvoker non-admin!)
 if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/installer/hexal_setup.cpp")
-  add_executable(hexal_setup WIN32 installer/hexal_setup.cpp)
-  set_target_properties(hexal_setup PROPERTIES OUTPUT_NAME "HEXAL-3.0.0-Setup")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/installer/hexal_setup.rc")
+    add_executable(hexal_setup WIN32 installer/hexal_setup.cpp installer/hexal_setup.rc)
+  else()
+    add_executable(hexal_setup WIN32 installer/hexal_setup.cpp)
+  endif()
+  set_target_properties(hexal_setup PROPERTIES OUTPUT_NAME "HEXAL-3.1.0-Setup")
   target_link_libraries(hexal_setup PRIVATE comctl32 shell32 advapi32 ole32 user32 gdi32 shlwapi)
   if(MSVC)
     target_compile_options(hexal_setup PRIVATE /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS)
+    target_link_options(hexal_setup PRIVATE /MANIFEST:NO)
   endif()
 endif()
 
@@ -202,6 +215,7 @@ if(TARGET hexal_unit_tests)
 endif()
 add_test(NAME hexal_version_detail COMMAND $<TARGET_FILE:hexal> version --detail)
 add_test(NAME hexal_diagnostic COMMAND $<TARGET_FILE:hexal> diagnostic)
+add_test(NAME hexal_environnement COMMAND $<TARGET_FILE:hexal> environnement --format json)
 add_test(NAME hexal_integration_suite
   COMMAND $<TARGET_FILE:hexal> tester "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration"
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -228,6 +242,24 @@ if(NODE_EXE)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_http_server.js")
     add_test(NAME hexal_http_server_external
       COMMAND "${NODE_EXE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_http_server.js" $<TARGET_FILE:hexal>
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+  endif()
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_50_diagnostics.js")
+    add_test(NAME hexal_50_diagnostics
+      COMMAND "${NODE_EXE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_50_diagnostics.js" $<TARGET_FILE:hexal>
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+  endif()
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ecosystem_31.js")
+    add_test(NAME hexal_ecosystem_31
+      COMMAND "${NODE_EXE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ecosystem_31.js" $<TARGET_FILE:hexal>
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+  endif()
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/valider_ai_context.js")
+    add_test(NAME hexal_ai_context_validator
+      COMMAND "${NODE_EXE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/valider_ai_context.js" $<TARGET_FILE:hexal>
       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     )
   endif()

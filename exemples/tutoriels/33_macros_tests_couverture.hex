@@ -1,0 +1,47 @@
+# ============================================================================
+# Tutoriel 33 (HEXAL 3.1.0) — Macros contrôlées, Tests natifs & Couverture réelle
+# Exécution normale     : hexal exemples/tutoriels/33_macros_tests_couverture.hex
+# Tests + couverture    : hexal tester exemples/tutoriels/33_macros_tests_couverture.hex --couverture
+# ============================================================================
+
+macro carre(x) => (x) * (x)
+macro somme_carres(a, b) => carre(a) + carre(b)
+
+macro incrementer_deux_fois(cible)
+    cible += 1
+    cible += 1
+fin
+
+fonction evaluer_note(note: entier) -> texte
+    si note >= 16 alors
+        retourner "Très bien"
+    sinonsi note >= 12 alors
+        retourner "Bien"
+    sinonsi note >= 10 alors
+        retourner "Passable"
+    sinon
+        retourner "À retravailler"
+    fin
+fin
+
+afficher("=== Tutoriel 33 : Macros & Tests natifs ===")
+afficher("  somme_carres(3, 4) =", somme_carres(3, 4))
+variable compteur = 0
+incrementer_deux_fois(compteur)
+afficher("  compteur après macro bloc =", compteur)
+afficher("  Note 17 :", evaluer_note(17))
+
+tester "Macros d'expression et de bloc"
+    verifier carre(8) == 64
+    verifier somme_carres(3, 4) == 25
+    variable c = 5
+    incrementer_deux_fois(c)
+    verifier c == 7
+fin
+
+tester "Évaluation des mentions"
+    verifier evaluer_note(18) == "Très bien"
+    verifier evaluer_note(14) == "Bien"
+    verifier evaluer_note(10) == "Passable"
+    verifier evaluer_note(7) == "À retravailler"
+fin

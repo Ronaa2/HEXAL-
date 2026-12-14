@@ -176,6 +176,14 @@ void writeStmt(std::ostringstream& o, const StmtPtr& s) {
         o << "\"noeud\":\"Retourner\",\"valeur\":"; writeExpr(o, v->valeur); o << ","; writeLoc(o, v->loc);
     } else if (auto v = std::dynamic_pointer_cast<LeverStmt>(s)) {
         o << "\"noeud\":\"Lever\",\"expression\":"; writeExpr(o, v->expression); o << ","; writeLoc(o, v->loc);
+    } else if (auto tst = std::dynamic_pointer_cast<TesterStmt>(s)) {
+        o << "\"noeud\":\"Tester\",\"nom\":\"" << jsonEscape(tst->nom) << "\",\"corps\":"; writeStmtList(o, tst->corps); o << ","; writeLoc(o, tst->loc);
+    } else if (auto ver = std::dynamic_pointer_cast<VerifierStmt>(s)) {
+        o << "\"noeud\":\"Verifier\",\"condition\":"; writeExpr(o, ver->condition); o << ","; writeLoc(o, ver->loc);
+    } else if (auto av = std::dynamic_pointer_cast<AvecStmt>(s)) {
+        o << "\"noeud\":\"Avec\",\"variable\":\"" << jsonEscape(av->variable) << "\",\"ressource\":"; writeExpr(o, av->ressource); o << ","; writeLoc(o, av->loc);
+    } else if (auto mac = std::dynamic_pointer_cast<MacroDeclStmt>(s)) {
+        o << "\"noeud\":\"Macro\",\"nom\":\"" << jsonEscape(mac->nom) << "\",\"nb_params\":" << mac->params.size() << ","; writeLoc(o, mac->loc);
     } else if (std::dynamic_pointer_cast<ArreterStmt>(s)) {
         o << "\"noeud\":\"Arreter\","; writeLoc(o, s->loc);
     } else if (std::dynamic_pointer_cast<ContinuerStmt>(s)) {
@@ -191,7 +199,7 @@ void writeStmt(std::ostringstream& o, const StmtPtr& s) {
 std::string exporterAstJson(const Programme& prog) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.0.0\","
+      << "\"schema_version\":\"3.1.0\","
       << "\"type\":\"ast\","
       << "\"fichier\":\"" << jsonEscape(prog.fichier) << "\","
       << "\"instructions\":";
@@ -203,7 +211,7 @@ std::string exporterAstJson(const Programme& prog) {
 std::string exporterIrJson(const IRModule& ir) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.0.0\","
+      << "\"schema_version\":\"3.1.0\","
       << "\"type\":\"ir\","
       << "\"nb_globales\":" << ir.globalCount << ","
       << "\"nb_chaines\":" << ir.strings.size() << ","
@@ -223,7 +231,7 @@ std::string exporterIrJson(const IRModule& ir) {
 std::string exporterTypesJson(const SemaResult& sema) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.0.0\","
+      << "\"schema_version\":\"3.1.0\","
       << "\"type\":\"types\","
       << "\"symboles\":[";
     for (size_t i = 0; i < sema.symboles.size(); ++i) {
@@ -285,7 +293,7 @@ std::string exporterDiagnosticsJson(const DiagnosticList& diags,
                                     DiagLang lang) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.0.0\","
+      << "\"schema_version\":\"3.1.0\","
       << "\"type\":\"diagnostics\","
       << "\"langue\":\"" << diagLangCode(lang) << "\","
       << "\"nb_erreurs\":" << diags.nombreErreurs() << ","
@@ -308,8 +316,8 @@ std::string exporterAnalyseCompleteJson(const std::vector<LoadedModule>& mods,
                                         DiagLang lang) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.0.0\","
-      << "\"version_hexal\":\"3.0.0\","
+      << "\"schema_version\":\"3.1.0\","
+      << "\"version_hexal\":\"3.1.0\","
       << "\"type\":\"analyse_complete\","
       << "\"valide\":" << (!sema.diags.contientErreurs() ? "true" : "false") << ","
       << "\"modules\":[";
@@ -333,8 +341,8 @@ std::string exporterDocumentationJson(const std::string& filterModule) {
     const auto& modNames = ModuleResolver::modulesStandards();
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.0.0\","
-      << "\"version_hexal\":\"3.0.0\","
+      << "\"schema_version\":\"3.1.0\","
+      << "\"version_hexal\":\"3.1.0\","
       << "\"langue\":\"fr\","
       << "\"nb_modules_standard\":" << modNames.size() << ","
       << "\"modules\":{";

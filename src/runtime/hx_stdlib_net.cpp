@@ -1924,22 +1924,35 @@ HxVal hx_build_mod_compression(HxRuntimeAPI*) {
     return hx_make_obj_val(m);
 }
 
+uint32_t hx_crc32_bytes(const uint8_t* data, size_t len) {
+    return compute_crc32(data, len);
+}
+
 // ============================================================================
-// Module: concurrence (Real OS Threads, Mutexes, Channels)
+// Module: concurrence (Real OS Threads, Mutexes, Bounded Channels, Scheduler)
 // ============================================================================
+
+static thread_local HxTask* g_current_hx_task = nullptr;
 
 HxVal hx_build_mod_concurrence(HxRuntimeAPI*) {
     auto* m = new HxObject("concurrence", true);
     add_fn(m, "lancer", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
         if (n < 1 || a[0].kind != HX_FONCTION) { hx_raise(rt, "ErreurType", "concurrence.lancer() attend une fonction."); return; }
         auto* task = new HxTask();
+        auto* gs = hx_gs(rt);
+        if (gs) {
+            gs->tasks_launched.fetch_add(1, std::memory_order_relaxed);
+            gs->tasks_active.fetch_add(1, std::memory_order_relaxed);
+        }
         HxVal fnCopy = a[0];
         hx_retain_val(fnCopy);
         std::vector<HxVal> argCopies;
         for (int64_t i = 1; i < n; ++i) { HxVal c = a[i]; hx_retain_val(c); argCopies.push_back(c); }
         HxRuntimeAPI parentRt = *rt;
 
-        task->worker = std::thread([task, fnCopy, argCopies = std::move(argCopies), parentRt]() mutable {
+        task->worker = std::thread([task, fnCopy, argCopies = std::move(argCopies), parentRt, gs]() mutable {
+            HxTask* prevTask = g_current_hx_task;
+            g_current_hx_task = task;
             HxRuntimeAPI threadRt = parentRt;
             threadRt.has_exception = 0;
             threadRt.thread_ctx = new HxThreadCtx();
@@ -1961,6 +1974,10 @@ HxVal hx_build_mod_concurrence(HxRuntimeAPI*) {
                 task->finished = true;
                 cbs.swap(task->callbacks);
             }
+            if (gs) {
+                gs->tasks_active.fetch_sub(1, std::memory_order_relaxed);
+                gs->tasks_completed.fetch_add(1, std::memory_order_relaxed);
+            }
             task->cv.notify_all();
             if (!task->had_error) {
                 for (auto& cb : cbs) {
@@ -1977,6 +1994,7 @@ HxVal hx_build_mod_concurrence(HxRuntimeAPI*) {
             hx_release_val(fnCopy);
             for (auto& c : argCopies) hx_release_val(c);
             delete static_cast<HxThreadCtx*>(threadRt.thread_ctx);
+            g_current_hx_task = prevTask;
         });
         hx_assign_out(out, hx_make_obj_val(task));
     });
@@ -2020,28 +2038,159 @@ HxVal hx_build_mod_concurrence(HxRuntimeAPI*) {
         static_cast<HxMutexObj*>(a[0].as.obj)->mtx.unlock();
         hx_assign_out(out, hx_nul());
     });
-    add_fn(m, "creer_canal", [](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
-        hx_assign_out(out, hx_make_obj_val(new HxChannelObj()));
+    add_fn(m, "creer_canal", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        int64_t cap = hx_arg_int(a, n, 0, "capacite", 0);
+        if (cap < 0) { hx_raise(rt, "ErreurValeur", "La capacité d'un canal doit être >= 0."); return; }
+        hx_assign_out(out, hx_make_obj_val(new HxChannelObj(static_cast<size_t>(cap))));
     });
     add_fn(m, "envoyer", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
         if (n < 2 || a[0].kind != HX_CANAL) { hx_raise(rt, "ErreurType", "concurrence.envoyer(canal, valeur) attendu."); return; }
-        auto* ch = static_cast<HxChannelObj*>(a[0].as.obj);
-        {
-            std::lock_guard<std::mutex> lk(ch->mtx);
-            HxVal v = a[1]; hx_retain_val(v); ch->queue.push_back(v);
-        }
-        ch->cv.notify_one();
-        hx_assign_out(out, hx_nul());
+        rt->method_call(rt, &a[0], "envoyer", &a[1], 1, out);
     });
     add_fn(m, "recevoir", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
         if (n < 1 || a[0].kind != HX_CANAL) { hx_raise(rt, "ErreurType", "Canal attendu."); return; }
-        auto* ch = static_cast<HxChannelObj*>(a[0].as.obj);
-        std::unique_lock<std::mutex> lk(ch->mtx);
-        ch->cv.wait(lk, [&] { return !ch->queue.empty() || ch->closed; });
-        if (ch->queue.empty()) { hx_assign_out(out, hx_nul()); return; }
-        HxVal v = ch->queue.front();
-        ch->queue.pop_front();
-        hx_assign_out(out, v);
+        rt->method_call(rt, &a[0], "recevoir", nullptr, 0, out);
+    });
+    add_fn(m, "recevoir_delai", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        if (n < 2 || a[0].kind != HX_CANAL) { hx_raise(rt, "ErreurType", "concurrence.recevoir_delai(canal, ms) attendu."); return; }
+        rt->method_call(rt, &a[0], "recevoir_delai", &a[1], 1, out);
+    });
+    add_fn(m, "fermer_canal", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        if (n < 1 || a[0].kind != HX_CANAL) { hx_raise(rt, "ErreurType", "Canal attendu."); return; }
+        rt->method_call(rt, &a[0], "fermer", nullptr, 0, out);
+    });
+    add_fn(m, "est_canal_ferme", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        if (n < 1 || a[0].kind != HX_CANAL) { hx_raise(rt, "ErreurType", "Canal attendu."); return; }
+        rt->method_call(rt, &a[0], "est_ferme", nullptr, 0, out);
+    });
+    add_fn(m, "avec_delai", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        if (n < 2) { hx_raise(rt, "ErreurValeur", "concurrence.avec_delai(tache_ou_fn, ms) attendu."); return; }
+        int64_t ms = 0; hx_val_as_int(a[1], ms);
+        HxVal taskVal = hx_nul();
+        if (a[0].kind == HX_TACHE) {
+            taskVal = a[0]; hx_retain_val(taskVal);
+        } else if (a[0].kind == HX_FONCTION) {
+            HxVal mod = hx_nul();
+            rt->get_stdlib(rt, "concurrence", &mod);
+            rt->method_call(rt, &mod, "lancer", &a[0], 1, &taskVal);
+            hx_release_val(mod);
+            if (rt->has_exception) { hx_release_val(taskVal); return; }
+        } else {
+            hx_raise(rt, "ErreurType", "concurrence.avec_delai() attend une tâche ou une fonction."); return;
+        }
+        auto* task = static_cast<HxTask*>(taskVal.as.obj);
+        std::unique_lock<std::mutex> lk(task->mtx);
+        bool done = task->cv.wait_for(lk, std::chrono::milliseconds(ms), [&]() { return task->finished; });
+        if (!done) {
+            task->cancelled.store(true);
+            if (auto* gs = hx_gs(rt)) gs->tasks_cancelled.fetch_add(1, std::memory_order_relaxed);
+            lk.unlock();
+            HxVal errMsg = hx_str_new("Délai d'attente dépassé (" + std::to_string(ms) + " ms).");
+            rt->make_enum(rt, "Resultat", "Echec", &errMsg, 1, out);
+            hx_release_val(errMsg);
+            hx_release_val(taskVal);
+            return;
+        }
+        if (task->had_error) {
+            HxVal errMsg = hx_str_new(hx_val_to_string(task->error));
+            lk.unlock();
+            rt->make_enum(rt, "Resultat", "Echec", &errMsg, 1, out);
+            hx_release_val(errMsg);
+            hx_release_val(taskVal);
+            return;
+        }
+        HxVal r = task->result; hx_retain_val(r);
+        lk.unlock();
+        rt->make_enum(rt, "Resultat", "Succes", &r, 1, out);
+        hx_release_val(r);
+        hx_release_val(taskVal);
+    });
+    add_fn(m, "selectionner", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        if (n < 1 || a[0].kind != HX_LISTE) { hx_raise(rt, "ErreurType", "concurrence.selectionner(liste_taches, [timeout_ms]) attendu."); return; }
+        auto* list = static_cast<HxList*>(a[0].as.obj);
+        if (list->items.empty()) { hx_raise(rt, "ErreurValeur", "La liste de tâches est vide."); return; }
+        int64_t timeoutMs = (n >= 2) ? hx_arg_int(a, n, 1, "delai_ms", -1) : -1;
+        auto start = std::chrono::steady_clock::now();
+        while (true) {
+            for (size_t i = 0; i < list->items.size(); ++i) {
+                if (list->items[i].kind != HX_TACHE) { hx_raise(rt, "ErreurType", "Élément non-tâche dans selectionner()."); return; }
+                auto* t = static_cast<HxTask*>(list->items[i].as.obj);
+                std::lock_guard<std::mutex> lk(t->mtx);
+                if (t->finished) {
+                    if (t->had_error) { rt->throw_val(rt, &t->error); return; }
+                    auto* d = new HxDict();
+                    HxVal k1 = hx_str_new("indice"), v1 = hx_int(static_cast<int64_t>(i));
+                    HxVal k2 = hx_str_new("valeur"), v2 = t->result; hx_retain_val(v2);
+                    hx_dict_set(d, k1, v1); hx_dict_set(d, k2, v2);
+                    hx_release_val(k1); hx_release_val(k2); hx_release_val(v2);
+                    hx_assign_out(out, hx_make_obj_val(d));
+                    return;
+                }
+            }
+            if (timeoutMs >= 0) {
+                auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+                if (elapsed >= timeoutMs) {
+                    hx_raise(rt, "ErreurDelai", "Aucune tâche terminée dans le délai de " + std::to_string(timeoutMs) + " ms.");
+                    return;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+    add_fn(m, "jeton_annulation", [](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
+        struct CancelToken { std::atomic<bool> cancelled{false}; std::string raison; std::mutex mtx; };
+        auto* tok = new CancelToken();
+        auto* h = new HxHandleObj(
+            "JetonAnnulation", tok,
+            [](void* p) { delete static_cast<CancelToken*>(p); },
+            [](HxRuntimeAPI* rt, void* p, const char*, const char* meth, const HxVal* args, int64_t argc, HxVal* rout) -> int {
+                auto* t = static_cast<CancelToken*>(p);
+                std::string mm(meth);
+                if (mm == "annuler") {
+                    {
+                        std::lock_guard<std::mutex> lk(t->mtx);
+                        t->raison = argc >= 1 ? hx_val_to_string(args[0]) : "Opération annulée.";
+                    }
+                    t->cancelled.store(true);
+                    hx_assign_out(rout, hx_bool(true));
+                    return 1;
+                }
+                if (mm == "est_annule") {
+                    hx_assign_out(rout, hx_bool(t->cancelled.load()));
+                    return 1;
+                }
+                if (mm == "raison") {
+                    std::lock_guard<std::mutex> lk(t->mtx);
+                    hx_assign_out(rout, hx_str_new(t->raison));
+                    return 1;
+                }
+                if (mm == "verifier") {
+                    if (t->cancelled.load()) {
+                        std::lock_guard<std::mutex> lk(t->mtx);
+                        hx_raise(rt, "ErreurEtat", t->raison.empty() ? "Tâche annulée." : t->raison);
+                    } else {
+                        hx_assign_out(rout, hx_nul());
+                    }
+                    return 1;
+                }
+                return 0;
+            },
+            nullptr, nullptr);
+        hx_assign_out(out, hx_make_obj_val(h));
+    });
+    add_fn(m, "tache_courante_annulee", [](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
+        bool c = (g_current_hx_task != nullptr) && g_current_hx_task->cancelled.load();
+        hx_assign_out(out, hx_bool(c));
+    });
+    add_fn(m, "ordonnanceur_infos", [](HxRuntimeAPI* rt, const HxVal*, int64_t, HxVal* out) {
+        auto* gs = hx_gs(rt);
+        auto* d = new HxDict();
+        auto put = [&](const char* k, int64_t v) { HxVal kv = hx_str_new(k); HxVal vv = hx_int(v); hx_dict_set(d, kv, vv); hx_release_val(kv); };
+        put("taches_lancees", gs ? gs->tasks_launched.load() : 0);
+        put("taches_actives", gs ? gs->tasks_active.load() : 0);
+        put("taches_terminees", gs ? gs->tasks_completed.load() : 0);
+        put("taches_annulees", gs ? gs->tasks_cancelled.load() : 0);
+        hx_assign_out(out, hx_make_obj_val(d));
     });
     add_fn(m, "attendre_delai", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
         if (n < 2 || a[0].kind != HX_TACHE) { hx_raise(rt, "ErreurType", "concurrence.attendre_delai(tache, ms) attendu."); return; }

@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -849,8 +850,46 @@ static int widgetMethod(HxRuntimeAPI* rt, void* ptr, const char*, const char* me
             if (m == "definir_titre") { qv->setTitle(argQStr(args, argc, 0, "titre")); g_host->assign_out(out, hx_nul()); return 1; }
             if (m == "redimensionner") { qv->resize(static_cast<int>(argInt(args, argc, 0, "largeur", 800)), static_cast<int>(argInt(args, argc, 1, "hauteur", 600))); g_host->assign_out(out, hx_nul()); return 1; }
             if (m == "est_pret") { g_host->assign_out(out, hx_bool(qv->status() == QQuickView::Ready)); return 1; }
+            if (m == "recharger") {
+                QUrl srcUrl = qv->source();
+                if (!srcUrl.isEmpty()) {
+                    qv->setSource(QUrl());
+                    qv->engine()->clearComponentCache();
+                    qv->setSource(srcUrl);
+                }
+                g_host->assign_out(out, hx_bool(qv->status() == QQuickView::Ready));
+                return 1;
+            }
+            if (m == "activer_rechargement_chaud") {
+                QString qmlPath = argQStr(args, argc, 0, "chemin");
+                if (qmlPath.isEmpty()) qmlPath = qv->source().toLocalFile();
+                if (!qmlPath.isEmpty() && QFileInfo::exists(qmlPath)) {
+                    auto* watcher = new QFileSystemWatcher(QStringList{qmlPath}, qv);
+                    QObject::connect(watcher, &QFileSystemWatcher::fileChanged, qv, [qv, watcher, qmlPath](const QString&) {
+                        if (!watcher->files().contains(qmlPath) && QFileInfo::exists(qmlPath)) watcher->addPath(qmlPath);
+                        QUrl u = QUrl::fromLocalFile(QFileInfo(qmlPath).absoluteFilePath());
+                        qv->setSource(QUrl());
+                        qv->engine()->clearComponentCache();
+                        qv->setSource(u);
+                    });
+                    g_host->assign_out(out, hx_bool(true));
+                } else {
+                    g_host->assign_out(out, hx_bool(false));
+                }
+                return 1;
+            }
         }
         if (qqw && m == "est_pret") {
+            g_host->assign_out(out, hx_bool(qqw->status() == QQuickWidget::Ready));
+            return 1;
+        }
+        if (qqw && m == "recharger") {
+            QUrl srcUrl = qqw->source();
+            if (!srcUrl.isEmpty()) {
+                qqw->setSource(QUrl());
+                qqw->engine()->clearComponentCache();
+                qqw->setSource(srcUrl);
+            }
             g_host->assign_out(out, hx_bool(qqw->status() == QQuickWidget::Ready));
             return 1;
         }
@@ -1880,6 +1919,27 @@ void buildModInterface(HxRuntimeAPI*, HxVal* outMod) {
     reg("definir_style", [](HxRuntimeAPI*, const HxVal* a, int64_t n, HxVal* out) {
         ensureQtApp()->setStyleSheet(argQStr(a, n, 0, "style"));
         g_host->assign_out(out, hx_nul());
+    });
+
+    reg("surveiller_style", [](HxRuntimeAPI*, const HxVal* a, int64_t n, HxVal* out) {
+        QApplication* app = ensureQtApp();
+        QString qssPath = argQStr(a, n, 0, "chemin");
+        auto loadQss = [app, qssPath]() -> bool {
+            QFile f(qssPath);
+            if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
+            app->setStyleSheet(QString::fromUtf8(f.readAll()));
+            return true;
+        };
+        if (qssPath.isEmpty() || !loadQss()) {
+            g_host->assign_out(out, hx_bool(false));
+            return;
+        }
+        auto* watcher = new QFileSystemWatcher(QStringList{qssPath}, app);
+        QObject::connect(watcher, &QFileSystemWatcher::fileChanged, app, [watcher, qssPath, loadQss](const QString&) {
+            if (!watcher->files().contains(qssPath) && QFileInfo::exists(qssPath)) watcher->addPath(qssPath);
+            loadQss();
+        });
+        g_host->assign_out(out, hx_bool(true));
     });
 
     // --- Core Widgets ---

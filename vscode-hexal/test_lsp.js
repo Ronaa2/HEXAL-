@@ -10,7 +10,7 @@ const hexalExe = path.join(root, process.platform === 'win32' ? 'hexal.exe' : 'h
 // 1. Validate extension manifests & JSON files
 console.log('[1/4] Validation des fichiers de l’extension VS Code...');
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
-assert.strictEqual(pkg.version, '3.0.0');
+assert.strictEqual(pkg.version, '3.1.0');
 assert.ok(pkg.contributes.commands.length >= 17);
 assert.ok(Array.isArray(pkg.contributes.debuggers) && pkg.contributes.debuggers[0].type === 'hexal');
 JSON.parse(fs.readFileSync(path.join(__dirname, 'syntaxes', 'hexal.tmLanguage.json'), 'utf8'));

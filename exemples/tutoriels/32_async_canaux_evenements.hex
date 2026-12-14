@@ -1,0 +1,48 @@
+# ============================================================================
+# Tutoriel 32 (HEXAL 3.1.0) — Async/Await, Canaux bornés et Bus d'événements
+# Exécution : hexal exemples/tutoriels/32_async_canaux_evenements.hex
+# ============================================================================
+
+importer concurrence
+importer evenements
+importer systeme
+
+async fonction calculer_carre_async(n: entier, delai_ms: entier) -> entier
+    systeme.dormir(delai_ms)
+    retourner n * n
+fin
+
+afficher("=== Tutoriel 32 : Async, Canaux bornés & Événements ===")
+
+# 1. Tâches asynchrones avec délai contrôlé (`avec_delai`)
+variable t1 = calculer_carre_async(9, 10)
+variable r1 = concurrence.avec_delai(t1, 1000)
+afficher("  Calcul rapide :", r1.deballer_ou(-1))
+
+variable t2 = calculer_carre_async(12, 200)
+variable r2 = concurrence.avec_delai(t2, 20)
+afficher("  Calcul trop lent est_echec :", r2.est_echec())
+
+# 2. Canaux bornés avec capacité et réception avec délai
+variable canal = concurrence.creer_canal(3)
+canal.envoyer("Tâche A")
+canal.envoyer("Tâche B")
+afficher("  Messages en attente :", canal.taille(), "/ capacité", canal.capacite())
+afficher("  Reçu #1 :", canal.recevoir())
+afficher("  Reçu #2 :", canal.recevoir_delai(200).deballer_ou("vide"))
+canal.fermer()
+
+# 3. Bus d'événements typé et isolation des erreurs
+variable bus = evenements.creer_bus()
+bus.declarer("capteur.mesure", {"lieu": "texte", "valeur": "decimal"})
+
+bus.abonner("capteur.mesure", fonction(ev)
+    afficher(f"  [Journal] {ev['lieu']} -> {ev['valeur']} °C")
+fin)
+bus.abonner_une_fois("capteur.mesure", fonction(ev)
+    afficher("  [Alerte initiale] Première mesure reçue !")
+fin)
+
+bus.emettre("capteur.mesure", {"lieu": "Bureau", "valeur": 21.5})
+bus.emettre("capteur.mesure", {"lieu": "Bureau", "valeur": 22.0})
+afficher("  Ordonnanceur tâches lancées :", concurrence.ordonnanceur_infos()["taches_lancees"])

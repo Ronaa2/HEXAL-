@@ -112,9 +112,17 @@ struct IRFunc {
     void emit(IRInst inst) { code.push_back(std::move(inst)); }
 };
 
+struct IRTestCase {
+    std::string nom;
+    std::string fichier;
+    int ligne = 1;
+    int funcIdx = -1;
+};
+
 struct IRModule {
     std::vector<std::string> strings;
     std::vector<IRFunc> functions;
+    std::vector<IRTestCase> tests;
     int entryFuncIdx = 0;
     int globalCount = 0;
     std::unordered_map<std::string, int> globalNames; // debug info for DAP

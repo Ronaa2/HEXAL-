@@ -108,6 +108,13 @@ private:
     TypePtr retourCourant_;
     int profondeurBoucle_ = 0;
     int profondeurFonction_ = 0;
+    std::unordered_set<std::string> globalesMutables_;
+    std::unordered_map<std::string, SourceLoc> ressourcesScope_;
+    std::unordered_set<std::string> ressourcesFermees_;
+
+    void verifierImportsInutilisesScope();
+    void verifierRessourcesNonLiberees();
+    void verifierRisqueConcurrence(const std::shared_ptr<LambdaExpr>& lam, const SourceLoc& callLoc);
 
     void pushScope() { scopes_.emplace_back(); }
     void popScope() { if (!scopes_.empty()) scopes_.pop_back(); }

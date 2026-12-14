@@ -347,7 +347,7 @@ static bool load_plugin_by_name(const char* winName, const char* soName, const c
         } else {
             *outErr = std::string("Bibliothèque native '") + winName +
                       "' introuvable à côté de hexal.exe (" + exeDir.string() +
-                      "). Vérifiez votre installation avec 'hexal diagnostic' ou réinstallez HEXAL 3.0.0.";
+                      "). Vérifiez votre installation avec 'hexal diagnostic' ou réinstallez HEXAL 3.1.0.";
         }
     }
     (void)soName; (void)dylibName;

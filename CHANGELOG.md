@@ -1,5 +1,42 @@
 # Journal des modifications — HEXAL
 
+## 3.1.0 — 14 décembre 2026 — The French Intelligent Programming Ecosystem
+
+### Installateur Windows moderne sans droits administrateur & Confiance Windows
+- **Refonte complète de `HEXAL-3.1.0-Setup.exe`** (`installer/hexal_setup.cpp`, `hexal_setup.rc`, `hexal.ico`, `asInvoker.manifest`) : assistant moderne 8 étapes aux couleurs HEXAL (sombre/indigo, coins arrondis, barre de progression, cases de sélection de composants Qt 6 / 3D / Docs / Exemples / VS Code, 100 % en français).
+- **Zéro droit administrateur requis par défaut** : manifeste Win32 `asInvoker` intégré sur `hexal.exe` et `HEXAL-3.1.0-Setup.exe`, installation standard dans `%LOCALAPPDATA%\Programs\HEXAL\`, données et plugins utilisateur dans `%LOCALAPPDATA%\HEXAL\`, mise à jour exclusive du PATH utilisateur avec dédoublonnage et nettoyage ciblé des anciens chemins.
+- Nouvelle commande **`hexal environnement [--corriger] [--format json]`** pour auditer et réparer les conflits de PATH.
+- Architecture de confiance transparente : métadonnées `VERSIONINFO 3.1.0.0`, script de signature Authenticode + horodatage RFC 3161 (`packaging/windows/signer-authenticode.ps1`), `SHA256SUMS.txt`, guide honnête `docs/securite/signature-smartscreen.md` et workflow GitHub Releases `.github/workflows/release.yml`.
+
+### Francisation intégrale & 48 diagnostics pédagogiques détaillés
+- Extension du catalogue officiel à **48 codes** (`E1001..E3103`, `W3101..W3108`, `O3101`) avec titres, causes, suggestions sensibles aux accents, solutions et fiches consultables via `hexal documentation erreurs [CODE]`.
+- Validation automatisée de **70 scénarios de diagnostics distincts** en français humain et JSON (`tests/test_50_diagnostics.js`).
+- Ajout du glossaire officiel français (`docs/glossaire.md`) et conservation d'une documentation anglaise synthétique (`docs/en/README.md`).
+
+### Référence IA canonique anti-dérive
+- Création de **`HEXAL_AI_CONTEXT.md`** (40 sections complètes couvrant les 31 modules et la syntaxe complète) et **`AGENTS.md`** à la racine du dépôt (synchronisés avec `docs/ai/HEXAL_AI_CONTEXT.md` et le serveur MCP `hexal://context`).
+- Ajout du validateur CI **`tests/valider_ai_context.js`** vérifiant la version, la correspondance exacte de chaque module/fonction contre `hexal documentation --format json` et l'exécution réelle des exemples embarqués.
+
+### 15 nouvelles fonctionnalités majeures du langage et de l'écosystème (31 modules standard)
+1. **Pattern matching avancé** (`selon` / `cas` : déstructuration de variantes et tuples, joker `_`, gardes `si`, contrôle d'exhaustivité `W3104`).
+2. **Types natifs `Resultat<T, E>` et `Option<T>`** (`Succes`, `Echec`, `Quelque`, `Aucun`, `.est_succes()`, `.deballer()`, `.deballer_ou()`, `.transformer()`, `.et_puis()`, rétrocompatible avec les énumérations utilisateur).
+3. **Asynchrone avancé** : alias `async`/`await`, `concurrence.avec_delai`, `concurrence.selectionner`, `concurrence.jeton_annulation`, `concurrence.tache_courante_annulee`, `concurrence.ordonnanceur_infos`.
+4. **Canaux bornés & non bornés** : `concurrence.creer_canal(capacite)` avec contre-pression, `.envoyer()`, `.essayer_envoyer()`, `.recevoir()`, `.recevoir_delai()`, `.essayer_recevoir()`, `.fermer()`.
+5. **Module `evenements`** : bus d'événements typé thread-safe (`creer_bus`, `bus_global`, `.declarer`, `.abonner`, `.abonner_une_fois`, `.desabonner`, `.emettre` avec isolation des erreurs, `.historique`).
+6. **Macros contrôlées de compilation** (`macro nom(x) => expr` et macros de bloc, expansion hygiénique `MacroExpander`, profondeur max 32 `E2015`, vérification arité `E2016`, protection `E2017`).
+7. **Tests natifs & couverture réelle** : `tester "nom" ... verifier cond [, msg] ... fin` et `hexal tester --couverture` mesurant les lignes réellement exécutées par la VM (`SET_LINE`).
+8. **Mémoire & ressources déterministes (RAII)** : `avec expr comme r faire ... fin` (`__fermer_ressource` garanti en sortie normale et exception), détection statique `W3105`, compteurs ARC en temps réel `systeme.stats_memoire()` et `hexal lancer --diagnostic-memoire`.
+9. **Module `configuration`** : analyseur/sérialiseur TOML complet, JSON, profils (`[profils.<nom>]`, `HEXAL_ENV`), surcharges ENV (`prefixe_env`), valeurs par défaut et validation de schéma (`ErreurConfiguration`).
+10. **Générateur automatique de documentation** : `hexal documentation generer [source] [--sortie dir]` générant un site Markdown et HTML complet.
+11. **Architecture officielle de plugins** : `hexal plugin creer|installer|lister|inspecter|supprimer` (`plugin.toml`, vérification ABI, empreinte SHA-256, installation sans droits admin, résolution transparente par `importer`).
+12. **Rechargement à chaud contrôlé** : `hexal surveiller <app.hex> [--cycles N]` + Qt 6 `QFileSystemWatcher` (`vue.activer_rechargement_chaud()`, `vue.recharger()`, `interface.surveiller_style()`).
+13. **Module `serialisation`** : JSON, TOML, format binaire versionné **`HXB1`** avec somme de contrôle **CRC32** et validation de plage de versions (`ErreurSerialisation`).
+14. **Générateur de clients API OpenAPI 3.0 / 3.1** : `hexal api generer <spec.yaml|json> [--sortie client.hex]` générant un client HEXAL typé utilisant `Resultat`.
+15. **Analyse statique avancée** (`hexal analyser --complet`) : code mort `W3106`, imports inutilisés `W3107`, ressources non fermées `W3105`, risques concurrence `W3108`, concaténation en boucle `O3101`, sécurité `SEC001..SEC007`.
+- **5 nouveaux tutoriels exécutables** (`31` à `35`, total **35 tutoriels** VM + natif x86-64) et extension VS Code **`3.1.0`** (`hexal-language-3.1.0.vsix`).
+
+---
+
 ## 3.0.0 — 13 décembre 2026 — The Intelligent Native Development Ecosystem
 
 ### Système de diagnostics multilingues exceptionnels & corrections automatiques

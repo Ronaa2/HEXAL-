@@ -1,20 +1,51 @@
-# HEXAL 3.0.0 — The Intelligent Native Development Ecosystem (English Documentation)
+# HEXAL 3.1.0 — English Overview
 
-**HEXAL 3.0.0** is a modern, general-purpose compiled programming language with French syntax, designed for both human developers and seamless collaboration with AI coding agents.
+> French is the default primary language of HEXAL (syntax, CLI, diagnostics, and full documentation). This concise guide helps international developers get started quickly and switch diagnostic output to English (`--langue en`).
 
-## Key Capabilities
+## What is HEXAL?
 
-- **True Independent Native x86-64 Compiler**: Compiles `.hex` source through `Lexer → Parser → AST → Sema → HEXAL IR → IR Optimizer (CSE, allocation elision, DCE) → Native x86-64 Codegen → Native Linker` (Windows PE32+, Linux ELF64, macOS Mach-O 64). **Zero C++ transpilation.**
-- **Zero External Toolchain for End Users**: The standalone Windows installer (`HEXAL-3.0.0-Setup.exe`) bundles `hexal.exe`, `hexal_qt6.dll`, `hexal_3d.dll`, Qt 6 runtime DLLs/plugins, docs, examples, and VS Code extension 3.0.0 — no Visual Studio, MSVC, GCC, Clang, LLVM, Python, CMake, or Qt SDK required.
-- **Multilingual Pedagogical Diagnostics (`fr` default, `en`, `es`, `de`)**: Switch via `--langue en` or `HEXAL_LANG=en`. Same stable error codes (`E1001..E3103`, `W3101..W3103`), UTF-8 Levenshtein typo suggestions, and safe diff-preview auto-fixer (`hexal corriger`).
-- **AI-Native & Official MCP Server (`hexal mcp`)**: Versioned JSON exports (`analyser`, `ast`, `types`, `diagnostics`, `documentation`), 10 MCP tools + 3 resources with strict root confinement (`--racine`), `--lecture-seule`, and `--sans-execution`.
-- **28 Real Standard Library Modules**: HTTP/HTTPS/WebSocket/TCP/UDP/DNS (`reseau`), native REST framework (`serveur`), JWT HS256 & OAuth 2.0 PKCE S256 (`auth`), XML 1.0 (`xml`), AI connectors & SSE (`ia`), Qt 6 Widgets + Quick/QML (`interface`), SQLite 3 (`base_de_donnees`), and **modular optional 3D OpenGL engine (`graphique3d`)**.
-- **Built-in Security & Progressive Packaging**: Static analyzer (`hexal securite analyser`, `SEC001..SEC007`), SHA-256 package lock (`hexal.lock`), and smart `hexal publier` with `manifeste_distribution.json` SHA-256 integrity verification.
+**HEXAL 3.1.0** (*The French Intelligent Programming Ecosystem*) is a general-purpose programming language featuring:
+- A clean French syntax with Python-like ergonomics (`variable`, `fonction`, `si/alors/sinon/fin`, `selon/cas`, `classe`, `avec ... comme ... faire ... fin`).
+- An **independent native x86-64 compiler** (Windows PE, Linux ELF, macOS Mach-O) that generates machine code directly without C++, MSVC, GCC, Clang, LLVM, or Python at user runtime.
+- **31 standard library modules**: core (`math`, `texte`, `fichiers`, `systeme`, `json`, `xml`, `regex`, `crypto`, `compression`, `journal`, `temps`, `processus`, `tests`), networking & web (`reseau`, `serveur`, `auth`), databases (`base_de_donnees` SQLite), concurrency & events (`concurrence`, `evenements`), desktop GUI & 3D (`interface` Qt 6 Widgets/QML, `fenetres`, `notifications`, `presse_papiers`, `audio`, `images`, `graphique`, `graphique3d`), config & serialization (`configuration` TOML/JSON, `serialisation` HXB1+CRC32), FFI, and AI (`ia`).
+- **AI-Native tooling**: official MCP server (`hexal mcp`), LSP (`hexal lsp`), DAP (`hexal dap`), machine-readable AST/types/diagnostics JSON exports, and verified `HEXAL_AI_CONTEXT.md`.
 
-## English Guides
+## Quick Start
 
-- [Installation & Uninstallation](INSTALL.md)
-- [Language & Standard Library Quick Guide](LANGUAGE_GUIDE.md)
-- [AI-Native Exports & Official MCP Server](AI_AND_MCP.md)
-- [Canonical AI Context (`docs/ai/HEXAL_AI_CONTEXT.md`)](../ai/HEXAL_AI_CONTEXT.md)
-- [Full French Documentation](../index.md)
+### Windows (No Administrator Rights Required)
+Run `HEXAL-3.1.0-Setup.exe` — installs into `%LOCALAPPDATA%\Programs\HEXAL\` and updates only your user `PATH`.
+
+### Linux / macOS
+Build from source with `./construire-linux.sh` or `./construire-macos.sh` (or install the `.deb` / `.dmg` package from GitHub Releases).
+
+### Enable English Diagnostics
+```bash
+hexal verifier program.hex --langue en
+# Or set permanently:
+export HEXAL_LANG=en
+```
+
+### Example (`hello.hex`)
+```hexal
+fonction diviser(a: entier, b: entier) -> Resultat<entier, texte>
+    si b == 0 alors
+        retourner Echec("Division by zero")
+    fin
+    retourner Succes(a // b)
+fin
+
+selon diviser(42, 6)
+    cas Succes(v)
+        afficher("Result:", v)
+    cas Echec(err)
+        afficher("Error:", err)
+fin
+```
+
+Run directly or compile to a standalone native binary:
+```bash
+hexal hello.hex
+hexal compiler hello.hex -o hello
+```
+
+For the complete, CI-verified reference of all 31 modules and syntax rules, see [`HEXAL_AI_CONTEXT.md`](../../HEXAL_AI_CONTEXT.md).

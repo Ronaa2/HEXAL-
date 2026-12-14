@@ -246,7 +246,7 @@ SecurityReport analyserSecurite(const std::vector<LoadedModule>& modules) {
 
 std::string SecurityReport::formaterTexte() const {
     std::ostringstream o;
-    o << "=== RAPPORT D'ANALYSE DE SÉCURITÉ HEXAL 3.0 ===\n";
+    o << "=== RAPPORT D'ANALYSE DE SÉCURITÉ HEXAL 3.1 ===\n";
     if (findings.empty()) {
         o << "Aucune vulnérabilité détectée (" << findings.size() << " alerte).\n";
         return o.str();
@@ -268,7 +268,7 @@ std::string SecurityReport::formaterTexte() const {
 std::string SecurityReport::versJson() const {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.0.0\","
+      << "\"schema_version\":\"3.1.0\","
       << "\"resume\":{"
       << "\"total\":" << findings.size() << ","
       << "\"critiques\":" << critiques << ","

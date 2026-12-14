@@ -1,29 +1,36 @@
-param(
+﻿param(
     [string]$OutputExe = "",
-    [string]$QtDir = ""
+    [string]$QtDir = "",
+    [string]$CertPath = "",
+    [string]$CertPassword = "",
+    [string]$TimestampUrl = "http://timestamp.digicert.com",
+    [switch]$SansQt
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$Ver = (Get-Content (Join-Path $RepoRoot "VERSION") -Raw).Trim()
+if (-not $Ver) { $Ver = "3.1.0" }
 if (-not $OutputExe) {
-    $OutputExe = Join-Path (Split-Path $RepoRoot -Parent) "HEXAL-3.0.0-Setup.exe"
+    $OutputExe = Join-Path $RepoRoot "distribution\windows\HEXAL-$Ver-Setup.exe"
 }
-if (-not $QtDir) {
+if (-not $QtDir -and -not $SansQt) {
     if ($env:HEXAL_QT_DIR) { $QtDir = $env:HEXAL_QT_DIR }
     elseif (Test-Path "C:\Qt\6.8.3\msvc2022_64") { $QtDir = "C:\Qt\6.8.3\msvc2022_64" }
 }
 
-Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "  CONSTRUCTION DE L'INSTALLATEUR AUTONOME HEXAL-3.0.0-Setup.exe" -ForegroundColor Cyan
-Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host "===================================================================" -ForegroundColor Cyan
+Write-Host "  CONSTRUCTION DE L'INSTALLATEUR AUTONOME HEXAL-$Ver-Setup.exe" -ForegroundColor Cyan
+Write-Host "  (Sans droits administrateur • asInvoker • Français intégral)" -ForegroundColor Cyan
+Write-Host "===================================================================" -ForegroundColor Cyan
 
-$StubExe = Join-Path $RepoRoot "build\Release\HEXAL-3.0.0-Setup.exe"
+$StubExe = Join-Path $RepoRoot "build\Release\HEXAL-$Ver-Setup.exe"
 if (-not (Test-Path $StubExe)) {
     throw "Stub introuvable : $StubExe. Compilez d'abord avec CMake (target hexal_setup)."
 }
 
-$StageRoot = Join-Path $env:TEMP ("hexal_3_0_stage_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
-$PayloadZip = Join-Path $env:TEMP ("hexal_3_0_payload_" + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".zip")
+$StageRoot = Join-Path $env:TEMP ("hexal_3_1_stage_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+$PayloadZip = Join-Path $env:TEMP ("hexal_3_1_payload_" + [guid]::NewGuid().ToString("N").Substring(0, 8) + ".zip")
 
 try {
     New-Item -ItemType Directory -Path $StageRoot -Force | Out-Null
@@ -33,12 +40,23 @@ try {
     if (Test-Path (Join-Path $RepoRoot "hexal_qt6.dll")) { Copy-Item (Join-Path $RepoRoot "hexal_qt6.dll") $StageRoot -Force }
     if (Test-Path (Join-Path $RepoRoot "hexal_3d.dll"))  { Copy-Item (Join-Path $RepoRoot "hexal_3d.dll") $StageRoot -Force }
 
+    # Sign inner binaries if a real certificate is provided
+    $SignScript = Join-Path $PSScriptRoot "signer-authenticode.ps1"
+    if ((Test-Path $SignScript) -and ($CertPath -or $env:HEXAL_SIGN_PFX)) {
+        foreach ($bin in @("hexal.exe", "hexal_qt6.dll", "hexal_3d.dll")) {
+            $bp = Join-Path $StageRoot $bin
+            if (Test-Path $bp) {
+                & $SignScript -Fichier $bp -CertPath $CertPath -CertPassword $CertPassword -TimestampUrl $TimestampUrl
+            }
+        }
+    }
+
     # 2. Deploy minimal self-contained Qt 6 + OpenGL + QML + SQLite runtime into qt/
     $QtStage = Join-Path $StageRoot "qt"
     New-Item -ItemType Directory -Path $QtStage -Force | Out-Null
-    $WinDeploy = if ($QtDir) { Join-Path $QtDir "bin\windeployqt.exe" } else { "" }
+    $WinDeploy = if ($QtDir -and -not $SansQt) { Join-Path $QtDir "bin\windeployqt.exe" } else { "" }
     if ($WinDeploy -and (Test-Path $WinDeploy)) {
-        Write-Host "[1/4] Deploiement minimal Qt 6 (Widgets, Quick/QML, SQLite, Multimedia, OpenGL)..." -ForegroundColor Yellow
+        Write-Host "[1/4] Déploiement minimal Qt 6 (Widgets, Quick/QML, SQLite, Multimedia, OpenGL)..." -ForegroundColor Yellow
         $QmlScanDir = Join-Path $RepoRoot "applications\hexal_dashboard\ressources"
         if (Test-Path (Join-Path $StageRoot "hexal_qt6.dll")) {
             $argsQt = @("--release", "--no-translations", "--no-opengl-sw", "--no-system-d3d-compiler", "--dir", $QtStage)
@@ -49,30 +67,30 @@ try {
         if (Test-Path (Join-Path $StageRoot "hexal_3d.dll")) {
             & $WinDeploy --release --no-translations --no-opengl-sw --no-system-d3d-compiler --dir $QtStage (Join-Path $StageRoot "hexal_3d.dll") | Out-Null
         }
-        # Ensure offscreen platform plugin + MSVC runtime DLLs (if present in Qt/VC redist) are bundled so headless & clean PCs work!
+        # Ensure offscreen platform plugin + VC++ /MD runtime DLLs for clean Windows machines
         $OffscreenSrc = Join-Path $QtDir "plugins\platforms\qoffscreen.dll"
         $PlatDst = Join-Path $QtStage "platforms"
         New-Item -ItemType Directory -Path $PlatDst -Force | Out-Null
         if (Test-Path $OffscreenSrc) {
             Copy-Item $OffscreenSrc (Join-Path $PlatDst "qoffscreen.dll") -Force
         }
-        # Copy VC++ /MD runtime DLLs for hexal_qt6.dll & hexal_3d.dll so clean Windows without VS Redist still runs Qt 6!
         foreach ($vcDll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll")) {
             $sysDll = Join-Path $env:WINDIR "System32\$vcDll"
             if (Test-Path $sysDll) { Copy-Item $sysDll (Join-Path $QtStage $vcDll) -Force }
         }
+    } elseif ($SansQt) {
+        Write-Host "[1/4] Mode compact (-SansQt) : runtime Qt 6 omis de cette archive." -ForegroundColor Yellow
     } else {
-        Write-Warning "windeployqt.exe introuvable : l'installateur sera sans runtime Qt 6 embarque."
+        Write-Warning "windeployqt.exe introuvable : l'installateur sera sans runtime Qt 6 embarqué."
     }
 
-    # 3. Bundle docs, examples, applications, benchmarks & VS Code extension
-    Write-Host "[2/4] Copie des exemples, applications, benchmarks, documentation et VS Code VSIX..." -ForegroundColor Yellow
+    # 3. Bundle docs, examples, applications, benchmarks, AI context & VS Code extension
+    Write-Host "[2/4] Copie des exemples, applications, documentation, contexte IA et extension VS Code..." -ForegroundColor Yellow
     foreach ($sub in @("exemples", "applications", "benchmarks", "docs")) {
         $srcSub = Join-Path $RepoRoot $sub
         if (Test-Path $srcSub) {
             $dstSub = Join-Path $StageRoot $sub
             Copy-Item $srcSub $dstSub -Recurse -Force
-            # Remove any stale dist/ or .hexal_cache/ inside staged apps
             Get-ChildItem $dstSub -Directory -Recurse -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -in @("dist", ".hexal_cache", "build") } |
                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
@@ -80,17 +98,17 @@ try {
     }
     $VsDst = Join-Path $StageRoot "vscode-hexal"
     New-Item -ItemType Directory -Path $VsDst -Force | Out-Null
-    foreach ($vf in @("hexal-language-3.0.0.vsix", "installer-extension.bat", "README.md")) {
+    foreach ($vf in @("hexal-language-$Ver.vsix", "installer-extension.bat", "README.md")) {
         $vp = Join-Path $RepoRoot "vscode-hexal\$vf"
         if (Test-Path $vp) { Copy-Item $vp $VsDst -Force }
     }
-    foreach ($rf in @("README.md", "INSTALLATION.md", "CHANGELOG.md", "MIGRATION_2_VERS_3.md", "CONTRIBUER.md", "VERSION")) {
+    foreach ($rf in @("README.md", "INSTALLATION.md", "CHANGELOG.md", "MIGRATION_2_VERS_3.md", "CONTRIBUER.md", "VERSION", "HEXAL_AI_CONTEXT.md", "AGENTS.md")) {
         $rp = Join-Path $RepoRoot $rf
         if (Test-Path $rp) { Copy-Item $rp $StageRoot -Force }
     }
 
-    # 4. Create ZIP archive of staged payload using fast .NET ZipFile
-    Write-Host "[3/4] Compression de la charge autonome HEXAL 3.0.0..." -ForegroundColor Yellow
+    # 4. Create ZIP archive of staged payload using .NET ZipFile
+    Write-Host "[3/4] Compression de la charge autonome HEXAL $Ver..." -ForegroundColor Yellow
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::CreateFromDirectory($StageRoot, $PayloadZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
@@ -119,13 +137,27 @@ try {
         $fsOut.Dispose()
     }
 
+    # Optional Authenticode signature of the final installer (ONLY with a real certificate)
+    $isSigned = $false
+    if ((Test-Path $SignScript) -and ($CertPath -or $env:HEXAL_SIGN_PFX)) {
+        & $SignScript -Fichier $OutputExe -CertPath $CertPath -CertPassword $CertPassword -TimestampUrl $TimestampUrl
+        $isSigned = ($LASTEXITCODE -eq 0)
+    }
+
     $finalInfo = Get-Item $OutputExe
     $mb = [math]::Round($finalInfo.Length / 1MB, 2)
-    $sha = (Get-FileHash $OutputExe -Algorithm SHA256).Hash
+    $sha = (Get-FileHash $OutputExe -Algorithm SHA256).Hash.ToLowerInvariant()
+
+    # Write SHA256SUMS.txt alongside the output installer
+    $shaFile = Join-Path $outParent "SHA256SUMS.txt"
+    "$sha  $(Split-Path $OutputExe -Leaf)" | Set-Content -Path $shaFile -Encoding UTF8
+
     Write-Host ""
-    Write-Host "Installateur autonome pret : $OutputExe" -ForegroundColor Green
-    Write-Host "  Taille  : $mb Mo ($($finalInfo.Length) octets)" -ForegroundColor Green
-    Write-Host "  SHA-256 : $sha" -ForegroundColor Green
+    Write-Host "Installateur autonome prêt : $OutputExe" -ForegroundColor Green
+    Write-Host "  Version     : $Ver" -ForegroundColor Green
+    Write-Host "  Taille      : $mb Mo ($($finalInfo.Length) octets)" -ForegroundColor Green
+    Write-Host "  SHA-256     : $sha" -ForegroundColor Green
+    Write-Host "  Authenticode: $(if ($isSigned) { 'SIGNÉ + HORODATÉ (RFC 3161)' } else { 'NON SIGNÉ (aucun certificat configuré — voir docs/securite/signature-smartscreen.md)' })" -ForegroundColor $(if ($isSigned) { "Green" } else { "Yellow" })
 } finally {
     Remove-Item $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item $PayloadZip -Force -ErrorAction SilentlyContinue

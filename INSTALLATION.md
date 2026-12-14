@@ -1,105 +1,83 @@
-# Guide d'Installation, de Réparation et de Désinstallation — HEXAL 3.0.0
+# Guide d'Installation, de Réparation et de Désinstallation — HEXAL 3.1.0
 
-Un utilisateur de HEXAL 3.0.0 **n'a besoin d'installer ni Visual Studio, ni MSVC, ni GCC, ni Clang, ni LLVM, ni Python, ni CMake, ni Qt** pour développer, compiler, exécuter et distribuer des applications HEXAL.
+Un utilisateur de HEXAL 3.1.0 **n'a besoin d'installer ni Visual Studio, ni MSVC, ni GCC, ni Clang, ni LLVM, ni Python, ni CMake, ni Qt** pour développer, compiler, exécuter et distribuer des applications HEXAL.
 
 ---
 
-## 1. Windows 10 / 11 (x86-64) — Installateur Autonome Officiel (Recommandé)
+## 1. Windows 10 / 11 (x86-64) — Installateur Moderne Sans Droits Administrateur (Recommandé)
 
-### Installation graphique
-1. Lancez **`HEXAL-3.0.0-Setup.exe`** (aucun droit administrateur requis pour une installation utilisateur dans `%LOCALAPPDATA%\HEXAL`).
-2. Choisissez vos options :
-   - Ajout automatique au `PATH` (utilisateur ou système, sans doublons).
-   - Association des fichiers `.hex`.
-   - Raccourci dans le menu Démarrer.
-   - Installation automatique de l'extension VS Code (`hexal-language-3.0.0.vsix`).
-3. Cliquez sur **Installer**.
+### Installation graphique (compte Windows utilisateur standard)
+1. Téléchargez **`HEXAL-3.1.0-Setup.exe`** depuis `distribution/windows/` ou GitHub Releases (et vérifiez son empreinte `SHA-256` dans `SHA256SUMS.txt`).
+2. Lancez **`HEXAL-3.1.0-Setup.exe`** : grâce à son manifeste Win32 `asInvoker`, **aucune élévation administrateur (UAC) n'est demandée**.
+3. L'assistant moderne en 8 étapes (100 % en français) installe par défaut dans :
+   - Programme : `%LOCALAPPDATA%\Programs\HEXAL\`
+   - Données, cache et plugins utilisateur : `%LOCALAPPDATA%\HEXAL\`
+4. Sélectionnez les composants optionnels souhaités (compilateur/runtime requis ; Qt 6, moteur 3D OpenGL, documentation, exemples et extension VS Code `3.1.0` activables/désactivables).
+5. Seul le **PATH utilisateur** est mis à jour (sans doublon et en nettoyant automatiquement d'éventuelles anciennes entrées obsolètes `%LOCALAPPDATA%\HEXAL`).
+6. **Ouvrez un nouveau terminal PowerShell normal** (les terminaux déjà ouverts conservent leur ancien environnement).
 
-### Installation silencieuse (déploiement automatisé / CI)
+### Installation silencieuse, réparation et désinstallation
 
 ```powershell
-# Installation utilisateur autonome complète
-Start-Process .\HEXAL-3.0.0-Setup.exe -ArgumentList "--silencieux" -Wait
+# Installation utilisateur autonome complète (zéro droit administrateur)
+Start-Process .\HEXAL-3.1.0-Setup.exe -ArgumentList "--silencieux" -Wait
 
-# Installation dans un dossier spécifique + extension VS Code
-Start-Process .\HEXAL-3.0.0-Setup.exe -ArgumentList "--silencieux","--dossier","C:\Outils\HEXAL","--vscode" -Wait
+# Installation personnalisée sans composants graphiques optionnels
+Start-Process .\HEXAL-3.1.0-Setup.exe -ArgumentList "--silencieux","--dossier","$env:LOCALAPPDATA\Programs\HEXAL","--sans-qt","--sans-3d" -Wait
 
-# Réparation ou mise à jour depuis HEXAL 2.0.0
-Start-Process .\HEXAL-3.0.0-Setup.exe -ArgumentList "--silencieux","--reparer" -Wait
+# Réparation ou mise à jour
+Start-Process .\HEXAL-3.1.0-Setup.exe -ArgumentList "--silencieux","--reparer" -Wait
 
-# Désinstallation propre (retire uniquement les entrées PATH créées par HEXAL)
-Start-Process "$env:LOCALAPPDATA\HEXAL\desinstaller.exe" -ArgumentList "--silencieux","--desinstaller" -Wait
+# Désinstallation propre (préserve les projets personnels et ne retire que le PATH ajouté par HEXAL)
+Start-Process "$env:LOCALAPPDATA\Programs\HEXAL\desinstaller.exe" -ArgumentList "--silencieux","--desinstaller" -Wait
 ```
 
-### Vérification immédiate après installation
-
-Ouvrez un nouveau terminal PowerShell et lancez :
+### Vérification immédiate dans un terminal PowerShell normal
 
 ```powershell
 hexal version --detail
+hexal environnement
 hexal diagnostic
-where.exe hexal
-hexal nouveau MonProjet --modele widgets
+hexal nouveau MonProjet --modele console
 cd MonProjet
 hexal construire
-hexal tester
+hexal tester --couverture
 hexal publier
 ```
 
-### Utilisation sous PowerShell et détection d'une ancienne installation
+### Résolution rapide des problèmes de `PATH` et PowerShell
 
-- **Exécuter un programme HEXAL** : tapez toujours `hexal mon_programme.hex` (ne tapez pas `mon_programme.hex` seul : PowerShell n'exécute pas les fichiers source directement).
-- **Jokers (`*`, `?`)** : HEXAL ne développe pas silencieusement les jokers dans `hexal fichier.hex*`. Pour exécuter plusieurs fichiers selon un motif, utilisez `hexal executer "*.hex"` ou une boucle PowerShell (`Get-ChildItem *.hex | ForEach-Object { hexal $_.FullName }`).
-- **Détecter une ancienne version dans le `PATH`** : exécutez `where.exe hexal` et `hexal version --detail`. Si une ancienne installation (ex. HEXAL 1.0/2.0 dans `%LOCALAPPDATA%\HEXAL`) apparaît avant HEXAL 3.0.0, désinstallez-la ou relancez `HEXAL-3.0.0-Setup.exe` pour la mettre à jour proprement.
+- **Auditer votre environnement** : lancez `hexal environnement` (ou `hexal environnement --corriger` pour nettoyer automatiquement doublons et anciens chemins).
+- **Exécuter un fichier `.hex`** : tapez toujours `hexal mon_programme.hex` (PowerShell n'exécute pas directement les fichiers `.hex`).
+- **Jokers (`*`)** : HEXAL ne développe pas silencieusement `hexal *.hex` ; utilisez `Get-ChildItem *.hex | ForEach-Object { hexal $_.FullName }`.
+- **Windows SmartScreen & Signature Authenticode** : consultez [`docs/securite/signature-smartscreen.md`](docs/securite/signature-smartscreen.md) pour vérifier le SHA-256 ou signer vos propres distributions avec un certificat officiel.
 
 ---
 
 ## 2. Linux (x86-64) — Packages `.deb`, `.rpm` ou Construction Locale
 
-Des scripts d'empaquetage officiels sont fournis dans `packaging/linux/` :
-
 ```bash
-# Construire HEXAL 3.0.0 (avec Qt 6 et 3D si installés)
+# Construire HEXAL 3.1.0 depuis les sources
 ./construire-linux.sh
 
-# Produire un paquet Debian/Ubuntu (.deb)
-./packaging/linux/construire-deb.sh dist-deb
-sudo dpkg -i dist-deb/hexal_3.0.0_amd64.deb
+# Produire et installer un paquet Debian/Ubuntu (.deb)
+./packaging/linux/construire-deb.sh
+sudo dpkg -i dist/hexal_3.1.0_amd64.deb
 
 # Produire un paquet Fedora/RHEL (.rpm)
-./packaging/linux/construire-rpm.sh dist-rpm
+./packaging/linux/construire-rpm.sh
 ```
-
-> **Note de validation honnête** : la compilation et la génération `.deb` sur Linux x64 sont configurées dans la CI GitHub Actions (`.github/workflows/ci.yml`). Sur cette machine de développement Windows, la validation native exécutée directement porte sur Windows 11 x64.
 
 ---
 
-## 3. macOS (ARM64 / x86-64) — Package `.dmg` ou Construction Locale
+## 3. macOS (ARM64 / x86-64) — Image `.dmg` ou Construction Locale
 
 ```bash
 brew install qt
 QT_PREFIX="$(brew --prefix qt)"
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX"
 cmake --build build --parallel
-./packaging/macos/construire-dmg.sh dist-dmg
+./packaging/macos/construire-dmg.sh
 ```
 
-> **Signature & notarisation** : si un certificat Apple Developer ID est disponible, signez `HEXAL.app` et le `.dmg` avec `codesign` / `notarytool`. Aucun package non signé n'est jamais déclaré signé.
-
----
-
-## 4. Extension Visual Studio Code (v3.0.0)
-
-```powershell
-code --install-extension vscode-hexal\hexal-language-3.0.0.vsix --force
-```
-
-Fonctionnalités intégrées : LSP temps réel, débogueur DAP, coloration des 28 modules, diagnostics multilingues (`hexal.langueDiagnostics`), commandes `HEXAL : diagnostic de l'environnement`, `HEXAL : analyse de sécurité statique`, `HEXAL : proposer des corrections automatiques`.
-
----
-
-## 5. Compilation du compilateur HEXAL depuis les sources (Contributeurs uniquement)
-
-Pour contribuer au compilateur lui-même (écrit en C++20) :
-- Windows : `.\construire-windows.bat` puis `.\packaging\windows\construire-installateur-autonome.ps1`
-- Linux / macOS : `./construire-linux.sh`
+> **Transparence de signature** : sur macOS, la signature `codesign` n'est activée que lorsque `HEXAL_APPLE_SIGN_ID` est défini. Aucun paquet non signé n'est jamais présenté comme signé.

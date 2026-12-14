@@ -1,0 +1,153 @@
+# ============================================================================
+# Test d'intégration 22 — HEXAL 3.1.0 : Écosystème stdlib
+#   5. Système d'événements natif (`evenements`)
+#   8. Statistiques mémoire ARC en direct (`systeme.stats_memoire`)
+#   9. Configuration typée TOML/JSON/profils/ENV/schémas (`configuration`)
+#  13. Sérialisation avancée JSON/TOML/binaire versionné HXB1 + CRC32 (`serialisation`)
+# ============================================================================
+
+importer evenements
+importer configuration
+importer serialisation
+importer fichiers
+importer systeme
+importer tests
+
+# --- 5. Module `evenements` (bus isolé, typé, une fois, isolation d'erreurs, historique) ---
+variable bus = evenements.creer_bus()
+bus.declarer("utilisateur.cree", {"nom": "texte", "age": "entier"})
+
+variable journal_ev = []
+variable id1 = bus.abonner("utilisateur.cree", fonction(ev)
+    journal_ev.ajouter("normal:" + ev["nom"])
+fin)
+variable id_once = bus.abonner_une_fois("utilisateur.cree", fonction(ev)
+    journal_ev.ajouter("une_fois:" + texte(ev["age"]))
+fin)
+variable id_fautif = bus.abonner("utilisateur.cree", fonction(ev)
+    lever "erreur isolée dans abonné"
+fin)
+
+tests.affirmer_egal(bus.nombre_abonnes("utilisateur.cree"), 3, "3 abonnés enregistrés")
+
+variable res_ev1 = bus.emettre("utilisateur.cree", {"nom": "Aaron", "age": 20})
+tests.affirmer_egal(res_ev1["emis"], 3, "3 gestionnaires appelés")
+tests.affirmer_egal(longueur(res_ev1["erreurs"]), 1, "erreur d'un abonné isolée")
+tests.affirmer_egal(longueur(journal_ev), 2, "les abonnés sains ont reçu l'événement")
+
+# Le gestionnaire une_fois a été automatiquement retiré
+tests.affirmer_egal(bus.nombre_abonnes("utilisateur.cree"), 2, "abonner_une_fois retiré après 1 émission")
+tests.affirmer(bus.desabonner(id_fautif), "désabonnement réussi")
+variable res_ev2 = bus.emettre("utilisateur.cree", {"nom": "Léa", "age": 25})
+tests.affirmer_egal(res_ev2["emis"], 1, "1 seul abonné restant")
+tests.affirmer_egal(longueur(res_ev2["erreurs"]), 0, "aucune erreur après désabonnement")
+
+# Validation de schéma événementiel : type incorrect refusé
+variable schema_rejete = faux
+essayer
+    bus.emettre("utilisateur.cree", {"nom": "Err", "age": "pas_un_entier"})
+attraper e
+    schema_rejete = vrai
+fin
+tests.affirmer(schema_rejete, "événement typé invalide refusé")
+
+variable hist = bus.historique("utilisateur.cree")
+tests.affirmer_egal(longueur(hist), 2, "historique d'événements conservé")
+
+# Bus global accessible partout
+variable global_ok = faux
+variable id_g = evenements.bus_global().abonner("ping", fonction(d) global_ok = vrai fin)
+evenements.bus_global().emettre("ping", {})
+evenements.bus_global().desabonner(id_g)
+tests.affirmer(global_ok, "bus_global fonctionnel")
+
+# --- 9. Module `configuration` (TOML, profils, ENV, validation de schéma) ---
+variable toml_src = "nom = \"MonApp\"\nport = 8080\ndebug = true\n\n[base]\nhote = \"localhost\"\n\n[profils.production]\nport = 443\ndebug = false\n"
+variable cfg_parse = configuration.analyser_toml(toml_src)
+tests.affirmer_egal(cfg_parse["nom"], "MonApp", "TOML nom")
+tests.affirmer_egal(cfg_parse["port"], 8080, "TOML port")
+tests.affirmer(cfg_parse["debug"], "TOML debug")
+tests.affirmer_egal(cfg_parse["base"]["hote"], "localhost", "TOML section imbriquée")
+
+variable toml_tmp = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_31_test_cfg.toml")
+fichiers.ecrire(toml_tmp, toml_src)
+
+variable schema_cfg = {
+    "nom": {"type": "texte", "requis": vrai},
+    "port": {"type": "entier", "min": 1, "max": 65535},
+    "debug": {"type": "booleen"},
+    "region": {"type": "texte", "defaut": "eu-west"}
+}
+
+variable cfg_prod = configuration.charger(toml_tmp, {"profil": "production", "schema": schema_cfg})
+tests.affirmer_egal(cfg_prod["port"], 443, "profil production surcharge port=443")
+tests.affirmer(non cfg_prod["debug"], "profil production surcharge debug=faux")
+tests.affirmer_egal(cfg_prod["region"], "eu-west", "valeur par défaut appliquée par schéma")
+
+# Surcharge par variable d'environnement
+systeme.definir_env("HX31TEST_PORT", "9090")
+variable cfg_env = configuration.charger(toml_tmp, {"profil": "production", "prefixe_env": "HX31TEST_", "schema": schema_cfg})
+tests.affirmer_egal(cfg_env["port"], 9090, "surcharge variable d'environnement HX31TEST_PORT=9090")
+
+# Validation négative (port hors bornes)
+variable bad_val = configuration.valider({"nom": "X", "port": 99999, "debug": faux}, schema_cfg)
+tests.affirmer(non bad_val["valide"], "validation échoue si port > 65535")
+tests.affirmer(longueur(bad_val["erreurs"]) >= 1, "erreurs de validation détaillées")
+
+fichiers.supprimer(toml_tmp)
+
+# --- 13. Module `serialisation` (JSON, TOML, binaire versionné HXB1 + CRC32) ---
+variable payload = {
+    "app": "HEXAL 3.1",
+    "version": 31,
+    "ratio": 0.75,
+    "actif": vrai,
+    "tags": ["natif", "francais", "ia"],
+    "meta": {"auteur": "Équipe HEXAL"}
+}
+
+variable j_txt = serialisation.vers_json(payload, vrai)
+variable j_back = serialisation.depuis_json(j_txt)
+tests.affirmer_egal(j_back["app"], "HEXAL 3.1", "aller-retour JSON")
+tests.affirmer_egal(j_back["version"], 31, "aller-retour JSON entier")
+
+variable t_txt = serialisation.vers_toml(payload)
+variable t_back = serialisation.depuis_toml(t_txt)
+tests.affirmer_egal(t_back["app"], "HEXAL 3.1", "aller-retour TOML")
+tests.affirmer_egal(t_back["meta"]["auteur"], "Équipe HEXAL", "aller-retour TOML imbriqué")
+
+variable bin_hex = serialisation.encoder_binaire(payload, 2)
+variable dec = serialisation.decoder_binaire(bin_hex, 1, 5)
+tests.affirmer_egal(dec["version"], 2, "HXB1 version conservée")
+tests.affirmer_egal(dec["valeur"]["app"], "HEXAL 3.1", "HXB1 aller-retour texte")
+tests.affirmer_egal(dec["valeur"]["tags"][2], "ia", "HXB1 aller-retour liste")
+
+# Détection d'altération CRC32 sur flux HXB1
+variable corrompu = bin_hex[0:longueur(bin_hex) - 2] + "ff"
+si corrompu == bin_hex alors
+    corrompu = bin_hex[0:longueur(bin_hex) - 2] + "00"
+fin
+variable crc_detecte = faux
+essayer
+    serialisation.decoder_binaire(corrompu, 1, 5)
+attraper e
+    crc_detecte = vrai
+fin
+tests.affirmer(crc_detecte, "CRC32 HXB1 détecte une altération")
+
+# Détection de version HXB1 incompatible
+variable ver_rejetee = faux
+essayer
+    serialisation.decoder_binaire(bin_hex, 3, 5)
+attraper e
+    ver_rejetee = vrai
+fin
+tests.affirmer(ver_rejetee, "version HXB1 hors plage refusée")
+
+# --- 8. Statistiques mémoire ARC en direct (`systeme.stats_memoire`) ---
+variable mem = systeme.stats_memoire()
+tests.affirmer(mem["allocations"] > 0, "stats_memoire allocations > 0")
+tests.affirmer(mem["liberations"] > 0, "stats_memoire liberations > 0")
+tests.affirmer(mem["pic_objets"] >= mem["objets_actifs"], "stats_memoire pic cohérent")
+
+afficher("TEST_22_HEXAL_31_ECOSYSTEME_OK")

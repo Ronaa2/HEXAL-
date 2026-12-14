@@ -1,6 +1,7 @@
 #include "runtime/hx_internal.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -11,8 +12,39 @@
 #include <sstream>
 
 // ============================================================================
-// ARC Memory Management
+// ARC Memory Management & Live Instrumentation (HEXAL 3.1.0)
 // ============================================================================
+
+static std::atomic<int64_t> g_hx_mem_allocs{0};
+static std::atomic<int64_t> g_hx_mem_frees{0};
+static std::atomic<int64_t> g_hx_mem_active{0};
+static std::atomic<int64_t> g_hx_mem_peak{0};
+
+void hx_mem_on_alloc() {
+    g_hx_mem_allocs.fetch_add(1, std::memory_order_relaxed);
+    int64_t cur = g_hx_mem_active.fetch_add(1, std::memory_order_relaxed) + 1;
+    int64_t prev = g_hx_mem_peak.load(std::memory_order_relaxed);
+    while (cur > prev && !g_hx_mem_peak.compare_exchange_weak(prev, cur, std::memory_order_relaxed)) {}
+}
+
+void hx_mem_on_free() {
+    g_hx_mem_frees.fetch_add(1, std::memory_order_relaxed);
+    g_hx_mem_active.fetch_sub(1, std::memory_order_relaxed);
+}
+
+void hx_mem_reset_stats() {
+    g_hx_mem_allocs.store(0, std::memory_order_relaxed);
+    g_hx_mem_frees.store(0, std::memory_order_relaxed);
+    g_hx_mem_active.store(0, std::memory_order_relaxed);
+    g_hx_mem_peak.store(0, std::memory_order_relaxed);
+}
+
+void hx_mem_get_stats(int64_t* allocs, int64_t* frees, int64_t* active, int64_t* peak) {
+    if (allocs) *allocs = g_hx_mem_allocs.load(std::memory_order_relaxed);
+    if (frees)  *frees  = g_hx_mem_frees.load(std::memory_order_relaxed);
+    if (active) *active = g_hx_mem_active.load(std::memory_order_relaxed);
+    if (peak)   *peak   = g_hx_mem_peak.load(std::memory_order_relaxed);
+}
 
 HxGuard::~HxGuard() { hx_release_val(v); }
 
@@ -1932,7 +1964,7 @@ static void rt_builtin_call(HxRuntimeAPI* rt, const char* name, const HxVal* arg
         hx_assign_out(out, hx_nul());
         return;
     }
-    if (fn == "attendre") {
+    if (fn == "attendre" || fn == "await") {
         if (argc < 1) { hx_raise(rt, "ErreurValeur", "attendre() attend 1 argument."); return; }
         if (args[0].kind == HX_TACHE) {
             auto* task = static_cast<HxTask*>(args[0].as.obj);
@@ -1953,11 +1985,167 @@ static void rt_builtin_call(HxRuntimeAPI* rt, const char* name, const HxVal* arg
         return;
     }
 
+    // Native Resultat<T, E> and Option<T> constructors (HEXAL 3.1.0)
+    if (fn == "Succes") {
+        if (argc != 1) { hx_raise(rt, "ErreurValeur", "Succes(valeur) attend exactement 1 argument."); return; }
+        rt_make_enum(rt, "Resultat", "Succes", args, 1, out);
+        return;
+    }
+    if (fn == "Echec") {
+        if (argc != 1) { hx_raise(rt, "ErreurValeur", "Echec(erreur) attend exactement 1 argument."); return; }
+        rt_make_enum(rt, "Resultat", "Echec", args, 1, out);
+        return;
+    }
+    if (fn == "Quelque") {
+        if (argc != 1) { hx_raise(rt, "ErreurValeur", "Quelque(valeur) attend exactement 1 argument."); return; }
+        rt_make_enum(rt, "Option", "Quelque", args, 1, out);
+        return;
+    }
+    if (fn == "Aucun") {
+        rt_make_enum(rt, "Option", "Aucun", nullptr, 0, out);
+        return;
+    }
+    if (fn == "__ns_Resultat") {
+        auto* ns = new HxObject("Resultat", true);
+        ns->fields["Succes"] = hx_native_fn_new("Resultat.Succes", [](HxRuntimeAPI* crt, const HxVal* a, int64_t n, HxVal* o) {
+            if (n != 1) { hx_raise(crt, "ErreurValeur", "Resultat.Succes(valeur) attend 1 argument."); return; }
+            rt_make_enum(crt, "Resultat", "Succes", a, 1, o);
+        });
+        ns->fields["Echec"] = hx_native_fn_new("Resultat.Echec", [](HxRuntimeAPI* crt, const HxVal* a, int64_t n, HxVal* o) {
+            if (n != 1) { hx_raise(crt, "ErreurValeur", "Resultat.Echec(erreur) attend 1 argument."); return; }
+            rt_make_enum(crt, "Resultat", "Echec", a, 1, o);
+        });
+        hx_assign_out(out, hx_make_obj_val(ns));
+        return;
+    }
+    if (fn == "__ns_Option") {
+        auto* ns = new HxObject("Option", true);
+        ns->fields["Quelque"] = hx_native_fn_new("Option.Quelque", [](HxRuntimeAPI* crt, const HxVal* a, int64_t n, HxVal* o) {
+            if (n != 1) { hx_raise(crt, "ErreurValeur", "Option.Quelque(valeur) attend 1 argument."); return; }
+            rt_make_enum(crt, "Option", "Quelque", a, 1, o);
+        });
+        HxVal auc = hx_nul();
+        rt_make_enum(rt, "Option", "Aucun", nullptr, 0, &auc);
+        ns->fields["Aucun"] = auc;
+        hx_assign_out(out, hx_make_obj_val(ns));
+        return;
+    }
+
+    // Pattern matching runtime helpers (`selon` / `cas` HEXAL 3.1.0)
+    if (fn == "__motif_variante") {
+        if (argc < 4) { hx_assign_out(out, hx_bool(false)); return; }
+        const HxVal& subj = args[0];
+        std::string en = hx_val_to_string(args[1]);
+        std::string vn = hx_val_to_string(args[2]);
+        int64_t reqArity = -1;
+        hx_val_as_int(args[3], reqArity);
+        if (subj.kind == HX_ENUM && subj.as.obj) {
+            auto* ev = static_cast<HxEnumVal*>(subj.as.obj);
+            if (!en.empty() && ev->enum_name != en) { hx_assign_out(out, hx_bool(false)); return; }
+            bool vMatch = (ev->variant_name == vn) ||
+                          (vn == "Erreur" && ev->enum_name == "Resultat" && ev->variant_name == "Echec");
+            if (!vMatch) { hx_assign_out(out, hx_bool(false)); return; }
+            if (reqArity >= 0 && static_cast<int64_t>(ev->payload.size()) != reqArity) {
+                hx_assign_out(out, hx_bool(false)); return;
+            }
+            hx_assign_out(out, hx_bool(true));
+            return;
+        }
+        if (subj.kind == HX_ERREUR && subj.as.obj && en.empty()) {
+            auto* er = static_cast<HxError*>(subj.as.obj);
+            if (vn == "Erreur" || vn == er->err_type) {
+                hx_assign_out(out, hx_bool(reqArity < 0 || reqArity == 1));
+                return;
+            }
+        }
+        hx_assign_out(out, hx_bool(false));
+        return;
+    }
+    if (fn == "__motif_champ") {
+        if (argc < 2) { hx_assign_out(out, hx_nul()); return; }
+        const HxVal& subj = args[0];
+        int64_t idx = 0; hx_val_as_int(args[1], idx);
+        if (subj.kind == HX_ENUM && subj.as.obj) {
+            auto* ev = static_cast<HxEnumVal*>(subj.as.obj);
+            if (idx >= 0 && static_cast<size_t>(idx) < ev->payload.size()) {
+                HxVal v = ev->payload[static_cast<size_t>(idx)];
+                hx_retain_val(v);
+                hx_assign_out(out, v);
+                return;
+            }
+        }
+        if (subj.kind == HX_ERREUR && subj.as.obj && idx == 0) {
+            hx_assign_out(out, hx_str_new(static_cast<HxError*>(subj.as.obj)->message));
+            return;
+        }
+        hx_assign_out(out, hx_nul());
+        return;
+    }
+    if (fn == "__motif_tuple") {
+        if (argc < 2) { hx_assign_out(out, hx_bool(false)); return; }
+        int64_t arity = 0; hx_val_as_int(args[1], arity);
+        if (args[0].kind == HX_TUPLE && args[0].as.obj) {
+            hx_assign_out(out, hx_bool(static_cast<int64_t>(static_cast<HxTuple*>(args[0].as.obj)->items.size()) == arity));
+            return;
+        }
+        if (args[0].kind == HX_LISTE && args[0].as.obj) {
+            hx_assign_out(out, hx_bool(static_cast<int64_t>(static_cast<HxList*>(args[0].as.obj)->items.size()) == arity));
+            return;
+        }
+        hx_assign_out(out, hx_bool(false));
+        return;
+    }
+    if (fn == "__fermer_ressource") {
+        if (argc < 1) { hx_assign_out(out, hx_nul()); return; }
+        const HxVal& v = args[0];
+        if (v.kind == HX_CANAL && v.as.obj) {
+            auto* ch = static_cast<HxChannelObj*>(v.as.obj);
+            { std::lock_guard<std::mutex> lk(ch->mtx); ch->closed = true; }
+            ch->cv.notify_all();
+            ch->cv_not_full.notify_all();
+        } else if (v.kind == HX_HANDLE && v.as.obj) {
+            auto* h = static_cast<HxHandleObj*>(v.as.obj);
+            if (h->on_method) {
+                HxVal tmp = hx_nul();
+                h->on_method(rt, h->native_ptr, h->type_tag.c_str(), "fermer", nullptr, 0, &tmp);
+                hx_release_val(tmp);
+                if (rt->has_exception) rt->clear_exc(rt);
+            }
+        } else if (v.kind == HX_OBJET && v.as.obj) {
+            auto* o = static_cast<HxObject*>(v.as.obj);
+            bool hasFermer = o->fields.count("fermer") > 0;
+            if (!hasFermer && !o->is_module) {
+                HxVal mfn = hx_nul();
+                auto* gs = hx_gs(rt);
+                std::lock_guard<std::mutex> lk(gs->mtx);
+                hasFermer = lookup_class_method(gs, o->class_name, "fermer", mfn);
+                hx_release_val(mfn);
+            }
+            if (hasFermer) {
+                HxVal tmp = hx_nul();
+                rt->method_call(rt, &v, "fermer", nullptr, 0, &tmp);
+                hx_release_val(tmp);
+            }
+        } else if (v.kind == HX_SERVEUR && v.as.obj) {
+            HxVal mod = hx_nul(), tmp = hx_nul();
+            rt->get_stdlib(rt, "reseau", &mod);
+            if (!rt->has_exception) {
+                rt->method_call(rt, &mod, "fermer_serveur", &v, 1, &tmp);
+            }
+            hx_release_val(mod); hx_release_val(tmp);
+            if (rt->has_exception) rt->clear_exc(rt);
+        }
+        hx_assign_out(out, hx_nul());
+        return;
+    }
+
     // Built-in Error constructors
     if (fn == "Erreur" || fn == "ErreurType" || fn == "ErreurValeur" || fn == "ErreurIndice" ||
         fn == "ErreurCle" || fn == "ErreurDivisionZero" || fn == "ErreurFichier" ||
         fn == "ErreurReseau" || fn == "ErreurSysteme" || fn == "ErreurFormat" ||
-        fn == "ErreurAssertion" || fn == "ErreurAttribut") {
+        fn == "ErreurAssertion" || fn == "ErreurAttribut" ||
+        fn == "ErreurConfiguration" || fn == "ErreurSerialisation" ||
+        fn == "ErreurCanal" || fn == "ErreurDelai" || fn == "ErreurEtat") {
         std::string msg = argc >= 1 ? hx_val_to_string(args[0]) : "";
         rt_make_error(rt, fn.c_str(), msg.c_str(), out);
         return;
@@ -2393,8 +2581,210 @@ bool hx_dispatch_builtin_method(HxRuntimeAPI* rt, const HxVal* obj, const char* 
         }
     }
 
+    if (obj->kind == HX_ENUM && obj->as.obj) {
+        auto* e = static_cast<HxEnumVal*>(obj->as.obj);
+        bool isOk = (e->enum_name == "Resultat" && e->variant_name == "Succes");
+        bool isErr = (e->enum_name == "Resultat" && (e->variant_name == "Echec" || e->variant_name == "Erreur"));
+        bool isSome = (e->enum_name == "Option" && e->variant_name == "Quelque");
+        bool isNone = (e->enum_name == "Option" && e->variant_name == "Aucun");
+
+        if (m == "est_succes") { hx_assign_out(out, hx_bool(isOk)); return true; }
+        if (m == "est_echec" || m == "est_erreur") { hx_assign_out(out, hx_bool(isErr)); return true; }
+        if (m == "est_quelque") { hx_assign_out(out, hx_bool(isSome)); return true; }
+        if (m == "est_aucun") { hx_assign_out(out, hx_bool(isNone)); return true; }
+        if (m == "deballer") {
+            if ((isOk || isSome) && !e->payload.empty()) {
+                HxVal v = e->payload[0]; hx_retain_val(v); hx_assign_out(out, v);
+                return true;
+            }
+            if (isErr && !e->payload.empty()) {
+                hx_raise(rt, "ErreurValeur", "Impossible de déballer un Echec : " + hx_val_to_string(e->payload[0]));
+            } else {
+                hx_raise(rt, "ErreurValeur", "Impossible de déballer une valeur absente (" + e->enum_name + "." + e->variant_name + ").");
+            }
+            return true;
+        }
+        if (m == "attendre_valeur") {
+            if ((isOk || isSome) && !e->payload.empty()) {
+                HxVal v = e->payload[0]; hx_retain_val(v); hx_assign_out(out, v);
+                return true;
+            }
+            std::string msg = argc >= 1 ? hx_val_to_string(args[0]) : "Valeur attendue mais absente.";
+            hx_raise(rt, "ErreurValeur", msg);
+            return true;
+        }
+        if (m == "deballer_ou") {
+            if (argc < 1) { hx_raise(rt, "ErreurValeur", "deballer_ou(defaut) attend 1 argument."); return true; }
+            if ((isOk || isSome) && !e->payload.empty()) {
+                HxVal v = e->payload[0]; hx_retain_val(v); hx_assign_out(out, v);
+            } else {
+                HxVal v = args[0]; hx_retain_val(v); hx_assign_out(out, v);
+            }
+            return true;
+        }
+        if (m == "deballer_ou_calculer") {
+            if (argc < 1 || args[0].kind != HX_FONCTION) { hx_raise(rt, "ErreurType", "deballer_ou_calculer() attend une fonction."); return true; }
+            if ((isOk || isSome) && !e->payload.empty()) {
+                HxVal v = e->payload[0]; hx_retain_val(v); hx_assign_out(out, v);
+            } else {
+                rt_call_val(rt, &args[0], nullptr, 0, out);
+            }
+            return true;
+        }
+        if (m == "deballer_erreur") {
+            if (isErr && !e->payload.empty()) {
+                HxVal v = e->payload[0]; hx_retain_val(v); hx_assign_out(out, v);
+                return true;
+            }
+            hx_raise(rt, "ErreurValeur", "deballer_erreur() appelé sur une valeur qui n'est pas un Echec.");
+            return true;
+        }
+        if (m == "transformer") {
+            if (argc < 1 || args[0].kind != HX_FONCTION) { hx_raise(rt, "ErreurType", "transformer() attend une fonction."); return true; }
+            if ((isOk || isSome) && !e->payload.empty()) {
+                HxVal mapped = hx_nul();
+                rt_call_val(rt, &args[0], &e->payload[0], 1, &mapped);
+                if (rt->has_exception) { hx_release_val(mapped); return true; }
+                rt_make_enum(rt, e->enum_name.c_str(), e->variant_name.c_str(), &mapped, 1, out);
+                hx_release_val(mapped);
+                return true;
+            }
+            HxVal selfCopy = *obj; hx_retain_val(selfCopy); hx_assign_out(out, selfCopy);
+            return true;
+        }
+        if (m == "transformer_erreur") {
+            if (argc < 1 || args[0].kind != HX_FONCTION) { hx_raise(rt, "ErreurType", "transformer_erreur() attend une fonction."); return true; }
+            if (isErr && !e->payload.empty()) {
+                HxVal mapped = hx_nul();
+                rt_call_val(rt, &args[0], &e->payload[0], 1, &mapped);
+                if (rt->has_exception) { hx_release_val(mapped); return true; }
+                rt_make_enum(rt, "Resultat", "Echec", &mapped, 1, out);
+                hx_release_val(mapped);
+                return true;
+            }
+            HxVal selfCopy = *obj; hx_retain_val(selfCopy); hx_assign_out(out, selfCopy);
+            return true;
+        }
+        if (m == "et_puis") {
+            if (argc < 1 || args[0].kind != HX_FONCTION) { hx_raise(rt, "ErreurType", "et_puis() attend une fonction."); return true; }
+            if ((isOk || isSome) && !e->payload.empty()) {
+                rt_call_val(rt, &args[0], &e->payload[0], 1, out);
+                return true;
+            }
+            HxVal selfCopy = *obj; hx_retain_val(selfCopy); hx_assign_out(out, selfCopy);
+            return true;
+        }
+    }
+
+    if (obj->kind == HX_CANAL && obj->as.obj) {
+        auto* ch = static_cast<HxChannelObj*>(obj->as.obj);
+        if (m == "envoyer") {
+            if (argc < 1) { hx_raise(rt, "ErreurValeur", "canal.envoyer(valeur) attend 1 argument."); return true; }
+            std::unique_lock<std::mutex> lk(ch->mtx);
+            if (ch->closed) { hx_raise(rt, "ErreurCanal", "Impossible d'envoyer une valeur dans un canal fermé."); return true; }
+            if (ch->capacity > 0) {
+                ch->cv_not_full.wait(lk, [&] { return ch->queue.size() < ch->capacity || ch->closed; });
+                if (ch->closed) { hx_raise(rt, "ErreurCanal", "Le canal a été fermé pendant l'attente d'envoi."); return true; }
+            }
+            HxVal v = args[0]; hx_retain_val(v); ch->queue.push_back(v);
+            lk.unlock();
+            ch->cv.notify_one();
+            hx_assign_out(out, hx_nul());
+            return true;
+        }
+        if (m == "essayer_envoyer") {
+            if (argc < 1) { hx_raise(rt, "ErreurValeur", "canal.essayer_envoyer(valeur) attend 1 argument."); return true; }
+            std::unique_lock<std::mutex> lk(ch->mtx);
+            if (ch->closed || (ch->capacity > 0 && ch->queue.size() >= ch->capacity)) {
+                hx_assign_out(out, hx_bool(false));
+                return true;
+            }
+            HxVal v = args[0]; hx_retain_val(v); ch->queue.push_back(v);
+            lk.unlock();
+            ch->cv.notify_one();
+            hx_assign_out(out, hx_bool(true));
+            return true;
+        }
+        if (m == "recevoir") {
+            std::unique_lock<std::mutex> lk(ch->mtx);
+            ch->cv.wait(lk, [&] { return !ch->queue.empty() || ch->closed; });
+            if (ch->queue.empty()) { hx_assign_out(out, hx_nul()); return true; }
+            HxVal v = ch->queue.front();
+            ch->queue.pop_front();
+            lk.unlock();
+            ch->cv_not_full.notify_one();
+            hx_assign_out(out, v);
+            return true;
+        }
+        if (m == "essayer_recevoir") {
+            std::unique_lock<std::mutex> lk(ch->mtx);
+            if (ch->queue.empty()) {
+                rt_make_enum(rt, "Option", "Aucun", nullptr, 0, out);
+                return true;
+            }
+            HxVal v = ch->queue.front();
+            ch->queue.pop_front();
+            lk.unlock();
+            ch->cv_not_full.notify_one();
+            rt_make_enum(rt, "Option", "Quelque", &v, 1, out);
+            hx_release_val(v);
+            return true;
+        }
+        if (m == "recevoir_delai") {
+            int64_t ms = argc >= 1 ? rt_to_i64(rt, &args[0]) : 0;
+            std::unique_lock<std::mutex> lk(ch->mtx);
+            bool ready = ch->cv.wait_for(lk, std::chrono::milliseconds(ms), [&] { return !ch->queue.empty() || ch->closed; });
+            if (!ready || ch->queue.empty()) {
+                rt_make_enum(rt, "Option", "Aucun", nullptr, 0, out);
+                return true;
+            }
+            HxVal v = ch->queue.front();
+            ch->queue.pop_front();
+            lk.unlock();
+            ch->cv_not_full.notify_one();
+            rt_make_enum(rt, "Option", "Quelque", &v, 1, out);
+            hx_release_val(v);
+            return true;
+        }
+        if (m == "fermer") {
+            { std::lock_guard<std::mutex> lk(ch->mtx); ch->closed = true; }
+            ch->cv.notify_all();
+            ch->cv_not_full.notify_all();
+            hx_assign_out(out, hx_nul());
+            return true;
+        }
+        if (m == "est_ferme") {
+            std::lock_guard<std::mutex> lk(ch->mtx);
+            hx_assign_out(out, hx_bool(ch->closed));
+            return true;
+        }
+        if (m == "taille") {
+            std::lock_guard<std::mutex> lk(ch->mtx);
+            hx_assign_out(out, hx_int(static_cast<int64_t>(ch->queue.size())));
+            return true;
+        }
+        if (m == "capacite") {
+            hx_assign_out(out, hx_int(static_cast<int64_t>(ch->capacity)));
+            return true;
+        }
+        if (m == "est_vide") {
+            std::lock_guard<std::mutex> lk(ch->mtx);
+            hx_assign_out(out, hx_bool(ch->queue.empty()));
+            return true;
+        }
+    }
+
     if (obj->kind == HX_TACHE) {
         auto* task = static_cast<HxTask*>(obj->as.obj);
+        if (m == "attendre_delai") {
+            int64_t ms = argc >= 1 ? rt_to_i64(rt, &args[0]) : 0;
+            std::unique_lock<std::mutex> lk(task->mtx);
+            bool done = task->cv.wait_for(lk, std::chrono::milliseconds(ms), [&]() { return task->finished; });
+            if (!done) { hx_assign_out(out, hx_nul()); return true; }
+            if (task->had_error) { rt->throw_val(rt, &task->error); return true; }
+            HxVal r = task->result; hx_retain_val(r); hx_assign_out(out, r);
+            return true;
+        }
         if (m == "est_terminee") {
             std::lock_guard<std::mutex> lk(task->mtx);
             hx_assign_out(out, hx_bool(task->finished));
@@ -2484,6 +2874,9 @@ static void rt_get_stdlib(HxRuntimeAPI* rt, const char* mod_name, HxVal* out) {
     else if (mn == "auth") mod = hx_build_mod_auth(rt);
     else if (mn == "xml") mod = hx_build_mod_xml(rt);
     else if (mn == "ia") mod = hx_build_mod_ia(rt);
+    else if (mn == "evenements") mod = hx_build_mod_evenements(rt);
+    else if (mn == "configuration") mod = hx_build_mod_configuration(rt);
+    else if (mn == "serialisation") mod = hx_build_mod_serialisation(rt);
     else if (hx_try_load_extension_module(rt, mn, mod)) {
         // Loaded dynamically from hexal_qt6.dll or registered native extension!
     } else if (mn == "presse_papiers") {

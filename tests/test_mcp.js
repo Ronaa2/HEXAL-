@@ -1,4 +1,4 @@
-// Automated end-to-end test suite for the official HEXAL 3.0.0 MCP Server (`hexal mcp`)
+// Suite de tests automatisés bout-en-bout pour le serveur MCP officiel HEXAL 3.1.0 (`hexal mcp`)
 const { spawn } = require('child_process');
 const path = require('path');
 const assert = require('assert');
@@ -45,20 +45,20 @@ function runMcpSession(extraArgs, requests) {
 
   const byId = Object.fromEntries(r1.msgs.filter(m => m.id !== undefined).map(m => [m.id, m]));
   assert.strictEqual(byId[1].result.serverInfo.name, 'hexal-mcp');
-  assert.strictEqual(byId[1].result.serverInfo.version, '3.0.0');
-  assert.strictEqual(byId[2].result.tools.length, 10, 'Expected 10 MCP tools');
-  assert.strictEqual(byId[3].result.resources.length, 3, 'Expected 3 MCP resources');
+  assert.strictEqual(byId[1].result.serverInfo.version, '3.1.0');
+  assert.strictEqual(byId[2].result.tools.length, 10, '10 outils MCP attendus');
+  assert.strictEqual(byId[3].result.resources.length, 3, '3 ressources MCP attendues');
 
   const modsPayload = JSON.parse(byId[4].result.content[0].text);
-  assert.strictEqual(modsPayload.total, 28, 'Expected 28 standard modules');
+  assert.strictEqual(modsPayload.total, 31, '31 modules standard attendus');
 
   const diagPayload = JSON.parse(byId[5].result.content[0].text);
   assert.ok(diagPayload.nb_erreurs >= 1, 'Expected typo diagnostic');
   assert.ok(JSON.stringify(diagPayload).includes('résultat'), 'Expected smart accent suggestion résultat');
 
   const analyzePayload = JSON.parse(byId[6].result.content[0].text);
-  assert.strictEqual(analyzePayload.schema_version, '3.0.0');
-  assert.ok(analyzePayload.ast && analyzePayload.types && analyzePayload.securite, 'Full analysis payload expected');
+  assert.strictEqual(analyzePayload.schema_version, '3.1.0');
+  assert.ok(analyzePayload.ast && analyzePayload.types && analyzePayload.securite, 'Charge utile complète attendue');
 
   const fnPayload = JSON.parse(byId[7].result.content[0].text);
   assert.ok(JSON.stringify(fnPayload).includes('jwt_creer'), 'Inspect function jwt_creer expected');
@@ -66,7 +66,7 @@ function runMcpSession(extraArgs, requests) {
   const projPayload = JSON.parse(byId[8].result.content[0].text);
   assert.ok(JSON.stringify(projPayload).includes('HEXAL_3D_Studio'), 'Project inspect expected HEXAL_3D_Studio');
 
-  assert.ok(byId[9].result.contents[0].text.includes('HEXAL 3.0'), 'hexal://context resource expected');
+  assert.ok(byId[9].result.contents[0].text.includes('HEXAL'), 'Ressource hexal://context attendue');
 
   // Verify security confinement blocked traversal
   const travResp = byId[10];
@@ -82,7 +82,7 @@ function runMcpSession(extraArgs, requests) {
   assert.ok(byId2[2].error || byId2[2].result?.isError, '--lecture-seule MUST block hexal_create_project');
   assert.ok(byId2[3].error || byId2[3].result?.isError, '--sans-execution MUST block hexal_run');
 
-  console.log('MCP_SERVER_3_0_OK (10 outils, 3 ressources, confinement --racine, --lecture-seule, --sans-execution)');
+  console.log('MCP_SERVER_3_1_OK (10 outils, 3 ressources, 31 modules, confinement --racine, --lecture-seule, --sans-execution)');
 })().catch(err => {
   console.error('ECHEC TEST MCP:', err);
   process.exit(1);

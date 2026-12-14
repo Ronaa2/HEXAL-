@@ -1,8 +1,8 @@
 {
   "name": "hexal-language",
-  "displayName": "HEXAL — Langage de programmation français (3.0)",
-  "description": "Environnement complet pour HEXAL 3.0.0 : LSP natif, débogueur DAP, serveur MCP pour IA, diagnostics multilingues intelligents, analyseur de sécurité, aperçu graphique Qt 6 & 3D OpenGL, coloration syntaxique et compilation native x86-64.",
-  "version": "3.0.0",
+  "displayName": "HEXAL — Langage de programmation français (3.1)",
+  "description": "Environnement complet pour HEXAL 3.1.0 : LSP natif, débogueur DAP, serveur MCP pour IA, diagnostics français intelligents, pattern matching, Resultat/Option, macros, couverture de tests, Qt 6, 3D OpenGL et compilation native x86-64.",
+  "version": "3.1.0",
   "publisher": "hexal-project",
   "engines": {
     "vscode": "^1.85.0"
@@ -58,7 +58,7 @@
     "debuggers": [
       {
         "type": "hexal",
-        "label": "Débogueur HEXAL 3.0 (DAP)",
+        "label": "Débogueur HEXAL 3.1 (DAP)",
         "languages": ["hexal"],
         "configurationAttributes": {
           "launch": {

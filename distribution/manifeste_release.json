@@ -1,0 +1,28 @@
+﻿{
+    "artefacts":  [
+                      {
+                          "manifeste_uac":  "asInvoker",
+                          "sha256":  "af908da8d9f97205843f08b3fbf21484ddaf53c63a67e13291c8fa584ade1105",
+                          "plateforme":  "windows-x86_64",
+                          "octets":  31896156,
+                          "fichier":  "windows/HEXAL-3.1.0-Setup.exe",
+                          "droits_admin_requis":  false
+                      },
+                      {
+                          "construit_par_ci":  true,
+                          "plateforme":  "linux-x86_64",
+                          "fichier":  "GitHub Actions / Release (hexal_3.1.0_amd64.deb)"
+                      },
+                      {
+                          "construit_par_ci":  true,
+                          "plateforme":  "macos-arm64",
+                          "fichier":  "GitHub Actions / Release (HEXAL-3.1.0-macos-arm64.dmg)"
+                      }
+                  ],
+    "version":  "3.1.0",
+    "schema_version":  "3.1.0",
+    "date_publication":  "2026-12-14",
+    "authenticode_signe":  false,
+    "editeur":  "Projet HEXAL",
+    "note_signature":  "Distribution communautaire non signée — vérifiez le SHA-256 ; voir docs/securite/signature-smartscreen.md"
+}

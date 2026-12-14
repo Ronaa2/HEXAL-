@@ -270,8 +270,27 @@ struct PourCompteurStmt : Stmt {
     std::vector<StmtPtr> corps;
 };
 
+enum class CasPatternKind {
+    Valeur,    // expression literal or value equality (`cas 1`, `cas "a"`)
+    Variante,  // `cas Succes(v)`, `cas Echec(e)`, `cas Forme.Cercle(r)`, `cas Aucun`
+    Tuple,     // `cas (a, b)`
+    Joker      // `cas _`
+};
+
+struct CasPattern {
+    CasPatternKind kind = CasPatternKind::Valeur;
+    ExprPtr expr;                        // for Valeur
+    std::string enumNom;                 // optional enum qualifier (e.g. "Forme")
+    std::string varianteNom;             // variant name (e.g. "Succes", "Cercle")
+    std::vector<std::string> bindings;   // destructured variable names ("_" ignored)
+    bool aParentheses = false;           // true if written with `(...)`
+    SourceLoc loc;
+};
+
 struct SelonCas {
-    std::vector<ExprPtr> motifs;
+    std::vector<ExprPtr> motifs;         // kept for legacy simple motifs / AST compat
+    std::vector<CasPattern> motifsAvances;
+    ExprPtr garde;                       // optional `si <condition>` guard
     std::vector<StmtPtr> corps;
     SourceLoc loc;
 };
@@ -280,6 +299,32 @@ struct SelonStmt : Stmt {
     ExprPtr sujet;
     std::vector<SelonCas> cas;
     std::vector<StmtPtr> defautCorps;
+};
+
+// Controlled compile-time macro declaration (HEXAL 3.1.0)
+struct MacroDeclStmt : Stmt {
+    std::string nom;
+    std::vector<std::string> params;
+    ExprPtr exprCorps;                   // `macro nom(a) => expr`
+    std::vector<StmtPtr> blocCorps;      // `macro nom(a) ... fin`
+};
+
+// Native language test block & verification (HEXAL 3.1.0)
+struct TesterStmt : Stmt {
+    std::string nom;
+    std::vector<StmtPtr> corps;
+};
+
+struct VerifierStmt : Stmt {
+    ExprPtr condition;
+    ExprPtr message; // optional
+};
+
+// Deterministic resource management block (HEXAL 3.1.0): `avec expr comme nom faire ... fin`
+struct AvecStmt : Stmt {
+    ExprPtr ressource;
+    std::string variable;
+    std::vector<StmtPtr> corps;
 };
 
 struct ArreterStmt : Stmt {};

@@ -855,6 +855,17 @@ HxVal hx_build_mod_systeme(HxRuntimeAPI*) {
         if (ec) { hx_raise(rt, "ErreurSysteme", "Impossible de modifier les permissions : " + ec.message()); return; }
         hx_assign_out(out, hx_bool(true));
     });
+    add_fn(m, "stats_memoire", [](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
+        int64_t allocs = 0, frees = 0, active = 0, peak = 0;
+        hx_mem_get_stats(&allocs, &frees, &active, &peak);
+        auto* d = new HxDict();
+        auto put = [&](const char* k, int64_t v) { HxVal kv = hx_str_new(k); HxVal vv = hx_int(v); hx_dict_set(d, kv, vv); hx_release_val(kv); };
+        put("allocations", allocs);
+        put("liberations", frees);
+        put("objets_actifs", active);
+        put("pic_objets", peak);
+        hx_assign_out(out, hx_make_obj_val(d));
+    });
     return hx_make_obj_val(m);
 }
 

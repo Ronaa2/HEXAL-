@@ -1,4 +1,5 @@
 #include "ai/ai_export.hpp"
+#include "ai/ecosystem_tools.hpp"
 #include "ai/security_analyzer.hpp"
 #include "backend/elf_emitter.hpp"
 #include "backend/macho_emitter.hpp"
@@ -10,12 +11,15 @@
 #include "ir/ir_vm.hpp"
 #include "lexer/lexer.hpp"
 #include "parser/formatter.hpp"
+#include "parser/macro_expander.hpp"
 #include "parser/parser.hpp"
 #include "sema/modules.hpp"
 #include "sema/sema.hpp"
 
 #include <cassert>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -303,9 +307,9 @@ static void testHexal2Features() {
         CHECK(st.simplifiedOps >= 1, "HEXAL 2.0 Optimizer: fusion peephole NOT + branchement");
     }
 
-    // 5. All 28 standard modules registered (23 from 2.0 + 5 new in 3.0)
+    // 5. All 31 standard modules registered (28 from 3.0 + 3 new in 3.1)
     {
-        CHECK(ModuleResolver::modulesStandards().size() == 28, "HEXAL 3.0: 28 modules standard enregistrés");
+        CHECK(ModuleResolver::modulesStandards().size() == 31, "HEXAL 3.1: 31 modules standard enregistrés");
         CHECK(ModuleResolver::estModuleStandard("interface"), "Module standard: interface");
         CHECK(ModuleResolver::estModuleStandard("base_de_donnees"), "Module standard: base_de_donnees");
         CHECK(ModuleResolver::estModuleStandard("graphique"), "Module standard: graphique");
@@ -315,6 +319,9 @@ static void testHexal2Features() {
         CHECK(ModuleResolver::estModuleStandard("xml"), "Module standard 3.0: xml");
         CHECK(ModuleResolver::estModuleStandard("ia"), "Module standard 3.0: ia");
         CHECK(ModuleResolver::estModuleStandard("graphique3d"), "Module standard 3.0: graphique3d");
+        CHECK(ModuleResolver::estModuleStandard("evenements"), "Module standard 3.1: evenements");
+        CHECK(ModuleResolver::estModuleStandard("configuration"), "Module standard 3.1: configuration");
+        CHECK(ModuleResolver::estModuleStandard("serialisation"), "Module standard 3.1: serialisation");
     }
 
     // 6. Formatter 2.0: asynchrone fonction + interface.lancer()
@@ -428,7 +435,7 @@ static void testHexal3Features() {
         CHECK(rep.aRisquesCritiquesOuHauts(), "HEXAL 3.0 Sécurité: détection risques critiques/hauts");
     }
 
-    // 5. AI Machine-Readable JSON Exporters (schema_version 3.0.0)
+    // 5. AI Machine-Readable JSON Exporters (schema_version 3.1.0)
     {
         std::string src = "fonction double_n(x: entier) -> entier\n    retourner x * 2\nfin\n";
         DiagnosticList pd;
@@ -440,9 +447,188 @@ static void testHexal3Features() {
         std::string astJ = exporterAstJson(lm.ast);
         std::string typJ = exporterTypesJson(sr);
         std::string docJ = exporterDocumentationJson();
-        CHECK(astJ.find("\"schema_version\":\"3.0.0\"") != std::string::npos && astJ.find("double_n") != std::string::npos, "HEXAL 3.0 AI: exporterAstJson");
-        CHECK(typJ.find("double_n") != std::string::npos, "HEXAL 3.0 AI: exporterTypesJson");
-        CHECK(docJ.find("\"nb_modules_standard\":28") != std::string::npos && docJ.find("graphique3d") != std::string::npos, "HEXAL 3.0 AI: exporterDocumentationJson (28 modules)");
+        CHECK(astJ.find("\"schema_version\":\"3.1.0\"") != std::string::npos && astJ.find("double_n") != std::string::npos, "HEXAL 3.1 AI: exporterAstJson");
+        CHECK(typJ.find("double_n") != std::string::npos, "HEXAL 3.1 AI: exporterTypesJson");
+        CHECK(docJ.find("\"nb_modules_standard\":31") != std::string::npos && docJ.find("evenements") != std::string::npos && docJ.find("serialisation") != std::string::npos, "HEXAL 3.1 AI: exporterDocumentationJson (31 modules)");
+    }
+}
+
+static void testHexal31Features() {
+    // 1. Controlled compile-time macros: expression, block, recursion limit (E2015), arity (E2016)
+    {
+        std::string src =
+            "macro carre(x) => (x) * (x)\n"
+            "macro repeter_deux_fois(cible)\n"
+            "    cible += 1\n"
+            "    cible += 1\n"
+            "fin\n"
+            "variable a = carre(6)\n"
+            "variable c = 0\n"
+            "repeter_deux_fois(c)\n";
+        DiagnosticList pd;
+        Lexer lex(src, "macro_ok.hex");
+        Parser p(lex.analyser(&pd), "macro_ok.hex", &pd);
+        auto ast = p.analyser();
+        MacroExpander::etendre(ast, pd);
+        CHECK(!pd.contientErreurs(), "HEXAL 3.1 Macros: expansion expression + bloc sans erreur");
+        IRBuilder b;
+        IRModule ir = b.construireProgramme(ast);
+        IRVirtualMachine vm(ir);
+        CHECK(vm.executer() == 0, "HEXAL 3.1 Macros: exécution VM OK");
+    }
+    {
+        std::string badRec = "macro boucle(x) => boucle(x)\nvariable a = boucle(1)\n";
+        DiagnosticList pd;
+        Lexer lex(badRec, "macro_rec.hex");
+        Parser p(lex.analyser(&pd), "macro_rec.hex", &pd);
+        auto ast = p.analyser();
+        MacroExpander::etendre(ast, pd);
+        bool hasE2015 = false;
+        for (const auto& d : pd.tous()) if (d.code == "E2015") hasE2015 = true;
+        CHECK(hasE2015, "HEXAL 3.1 Macros: détection récursion infinie E2015");
+    }
+    {
+        std::string badArity = "macro add2(a, b) => a + b\nvariable x = add2(1)\n";
+        DiagnosticList pd;
+        Lexer lex(badArity, "macro_arity.hex");
+        Parser p(lex.analyser(&pd), "macro_arity.hex", &pd);
+        auto ast = p.analyser();
+        MacroExpander::etendre(ast, pd);
+        bool hasE2016 = false;
+        for (const auto& d : pd.tous()) if (d.code == "E2016") hasE2016 = true;
+        CHECK(hasE2016, "HEXAL 3.1 Macros: détection arité invalide E2016");
+    }
+
+    // 2. Advanced pattern matching exhaustiveness warning (W3104) & Resultat/Option
+    {
+        std::string src =
+            "fonction verifier_res(r: Resultat<entier, texte>) -> entier\n"
+            "    selon r\n"
+            "        cas Succes(v)\n"
+            "            retourner v\n"
+            "    fin\n"
+            "    retourner 0\n"
+            "fin\n";
+        DiagnosticList pd;
+        auto sr = checkSource(src, pd);
+        bool hasW3104 = false;
+        for (const auto& d : sr.diags.tous()) if (d.code == "W3104") hasW3104 = true;
+        CHECK(hasW3104, "HEXAL 3.1 Sema: W3104 selon non exhaustif sur Resultat (Echec manquant)");
+    }
+
+    // 3. Advanced Static Analysis: W3105 (unclosed resource), W3106 (dead code), W3107 (unused import), W3108 (concurrency), O3101 (loop concat)
+    {
+        std::string src =
+            "importer math\n"
+            "importer base_de_donnees\n"
+            "importer concurrence\n"
+            "variable compteur_global = 0\n"
+            "fonction demo() -> entier\n"
+            "    variable bd = base_de_donnees.ouvrir(\":memory:\")\n"
+            "    variable s = \"\"\n"
+            "    pour i de 0 a 5 faire\n"
+            "        s += \"a\"\n"
+            "    fin\n"
+            "    concurrence.lancer(fonction()\n"
+            "        compteur_global = 1\n"
+            "    fin)\n"
+            "    retourner 1\n"
+            "    variable mort = 99\n"
+            "fin\n";
+        DiagnosticList pd;
+        auto sr = checkSource(src, pd);
+        auto has = [&](const std::string& c) {
+            for (const auto& d : sr.diags.tous()) if (d.code == c) return true;
+            return false;
+        };
+        CHECK(has("W3105"), "HEXAL 3.1 Analyse statique: W3105 ressource non fermée");
+        CHECK(has("W3106"), "HEXAL 3.1 Analyse statique: W3106 code mort après retourner");
+        CHECK(has("W3107"), "HEXAL 3.1 Analyse statique: W3107 module importé inutilisé (math)");
+        CHECK(has("W3108"), "HEXAL 3.1 Analyse statique: W3108 mutation globale dans tâche concurrente");
+        CHECK(has("O3101"), "HEXAL 3.1 Analyse statique: O3101 concaténation de texte dans une boucle");
+    }
+
+    // 4. Native `tester` / `verifier` blocks + REAL line coverage instrumentation
+    {
+        std::string src =
+            "fonction additionner(a: entier, b: entier) -> entier\n"
+            "    si a < 0 alors\n"
+            "        retourner 0\n"
+            "    fin\n"
+            "    retourner a + b\n"
+            "fin\n"
+            "tester \"addition positive\"\n"
+            "    verifier additionner(2, 3) == 5\n"
+            "fin\n"
+            "tester \"echec volontaire\"\n"
+            "    verifier additionner(1, 1) == 99, \"somme inattendue\"\n"
+            "fin\n";
+        DiagnosticList pd;
+        Lexer lex(src, "tests_natifs.hex");
+        Parser p(lex.analyser(&pd), "tests_natifs.hex", &pd);
+        auto ast = p.analyser();
+        IRBuilder b;
+        IRModule ir = b.construireProgramme(ast);
+        CHECK(ir.tests.size() == 2, "HEXAL 3.1 Tests natifs: 2 blocs tester abaissés en IR");
+        IRVirtualMachine vm(ir);
+        std::vector<VMTestCaseResult> res;
+        VMCoverageReport cov;
+        vm.executerTestsNatifs({}, res, &cov);
+        CHECK(res.size() == 2 && res[0].reussi && !res[1].reussi, "HEXAL 3.1 Tests natifs: 1 succès, 1 échec capturé");
+        size_t totalExec = 0, totalHit = 0;
+        for (const auto& kv : cov.lignesExecutables) totalExec += kv.second.size();
+        for (const auto& kv : cov.lignesExecutees) totalHit += kv.second.size();
+        CHECK(totalHit > 0 && totalExec > totalHit,
+              "HEXAL 3.1 Couverture réelle: branche non exécutée détectée");
+    }
+
+    // 5. Diagnostic catalog French completeness (>= 45 tailored entries)
+    {
+        const auto& cat = getDiagCatalog();
+        CHECK(cat.size() >= 45, "HEXAL 3.1 Diagnostics: catalogue >= 45 codes français détaillés");
+        const auto* e3021 = findDiagCatalogEntry("E3021");
+        CHECK(e3021 && !e3021->explicationFr.empty() && !e3021->actionFr.empty() && !e3021->titreFr.empty(),
+              "HEXAL 3.1 Diagnostics: E3021 possède titre, explication et action en français");
+    }
+
+    // 6. OpenAPI 3.0 YAML -> typed HEXAL client generator
+    {
+        namespace fs = std::filesystem;
+        fs::path tmpSpec = fs::temp_directory_path() / "hexal_ut_openapi.yaml";
+        fs::path tmpOut = fs::temp_directory_path() / "hexal_ut_client.hex";
+        {
+            std::ofstream f(tmpSpec);
+            f << "openapi: 3.0.3\n"
+                 "info:\n"
+                 "  title: API Demo\n"
+                 "  version: 1.0.0\n"
+                 "servers:\n"
+                 "  - url: http://127.0.0.1:8080\n"
+                 "paths:\n"
+                 "  /utilisateurs/{id}:\n"
+                 "    get:\n"
+                 "      operationId: obtenir_utilisateur\n"
+                 "      summary: Récupère un utilisateur par identifiant\n";
+        }
+        std::string rapport;
+        bool ok = genererClientOpenApi(tmpSpec, tmpOut, rapport);
+        std::string hexCode;
+        if (ok) {
+            std::ifstream f(tmpOut);
+            hexCode.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        }
+        std::error_code ec;
+        fs::remove(tmpSpec, ec);
+        fs::remove(tmpOut, ec);
+        CHECK(ok && hexCode.find("fonction obtenir_utilisateur(id: texte)") != std::string::npos &&
+              hexCode.find("Resultat") != std::string::npos,
+              "HEXAL 3.1 OpenAPI: génération client HEXAL typé depuis YAML");
+        // Verify the generated HEXAL client parses cleanly without syntax errors!
+        DiagnosticList pd;
+        Lexer lex(hexCode, "client_gen.hex");
+        Parser p(lex.analyser(&pd), "client_gen.hex", &pd);
+        auto ast = p.analyser();
+        CHECK(!pd.contientErreurs(), "HEXAL 3.1 OpenAPI: client généré syntaxiquement valide");
     }
 }
 
@@ -455,7 +641,8 @@ int main() {
     testFormatterAndSemver();
     testHexal2Features();
     testHexal3Features();
+    testHexal31Features();
 
-    std::cout << "Tests unitaires C++ HEXAL 3.0 : " << g_passed << " réussi(s), " << g_failed << " échec(s).\n";
+    std::cout << "Tests unitaires C++ HEXAL 3.1 : " << g_passed << " réussi(s), " << g_failed << " échec(s).\n";
     return g_failed == 0 ? 0 : 1;
 }

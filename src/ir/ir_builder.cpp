@@ -266,8 +266,26 @@ void IRBuilder::collectStmtFreeIdents(const std::vector<StmtPtr>& stmts,
             collectStmtFreeIdents(pc->corps, freeOut, b2);
         } else if (auto sel = std::dynamic_pointer_cast<SelonStmt>(s)) {
             collectExprIdents(sel->sujet, freeOut);
-            for (const auto& cas : sel->cas) { for (const auto& m : cas.motifs) collectExprIdents(m, freeOut); collectStmtFreeIdents(cas.corps, freeOut, bound); }
+            for (const auto& cas : sel->cas) {
+                auto b2 = bound;
+                for (const auto& m : cas.motifs) collectExprIdents(m, freeOut);
+                for (const auto& p : cas.motifsAvances) {
+                    if (p.expr) collectExprIdents(p.expr, freeOut);
+                    for (const auto& bn : p.bindings) if (bn != "_") b2.insert(bn);
+                }
+                if (cas.garde) collectExprIdents(cas.garde, freeOut);
+                collectStmtFreeIdents(cas.corps, freeOut, b2);
+            }
             collectStmtFreeIdents(sel->defautCorps, freeOut, bound);
+        } else if (auto tst = std::dynamic_pointer_cast<TesterStmt>(s)) {
+            collectStmtFreeIdents(tst->corps, freeOut, bound);
+        } else if (auto ver = std::dynamic_pointer_cast<VerifierStmt>(s)) {
+            collectExprIdents(ver->condition, freeOut);
+            collectExprIdents(ver->message, freeOut);
+        } else if (auto av = std::dynamic_pointer_cast<AvecStmt>(s)) {
+            collectExprIdents(av->ressource, freeOut);
+            auto b2 = bound; b2.insert(av->variable);
+            collectStmtFreeIdents(av->corps, freeOut, b2);
         } else if (auto ret = std::dynamic_pointer_cast<RetournerStmt>(s)) {
             collectExprIdents(ret->valeur, freeOut);
         } else if (auto fn = std::dynamic_pointer_cast<FonctionStmt>(s)) {
@@ -1146,8 +1164,71 @@ void IRBuilder::emitStmt(const StmtPtr& stmt) {
         int subjR = emitExpr(sel->sujet);
         int endLbl = curFn().newLabel();
         for (const auto& cas : sel->cas) {
-            int bodyLbl = curFn().newLabel();
             int nextLbl = curFn().newLabel();
+            if (!cas.motifsAvances.empty() && cas.motifsAvances.size() == 1 &&
+                cas.motifsAvances[0].kind != CasPatternKind::Valeur) {
+                const auto& pat = cas.motifsAvances[0];
+                pushScope();
+                if (pat.kind == CasPatternKind::Joker) {
+                    // Always matches
+                } else if (pat.kind == CasPatternKind::Variante) {
+                    int enR = curFn().newReg();
+                    IRInst ce; ce.op = IROp::CONST_STR; ce.dst = enR; ce.strIdx = mod_.internString(pat.enumNom); curFn().emit(ce);
+                    int vnR = curFn().newReg();
+                    IRInst cv; cv.op = IROp::CONST_STR; cv.dst = vnR; cv.strIdx = mod_.internString(pat.varianteNom); curFn().emit(cv);
+                    int arR = curFn().newReg();
+                    IRInst ca; ca.op = IROp::CONST_INT; ca.dst = arR;
+                    ca.immI = pat.aParentheses ? static_cast<int64_t>(pat.bindings.size()) : -1;
+                    curFn().emit(ca);
+                    int okR = curFn().newReg();
+                    IRInst cb; cb.op = IROp::CALL_BUILTIN; cb.dst = okR; cb.strIdx = mod_.internString("__motif_variante");
+                    cb.regs = {subjR, enR, vnR, arR};
+                    curFn().emit(cb);
+                    IRInst jf; jf.op = IROp::JMP_IF_FALSE; jf.a = okR; jf.labelId = nextLbl; curFn().emit(jf);
+
+                    for (size_t bi = 0; bi < pat.bindings.size(); ++bi) {
+                        if (pat.bindings[bi] == "_") continue;
+                        int idxR = curFn().newReg();
+                        IRInst ci; ci.op = IROp::CONST_INT; ci.dst = idxR; ci.immI = static_cast<int64_t>(bi); curFn().emit(ci);
+                        int valR = curFn().newReg();
+                        IRInst cf; cf.op = IROp::CALL_BUILTIN; cf.dst = valR; cf.strIdx = mod_.internString("__motif_champ");
+                        cf.regs = {subjR, idxR};
+                        curFn().emit(cf);
+                        curCtx().scopes.back()[pat.bindings[bi]] = {false, false, false, valR};
+                        curFn().regNames[valR] = pat.bindings[bi];
+                    }
+                } else if (pat.kind == CasPatternKind::Tuple) {
+                    int arR = curFn().newReg();
+                    IRInst ca; ca.op = IROp::CONST_INT; ca.dst = arR; ca.immI = static_cast<int64_t>(pat.bindings.size()); curFn().emit(ca);
+                    int okR = curFn().newReg();
+                    IRInst cb; cb.op = IROp::CALL_BUILTIN; cb.dst = okR; cb.strIdx = mod_.internString("__motif_tuple");
+                    cb.regs = {subjR, arR};
+                    curFn().emit(cb);
+                    IRInst jf; jf.op = IROp::JMP_IF_FALSE; jf.a = okR; jf.labelId = nextLbl; curFn().emit(jf);
+
+                    for (size_t bi = 0; bi < pat.bindings.size(); ++bi) {
+                        if (pat.bindings[bi] == "_") continue;
+                        int idxR = curFn().newReg();
+                        IRInst ci; ci.op = IROp::CONST_INT; ci.dst = idxR; ci.immI = static_cast<int64_t>(bi); curFn().emit(ci);
+                        int valR = curFn().newReg();
+                        IRInst ig; ig.op = IROp::INDEX_GET; ig.dst = valR; ig.a = subjR; ig.b = idxR; curFn().emit(ig);
+                        curCtx().scopes.back()[pat.bindings[bi]] = {false, false, false, valR};
+                        curFn().regNames[valR] = pat.bindings[bi];
+                    }
+                }
+                if (cas.garde) {
+                    int gR = emitExpr(cas.garde);
+                    IRInst jg; jg.op = IROp::JMP_IF_FALSE; jg.a = gR; jg.labelId = nextLbl; curFn().emit(jg);
+                }
+                emitBlock(cas.corps);
+                popScope();
+                IRInst je; je.op = IROp::JMP; je.labelId = endLbl; curFn().emit(je);
+                IRInst ln; ln.op = IROp::LABEL; ln.labelId = nextLbl; curFn().emit(ln);
+                continue;
+            }
+
+            // Classic value or multi-value case (`cas 1, 2, 3 [si garde]`)
+            int bodyLbl = curFn().newLabel();
             for (const auto& m : cas.motifs) {
                 int mR = emitExpr(m);
                 int eqR = curFn().newReg();
@@ -1157,6 +1238,10 @@ void IRBuilder::emitStmt(const StmtPtr& stmt) {
             IRInst jn; jn.op = IROp::JMP; jn.labelId = nextLbl; curFn().emit(jn);
             IRInst lb; lb.op = IROp::LABEL; lb.labelId = bodyLbl; curFn().emit(lb);
             pushScope();
+            if (cas.garde) {
+                int gR = emitExpr(cas.garde);
+                IRInst jg; jg.op = IROp::JMP_IF_FALSE; jg.a = gR; jg.labelId = nextLbl; curFn().emit(jg);
+            }
             emitBlock(cas.corps);
             popScope();
             IRInst je; je.op = IROp::JMP; je.labelId = endLbl; curFn().emit(je);
@@ -1168,6 +1253,76 @@ void IRBuilder::emitStmt(const StmtPtr& stmt) {
             popScope();
         }
         IRInst le; le.op = IROp::LABEL; le.labelId = endLbl; curFn().emit(le);
+        return;
+    }
+
+    if (auto tst = std::dynamic_pointer_cast<TesterStmt>(stmt)) {
+        std::vector<int> caps;
+        std::string internalName = "test_" + std::to_string(mod_.tests.size()) + "_" + std::to_string(lambdaCounter_++);
+        int fidx = compileFunctionBody(internalName, "test:" + tst->nom, curCtx().fichier, tst->loc.ligne,
+                                       {}, tst->corps, nullptr, false, "", caps, false);
+        IRTestCase tc;
+        tc.nom = tst->nom;
+        tc.fichier = curCtx().fichier;
+        tc.ligne = tst->loc.ligne;
+        tc.funcIdx = fidx;
+        mod_.tests.push_back(std::move(tc));
+        return;
+    }
+
+    if (auto ver = std::dynamic_pointer_cast<VerifierStmt>(stmt)) {
+        int condR = emitExpr(ver->condition);
+        int msgR = ver->message ? emitExpr(ver->message) : [&]() {
+            int r = curFn().newReg();
+            IRInst cs; cs.op = IROp::CONST_STR; cs.dst = r;
+            cs.strIdx = mod_.internString("Vérification échouée à la ligne " + std::to_string(ver->loc.ligne));
+            curFn().emit(cs);
+            return r;
+        }();
+        int dstR = curFn().newReg();
+        IRInst cb; cb.op = IROp::CALL_BUILTIN; cb.dst = dstR; cb.strIdx = mod_.internString("affirmer");
+        cb.regs = {condR, msgR};
+        curFn().emit(cb);
+        return;
+    }
+
+    if (auto av = std::dynamic_pointer_cast<AvecStmt>(stmt)) {
+        int resR = emitExpr(av->ressource);
+        int excLbl = curFn().newLabel();
+        int endLbl = curFn().newLabel();
+
+        IRInst te; te.op = IROp::TRY_ENTER; te.labelId = excLbl; curFn().emit(te);
+        pushScope();
+        curCtx().scopes.back()[av->variable] = {false, false, false, resR};
+        curFn().regNames[resR] = av->variable;
+        emitBlock(av->corps);
+        popScope();
+        IRInst tl; tl.op = IROp::TRY_LEAVE; curFn().emit(tl);
+
+        // Normal deterministic cleanup
+        int ig1 = curFn().newReg();
+        IRInst cl1; cl1.op = IROp::CALL_BUILTIN; cl1.dst = ig1; cl1.strIdx = mod_.internString("__fermer_ressource");
+        cl1.regs = {resR};
+        curFn().emit(cl1);
+        IRInst je; je.op = IROp::JMP; je.labelId = endLbl; curFn().emit(je);
+
+        // Exception deterministic cleanup + rethrow
+        IRInst lx; lx.op = IROp::LABEL; lx.labelId = excLbl; curFn().emit(lx);
+        int savedExc = curFn().newReg();
+        IRInst ge; ge.op = IROp::GET_EXC; ge.dst = savedExc; curFn().emit(ge);
+        IRInst cx; cx.op = IROp::CLEAR_EXC; curFn().emit(cx);
+        int ig2 = curFn().newReg();
+        IRInst cl2; cl2.op = IROp::CALL_BUILTIN; cl2.dst = ig2; cl2.strIdx = mod_.internString("__fermer_ressource");
+        cl2.regs = {resR};
+        curFn().emit(cl2);
+        IRInst rs; rs.op = IROp::RESTORE_EXC; rs.a = savedExc; curFn().emit(rs);
+        IRInst th; th.op = IROp::THROW; th.a = savedExc; curFn().emit(th);
+
+        IRInst le; le.op = IROp::LABEL; le.labelId = endLbl; curFn().emit(le);
+        return;
+    }
+
+    if (std::dynamic_pointer_cast<MacroDeclStmt>(stmt)) {
         return;
     }
 
@@ -1605,6 +1760,23 @@ int IRBuilder::emitExpr(const ExprPtr& expr) {
         return r;
     }
     if (auto id = std::dynamic_pointer_cast<IdentExpr>(expr)) {
+        if (!resolveVar(id->nom)) {
+            if (id->nom == "Aucun") {
+                int r = curFn().newReg();
+                IRInst me; me.op = IROp::MAKE_ENUM; me.dst = r;
+                me.strIdx = mod_.internString("Option");
+                me.strIdx2 = mod_.internString("Aucun");
+                curFn().emit(me);
+                return r;
+            }
+            if (id->nom == "Resultat" || id->nom == "Option") {
+                int r = curFn().newReg();
+                IRInst cb; cb.op = IROp::CALL_BUILTIN; cb.dst = r;
+                cb.strIdx = mod_.internString("__ns_" + id->nom);
+                curFn().emit(cb);
+                return r;
+            }
+        }
         return emitLoadVar(id->nom);
     }
     if (auto lst = std::dynamic_pointer_cast<ListeExpr>(expr)) {

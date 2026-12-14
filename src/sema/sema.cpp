@@ -1,6 +1,7 @@
 #include "sema/sema.hpp"
 
 #include <algorithm>
+#include <functional>
 
 namespace hexal {
 
@@ -146,6 +147,7 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
             v.push_back(makeBuiltinSym("pid", i64, 0, 0, "Identifiant du processus courant."));
             v.push_back(makeBuiltinSym("permissions", dic, 1, 1, "Permissions d'un fichier ou dossier (lecture, ecriture, execution)."));
             v.push_back(makeBuiltinSym("definir_permissions", bln, 2, 2, "Modifie les permissions (lecture_seule ou masque)."));
+            v.push_back(makeBuiltinSym("stats_memoire", dic, 0, 0, "Statistiques mémoire ARC en temps réel {allocations, liberations, objets_actifs, pic_objets}."));
         }
         // reseau
         {
@@ -243,10 +245,18 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
             v.push_back(makeBuiltinSym("creer_verrou", any, 0, 0, "Crée un mutex natif."));
             v.push_back(makeBuiltinSym("verrouiller", nul, 1, 1, "Acquiert un verrou."));
             v.push_back(makeBuiltinSym("deverrouiller", nul, 1, 1, "Libère un verrou."));
-            v.push_back(makeBuiltinSym("creer_canal", any, 0, 0, "Crée un canal thread-safe de messages."));
+            v.push_back(makeBuiltinSym("creer_canal", any, 0, 1, "Crée un canal thread-safe de messages (capacité optionnelle : 0 = illimité, >0 = borné)."));
             v.push_back(makeBuiltinSym("envoyer", nul, 2, 2, "Envoie une valeur dans un canal."));
             v.push_back(makeBuiltinSym("recevoir", any, 1, 1, "Reçoit la prochaine valeur d'un canal."));
+            v.push_back(makeBuiltinSym("recevoir_delai", any, 2, 2, "Reçoit une valeur d'un canal avec un délai maximal en ms (renvoie Option)."));
+            v.push_back(makeBuiltinSym("fermer_canal", nul, 1, 1, "Ferme un canal et débloque les lecteurs en attente."));
+            v.push_back(makeBuiltinSym("est_canal_ferme", bln, 1, 1, "Indique si un canal est fermé."));
             v.push_back(makeBuiltinSym("attendre_delai", any, 2, 2, "Attend une tâche avec un délai maximal en millisecondes."));
+            v.push_back(makeBuiltinSym("avec_delai", makeResultatType(), 2, 2, "Exécute ou attend une tâche avec délai max (ms) et renvoie Resultat<T, texte>."));
+            v.push_back(makeBuiltinSym("selectionner", dic, 1, 2, "Attend la première tâche terminée parmi une liste et renvoie {indice, valeur}."));
+            v.push_back(makeBuiltinSym("jeton_annulation", any, 0, 0, "Crée un jeton d'annulation coopérative partagé entre tâches."));
+            v.push_back(makeBuiltinSym("tache_courante_annulee", bln, 0, 0, "Indique si la tâche asynchrone courante a reçu une demande d'annulation."));
+            v.push_back(makeBuiltinSym("ordonnanceur_infos", dic, 0, 0, "Statistiques de l'ordonnanceur asynchrone {taches_lancees, taches_actives, taches_terminees, taches_annulees}."));
             v.push_back(makeBuiltinSym("annuler", bln, 1, 1, "Demande l'annulation d'une tâche."));
             v.push_back(makeBuiltinSym("est_annulee", bln, 1, 1, "Indique si une tâche a été annulée."));
             v.push_back(makeBuiltinSym("est_terminee", bln, 1, 1, "Indique si une tâche est terminée."));
@@ -266,6 +276,7 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
             v.push_back(makeBuiltinSym("differe", nul, 2, 2, "Planifie un callback sur le thread UI après un délai en ms."));
             v.push_back(makeBuiltinSym("definir_theme", nul, 1, 1, "Applique un thème global ('sombre', 'clair' ou dictionnaire de jetons de design)."));
             v.push_back(makeBuiltinSym("definir_style", nul, 1, 1, "Applique une feuille de style QSS globale."));
+            v.push_back(makeBuiltinSym("surveiller_style", bln, 1, 1, "Charge et recharge automatiquement à chaud une feuille de style QSS lors de ses modifications."));
             v.push_back(makeBuiltinSym("texte", any, 0, 8, "Crée un label texte (QLabel)."));
             v.push_back(makeBuiltinSym("bouton", any, 0, 8, "Crée un bouton interactif (QPushButton)."));
             v.push_back(makeBuiltinSym("champ_texte", any, 0, 8, "Crée un champ de saisie ligne (QLineEdit)."));
@@ -455,6 +466,31 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
             v.push_back(makeBuiltinSym("creer_scene", any, 0, 6, "Crée une scène 3D interactive (titre, largeur, hauteur, fond)."));
             v.push_back(makeBuiltinSym("vecteur3", lst, 3, 3, "Crée un vecteur 3D [x, y, z]."));
         }
+        // evenements (bus d'événements natif typé, console et graphique Qt 6)
+        {
+            auto& v = m["evenements"];
+            v.push_back(makeBuiltinSym("creer_bus", any, 0, 0, "Crée un nouveau bus d'événements typés thread-safe."));
+            v.push_back(makeBuiltinSym("bus_global", any, 0, 0, "Renvoie le bus d'événements global partagé par l'application."));
+        }
+        // configuration (TOML, JSON, variables d'environnement, profils, validation de schéma)
+        {
+            auto& v = m["configuration"];
+            v.push_back(makeBuiltinSym("analyser_toml", dic, 1, 1, "Analyse un texte TOML en dictionnaire HEXAL."));
+            v.push_back(makeBuiltinSym("serialiser_toml", str, 1, 1, "Sérialise un dictionnaire HEXAL au format TOML."));
+            v.push_back(makeBuiltinSym("charger", dic, 1, 4, "Charge un fichier TOML/JSON avec profil (developpement/production), surcharges ENV et schéma."));
+            v.push_back(makeBuiltinSym("valider", dic, 2, 2, "Valide un dictionnaire de configuration contre un schéma typé ; renvoie {valide, donnees, erreurs}."));
+        }
+        // serialisation (JSON, TOML, format binaire versionné HXB1 avec CRC32 et validation de schéma)
+        {
+            auto& v = m["serialisation"];
+            v.push_back(makeBuiltinSym("vers_json", str, 1, 2, "Sérialise une valeur HEXAL en JSON (compact ou formaté)."));
+            v.push_back(makeBuiltinSym("depuis_json", any, 1, 1, "Désérialise une chaîne JSON en valeur HEXAL."));
+            v.push_back(makeBuiltinSym("vers_toml", str, 1, 1, "Sérialise un dictionnaire HEXAL en TOML."));
+            v.push_back(makeBuiltinSym("depuis_toml", dic, 1, 1, "Analyse une chaîne TOML en dictionnaire HEXAL."));
+            v.push_back(makeBuiltinSym("encoder_binaire", str, 1, 2, "Encode une valeur HEXAL au format binaire versionné HXB1 (hexadécimal + CRC32)."));
+            v.push_back(makeBuiltinSym("decoder_binaire", dic, 1, 3, "Décode un flux HXB1 avec vérification de version [min, max] et CRC32 ; renvoie {version, valeur}."));
+            v.push_back(makeBuiltinSym("valider_schema", dic, 2, 2, "Valide une valeur contre un schéma structuré ; renvoie {valide, erreurs}."));
+        }
         return m;
     }();
     return tbl;
@@ -501,12 +537,50 @@ void SemanticAnalyzer::initBuiltins() {
     add("au_moins_un", bln, 1, 1, "Vrai si au moins un élément est vrai.");
     add("affirmer", nul, 1, 2, "Lève ErreurAssertion si la condition est fausse.");
     add("attendre", any, 1, 1, "Attend la fin d'une tâche asynchrone et renvoie sa valeur.");
+    add("await", any, 1, 1, "Alias de attendre() : attend la fin d'une tâche asynchrone.");
+
+    // Native Resultat<T, E> and Option<T> constructors & namespaces (HEXAL 3.1.0)
+    add("Succes", makeResultatType(), 1, 1, "Construit un Resultat réussi : Succes(valeur).");
+    add("Echec", makeResultatType(), 1, 1, "Construit un Resultat en échec : Echec(erreur).");
+    add("Quelque", makeOptionType(), 1, 1, "Construit une Option présente : Quelque(valeur).");
+    {
+        SymbolEntry aucunSym;
+        aucunSym.nom = "Aucun";
+        aucunSym.kind = SymbolKind::Constante;
+        aucunSym.type = makeOptionType(makeType(TypeKind::Inconnu));
+        aucunSym.estConstante = true;
+        aucunSym.minArgs = 0;
+        aucunSym.maxArgs = 0;
+        aucunSym.doc = "Valeur absente de type Option<T> (utilisable comme `Aucun` ou `Aucun()`).";
+        definir(aucunSym);
+    }
+    {
+        // Pre-register built-in Resultat & Option enum namespaces (user `enumeration Resultat` shadows cleanly!)
+        EnumMeta resEm;
+        resEm.nom = "Resultat";
+        VarianteEnum vs; vs.nom = "Succes"; ParamDecl pv; pv.nom = "valeur"; vs.champs.push_back(pv);
+        VarianteEnum ve; ve.nom = "Echec"; ParamDecl pe; pe.nom = "erreur"; ve.champs.push_back(pe);
+        resEm.variantes["Succes"] = vs;
+        resEm.variantes["Echec"] = ve;
+        res_.enums["Resultat"] = resEm;
+        definir({"Resultat", SymbolKind::Enumeration, makeType(TypeKind::Classe, "Resultat"), true, false, {}, "Type natif Resultat<T, E> (Succes / Echec)"});
+
+        EnumMeta optEm;
+        optEm.nom = "Option";
+        VarianteEnum vq; vq.nom = "Quelque"; ParamDecl pq; pq.nom = "valeur"; vq.champs.push_back(pq);
+        VarianteEnum va; va.nom = "Aucun";
+        optEm.variantes["Quelque"] = vq;
+        optEm.variantes["Aucun"] = va;
+        res_.enums["Option"] = optEm;
+        definir({"Option", SymbolKind::Enumeration, makeType(TypeKind::Classe, "Option"), true, false, {}, "Type natif Option<T> (Quelque / Aucun)"});
+    }
 
     // Built-in error types/constructors
     const char* errNames[] = {
         "Erreur", "ErreurType", "ErreurValeur", "ErreurIndice", "ErreurCle",
         "ErreurDivisionZero", "ErreurFichier", "ErreurReseau", "ErreurSysteme",
-        "ErreurFormat", "ErreurAssertion", "ErreurAttribut"
+        "ErreurFormat", "ErreurAssertion", "ErreurAttribut",
+        "ErreurConfiguration", "ErreurSerialisation", "ErreurCanal", "ErreurDelai", "ErreurEtat"
     };
     for (const char* en : errNames) {
         add(en, makeType(TypeKind::Erreur, en), 0, 1, std::string("Construit une exception ") + en + ".");
@@ -546,7 +620,8 @@ std::vector<std::string> SemanticAnalyzer::nomsVisibles() const {
 std::vector<std::string> SemanticAnalyzer::nomsTypesVisibles() const {
     std::vector<std::string> out = {
         "entier", "decimal", "nombre", "texte", "booleen",
-        "liste", "dictionnaire", "tuple", "ensemble", "optionnel", "nul", "auto", "fonction"
+        "liste", "dictionnaire", "tuple", "ensemble", "optionnel", "nul", "auto", "fonction",
+        "Resultat", "Option"
     };
     for (const auto& kv : res_.classes) out.push_back(kv.first);
     for (const auto& kv : res_.interfaces) out.push_back(kv.first);
@@ -636,6 +711,11 @@ bool SemanticAnalyzer::typesCompatibles(const TypePtr& attendu, const TypePtr& o
     if (attendu->kind == TypeKind::Entier && obtenu->kind == TypeKind::Nombre) return true;
     if (attendu->kind == TypeKind::Decimal && obtenu->kind == TypeKind::Nombre) return true;
 
+    if (attendu->kind == TypeKind::Resultat && obtenu->kind == TypeKind::Classe && obtenu->nom == "Resultat") return true;
+    if (attendu->kind == TypeKind::Option && obtenu->kind == TypeKind::Classe && obtenu->nom == "Option") return true;
+    if (attendu->kind == TypeKind::Classe && attendu->nom == "Resultat" && obtenu->kind == TypeKind::Resultat) return true;
+    if (attendu->kind == TypeKind::Classe && attendu->nom == "Option" && obtenu->kind == TypeKind::Option) return true;
+
     if (attendu->kind != obtenu->kind) return false;
 
     if (attendu->kind == TypeKind::Liste || attendu->kind == TypeKind::Ensemble) {
@@ -651,7 +731,26 @@ bool SemanticAnalyzer::typesCompatibles(const TypePtr& attendu, const TypePtr& o
         }
         return true;
     }
+    if (attendu->kind == TypeKind::Resultat) {
+        if (obtenu->kind == TypeKind::Classe && obtenu->nom == "Resultat") return true;
+        if (obtenu->kind != TypeKind::Resultat) return false;
+        if (attendu->args.size() >= 2 && obtenu->args.size() >= 2) {
+            return typesCompatibles(attendu->args[0], obtenu->args[0]) &&
+                   typesCompatibles(attendu->args[1], obtenu->args[1]);
+        }
+        return true;
+    }
+    if (attendu->kind == TypeKind::Option) {
+        if (obtenu->kind == TypeKind::Classe && obtenu->nom == "Option") return true;
+        if (obtenu->kind != TypeKind::Option) return false;
+        if (!attendu->args.empty() && !obtenu->args.empty()) {
+            return typesCompatibles(attendu->args[0], obtenu->args[0]);
+        }
+        return true;
+    }
     if (attendu->kind == TypeKind::Classe) {
+        if (attendu->nom == "Resultat" && obtenu->kind == TypeKind::Resultat) return true;
+        if (attendu->nom == "Option" && obtenu->kind == TypeKind::Option) return true;
         return estSousClasse(obtenu->nom, attendu->nom);
     }
     if (attendu->kind == TypeKind::Erreur) {
@@ -699,6 +798,13 @@ TypePtr SemanticAnalyzer::resoudreType(const TypeAnnotation& ta) {
     } else if (ta.nom == "optionnel") {
         TypePtr inner = !ta.argsGeneriques.empty() ? resoudreType(ta.argsGeneriques[0]) : makeType(TypeKind::Inconnu);
         return makeOptionnelType(inner);
+    } else if (ta.nom == "Resultat" && (!ta.argsGeneriques.empty() || !res_.enums.count("Resultat") || res_.enums["Resultat"].defLoc.fichier.empty())) {
+        TypePtr okT = ta.argsGeneriques.size() >= 1 ? resoudreType(ta.argsGeneriques[0]) : makeType(TypeKind::Inconnu);
+        TypePtr errT = ta.argsGeneriques.size() >= 2 ? resoudreType(ta.argsGeneriques[1]) : makeType(TypeKind::Inconnu);
+        base = makeResultatType(okT, errT);
+    } else if (ta.nom == "Option" && (!ta.argsGeneriques.empty() || !res_.enums.count("Option") || res_.enums["Option"].defLoc.fichier.empty())) {
+        TypePtr inT = !ta.argsGeneriques.empty() ? resoudreType(ta.argsGeneriques[0]) : makeType(TypeKind::Inconnu);
+        base = makeOptionType(inT);
     } else if (res_.classes.count(ta.nom) || res_.interfaces.count(ta.nom) || res_.enums.count(ta.nom)) {
         base = makeType(TypeKind::Classe, ta.nom);
     } else if (ta.nom.rfind("Erreur", 0) == 0) {
@@ -917,6 +1023,63 @@ SemaResult SemanticAnalyzer::analyserProgramme(const Programme& prog) {
     return analyserModules({lm});
 }
 
+void SemanticAnalyzer::verifierImportsInutilisesScope() {
+    if (scopes_.empty()) return;
+    for (const auto& kv : scopes_.front().vars) {
+        const auto& sym = kv.second;
+        if (sym.kind == SymbolKind::Module && !sym.estUtilise && !sym.defLoc.fichier.empty() &&
+            !sym.nom.empty() && sym.nom[0] != '_') {
+            Diagnostic d;
+            d.severite = DiagSeverite::Avertissement;
+            d.code = "W3107";
+            d.message = "Le module importé « " + sym.nom + " » n'est jamais utilisé dans ce fichier.";
+            d.loc = sym.defLoc;
+            d.conseil = "Supprime l'instruction « importer " + sym.nom + " » si ce module n'est plus nécessaire.";
+            res_.diags.ajouter(std::move(d));
+        }
+    }
+}
+
+void SemanticAnalyzer::verifierRessourcesNonLiberees() {
+    for (const auto& kv : ressourcesScope_) {
+        if (!ressourcesFermees_.count(kv.first)) {
+            Diagnostic d;
+            d.severite = DiagSeverite::Avertissement;
+            d.code = "W3105";
+            d.message = "La ressource « " + kv.first + " » est ouverte mais ne semble pas être fermée dans cette portée.";
+            d.loc = kv.second;
+            d.conseil = "Utilise « avec ... comme " + kv.first + " faire ... fin » ou appelle « " + kv.first + ".fermer() » dans un bloc « enfin ».";
+            res_.diags.ajouter(std::move(d));
+        }
+    }
+}
+
+void SemanticAnalyzer::verifierRisqueConcurrence(const std::shared_ptr<LambdaExpr>& lam, const SourceLoc& callLoc) {
+    if (!lam || globalesMutables_.empty()) return;
+    std::function<void(const std::vector<StmtPtr>&)> scan = [&](const std::vector<StmtPtr>& ss) {
+        for (const auto& s : ss) {
+            if (auto as = std::dynamic_pointer_cast<AssignStmt>(s)) {
+                if (auto id = std::dynamic_pointer_cast<IdentExpr>(as->cible)) {
+                    if (globalesMutables_.count(id->nom)) {
+                        res_.diags.avertissement("W3108",
+                            "Accès concurrent potentiellement risqué : la variable globale mutable « " + id->nom +
+                            " » est modifiée dans une tâche parallèle sans verrou visible.",
+                            as->loc.ligne > 0 ? as->loc : callLoc,
+                            "Protège l'accès avec un verrou (`concurrence.creer_verrou()`) ou communique via un canal (`concurrence.creer_canal()`).");
+                    }
+                }
+            } else if (auto si = std::dynamic_pointer_cast<SiStmt>(s)) {
+                for (const auto& br : si->branches) scan(br.corps);
+                scan(si->sinonCorps);
+            } else if (auto tq = std::dynamic_pointer_cast<TantQueStmt>(s)) scan(tq->corps);
+            else if (auto rep = std::dynamic_pointer_cast<RepeterStmt>(s)) scan(rep->corps);
+            else if (auto pd = std::dynamic_pointer_cast<PourDansStmt>(s)) scan(pd->corps);
+            else if (auto pc = std::dynamic_pointer_cast<PourCompteurStmt>(s)) scan(pc->corps);
+        }
+    };
+    scan(lam->blocCorps);
+}
+
 SemaResult SemanticAnalyzer::analyserModules(const std::vector<LoadedModule>& modules) {
     res_ = SemaResult{};
     scopes_.clear();
@@ -932,11 +1095,16 @@ SemaResult SemanticAnalyzer::analyserModules(const std::vector<LoadedModule>& mo
 
     for (const auto& mod : modules) {
         scopes_.clear();
+        globalesMutables_.clear();
+        ressourcesScope_.clear();
+        ressourcesFermees_.clear();
         pushScope();
         initBuiltins();
 
         preEnregistrerDeclarations(mod.ast.instructions);
         verifierBloc(mod.ast.instructions);
+        verifierImportsInutilisesScope();
+        verifierRessourcesNonLiberees();
 
         // Export top-level user symbols of this module
         if (!scopes_.empty()) {
@@ -951,7 +1119,24 @@ SemaResult SemanticAnalyzer::analyserModules(const std::vector<LoadedModule>& mo
 }
 
 void SemanticAnalyzer::verifierBloc(const std::vector<StmtPtr>& stmts) {
-    for (const auto& s : stmts) verifierStmt(s);
+    bool blocTermine = false;
+    for (const auto& s : stmts) {
+        if (!s) continue;
+        if (blocTermine) {
+            res_.diags.avertissement("W3106",
+                "Code mort détecté : cette instruction ne sera jamais exécutée après « retourner », « lever », « arreter » ou « continuer ».",
+                s->loc,
+                "Supprime le code inaccessible ou vérifie la logique de contrôle de flux.");
+            blocTermine = false; // report once per unreachable sequence
+        }
+        verifierStmt(s);
+        if (std::dynamic_pointer_cast<RetournerStmt>(s) ||
+            std::dynamic_pointer_cast<LeverStmt>(s) ||
+            std::dynamic_pointer_cast<ArreterStmt>(s) ||
+            std::dynamic_pointer_cast<ContinuerStmt>(s)) {
+            blocTermine = true;
+        }
+    }
 }
 
 void SemanticAnalyzer::verifierFonction(const std::shared_ptr<FonctionStmt>& f, bool estMethode) {
@@ -981,10 +1166,18 @@ void SemanticAnalyzer::verifierFonction(const std::shared_ptr<FonctionStmt>& f, 
         definir(pe);
     }
 
+    auto prevRess = ressourcesScope_;
+    auto prevFerm = ressourcesFermees_;
+    ressourcesScope_.clear();
+    ressourcesFermees_.clear();
+
     preEnregistrerDeclarations(f->corps);
     verifierBloc(f->corps);
 
     verifierVariablesInutiliseesScope();
+    verifierRessourcesNonLiberees();
+    ressourcesScope_ = std::move(prevRess);
+    ressourcesFermees_ = std::move(prevFerm);
     popScope();
     --profondeurFonction_;
     retourCourant_ = prevRet;
@@ -1016,6 +1209,21 @@ void SemanticAnalyzer::verifierStmt(const StmtPtr& stmt) {
                        finalType, vd->estConstante, false, vd->loc,
                        (vd->estConstante ? "Constante " : "Variable ") + vd->nom + " : " + finalType->toString()};
         definir(se);
+        if (!vd->estConstante && profondeurFonction_ == 0 && scopes_.size() == 1) {
+            globalesMutables_.insert(vd->nom);
+        }
+        // Track opened native resources for unclosed-resource warning W3105
+        if (auto app = std::dynamic_pointer_cast<AppelExpr>(vd->valeur)) {
+            if (auto mem = std::dynamic_pointer_cast<MembreExpr>(app->cible)) {
+                if (auto oid = std::dynamic_pointer_cast<IdentExpr>(mem->objet)) {
+                    if ((oid->nom == "base_de_donnees" && mem->membre == "ouvrir") ||
+                        (oid->nom == "reseau" && (mem->membre == "creer_serveur_http" || mem->membre == "tcp_connecter" ||
+                                                  mem->membre == "tcp_ecouter" || mem->membre == "ws_connecter"))) {
+                        ressourcesScope_[vd->nom] = vd->loc;
+                    }
+                }
+            }
+        }
         return;
     }
 
@@ -1039,6 +1247,12 @@ void SemanticAnalyzer::verifierStmt(const StmtPtr& stmt) {
                     res_.diags.erreur("E3006", "Type incompatible lors de l'affectation de '" + id->nom +
                                       "' : attendu " + sym->type->toString() + ", obtenu " + valType->toString() + ".", as->loc);
                 }
+            } else if (as->op == AssignOp::PlusEgal && profondeurBoucle_ > 0 &&
+                       sym->type && sym->type->kind == TypeKind::Texte) {
+                res_.diags.optimisation("O3101",
+                    "Concaténation répétée de texte « " + id->nom + " += ... » dans une boucle.",
+                    as->loc,
+                    "Pour de gros volumes, accumule dans une liste et utilise `morceaux.joindre(\"\")` à la fin.");
             }
         } else if (auto idx = std::dynamic_pointer_cast<IndexExpr>(as->cible)) {
             verifierExpr(idx->cible);
@@ -1172,10 +1386,56 @@ void SemanticAnalyzer::verifierStmt(const StmtPtr& stmt) {
     }
 
     if (auto sel = std::dynamic_pointer_cast<SelonStmt>(stmt)) {
-        verifierExpr(sel->sujet);
+        TypePtr subjType = verifierExpr(sel->sujet);
+        bool hasCatchAll = !sel->defautCorps.empty();
+        std::unordered_set<std::string> coveredVariants;
+
         for (const auto& cas : sel->cas) {
-            for (const auto& m : cas.motifs) verifierExpr(m);
             pushScope();
+            if (!cas.motifsAvances.empty()) {
+                for (const auto& pat : cas.motifsAvances) {
+                    if (pat.kind == CasPatternKind::Joker) {
+                        if (!cas.garde) hasCatchAll = true;
+                    } else if (pat.kind == CasPatternKind::Variante) {
+                        std::string vnorm = (pat.varianteNom == "Erreur") ? "Echec" : pat.varianteNom;
+                        if (!cas.garde) coveredVariants.insert(vnorm);
+                        for (size_t bi = 0; bi < pat.bindings.size(); ++bi) {
+                            const std::string& bn = pat.bindings[bi];
+                            if (bn == "_") continue;
+                            TypePtr bt = makeType(TypeKind::Inconnu);
+                            if (subjType->kind == TypeKind::Resultat) {
+                                if (pat.varianteNom == "Succes" && !subjType->args.empty()) bt = subjType->args[0];
+                                else if ((pat.varianteNom == "Echec" || pat.varianteNom == "Erreur") && subjType->args.size() >= 2) bt = subjType->args[1];
+                            } else if (subjType->kind == TypeKind::Option && pat.varianteNom == "Quelque" && !subjType->args.empty()) {
+                                bt = subjType->args[0];
+                            }
+                            definir({bn, SymbolKind::Variable, bt, false, false, pat.loc, "Variable liée par motif : " + bn});
+                        }
+                    } else if (pat.kind == CasPatternKind::Tuple) {
+                        if (!cas.garde) hasCatchAll = true;
+                        for (size_t bi = 0; bi < pat.bindings.size(); ++bi) {
+                            const std::string& bn = pat.bindings[bi];
+                            if (bn == "_") continue;
+                            TypePtr bt = (subjType->kind == TypeKind::Tuple && bi < subjType->args.size())
+                                ? subjType->args[bi] : makeType(TypeKind::Inconnu);
+                            definir({bn, SymbolKind::Variable, bt, false, false, pat.loc, "Variable tuple liée : " + bn});
+                        }
+                    } else if (pat.expr) {
+                        verifierExpr(pat.expr);
+                        if (!pat.varianteNom.empty() && !cas.garde) {
+                            coveredVariants.insert(pat.varianteNom);
+                        }
+                    }
+                }
+            } else {
+                for (const auto& m : cas.motifs) verifierExpr(m);
+            }
+            if (cas.garde) {
+                TypePtr gt = verifierExpr(cas.garde);
+                if (gt->kind != TypeKind::Booleen && gt->kind != TypeKind::Inconnu) {
+                    res_.diags.erreur("E3008", "La garde 'si' d'un bloc 'cas' doit être booléenne (obtenu " + gt->toString() + ").", cas.loc);
+                }
+            }
             verifierBloc(cas.corps);
             popScope();
         }
@@ -1184,6 +1444,60 @@ void SemanticAnalyzer::verifierStmt(const StmtPtr& stmt) {
             verifierBloc(sel->defautCorps);
             popScope();
         }
+        // Exhaustiveness check for Resultat, Option, and user enumerations
+        if (!hasCatchAll) {
+            std::vector<std::string> missing;
+            if (subjType->kind == TypeKind::Resultat) {
+                if (!coveredVariants.count("Succes")) missing.push_back("Succes");
+                if (!coveredVariants.count("Echec")) missing.push_back("Echec");
+            } else if (subjType->kind == TypeKind::Option) {
+                if (!coveredVariants.count("Quelque")) missing.push_back("Quelque");
+                if (!coveredVariants.count("Aucun")) missing.push_back("Aucun");
+            } else if (subjType->kind == TypeKind::Classe && res_.enums.count(subjType->nom)) {
+                for (const auto& kv : res_.enums[subjType->nom].variantes) {
+                    if (!coveredVariants.count(kv.first)) missing.push_back(kv.first);
+                }
+            }
+            if (!missing.empty()) {
+                std::sort(missing.begin(), missing.end());
+                std::string mlist;
+                for (size_t i = 0; i < missing.size(); ++i) { if (i) mlist += ", "; mlist += missing[i]; }
+                res_.diags.avertissement("W3104",
+                    "Correspondance « selon » non exhaustive : cas manquant(s) [" + mlist + "].",
+                    sel->loc,
+                    "Ajoute les cas manquants ou une branche « sinon » / « defaut ».");
+            }
+        }
+        return;
+    }
+
+    if (auto tst = std::dynamic_pointer_cast<TesterStmt>(stmt)) {
+        pushScope();
+        verifierBloc(tst->corps);
+        popScope();
+        return;
+    }
+
+    if (auto ver = std::dynamic_pointer_cast<VerifierStmt>(stmt)) {
+        TypePtr ct = verifierExpr(ver->condition);
+        if (ct->kind != TypeKind::Booleen && ct->kind != TypeKind::Inconnu) {
+            res_.diags.erreur("E3008", "La condition de 'verifier' doit être booléenne (obtenu " + ct->toString() + ").", ver->loc);
+        }
+        if (ver->message) verifierExpr(ver->message);
+        return;
+    }
+
+    if (auto av = std::dynamic_pointer_cast<AvecStmt>(stmt)) {
+        TypePtr rt = verifierExpr(av->ressource);
+        pushScope();
+        definir({av->variable, SymbolKind::Variable, rt, false, false, av->loc, "Ressource gérée par 'avec' : " + av->variable});
+        ressourcesFermees_.insert(av->variable); // guaranteed deterministic cleanup!
+        verifierBloc(av->corps);
+        popScope();
+        return;
+    }
+
+    if (std::dynamic_pointer_cast<MacroDeclStmt>(stmt)) {
         return;
     }
 
@@ -1205,6 +1519,11 @@ void SemanticAnalyzer::verifierStmt(const StmtPtr& stmt) {
         if (profondeurFonction_ <= 0) {
             res_.diags.erreur("E3015", "'retourner' ne peut être utilisé qu'à l'intérieur d'une fonction.", ret->loc);
             return;
+        }
+        if (ret->valeur) {
+            if (auto id = std::dynamic_pointer_cast<IdentExpr>(ret->valeur)) {
+                ressourcesFermees_.insert(id->nom); // Ownership transferred to caller
+            }
         }
         TypePtr rt = ret->valeur ? verifierExpr(ret->valeur) : makeType(TypeKind::Nul);
         if (retourCourant_ && !typesCompatibles(retourCourant_, rt)) {
@@ -1570,6 +1889,24 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
                 if (mit != im.methodes.end()) return makeFonctionType({}, resoudreType(mit->second.typeRetour));
             }
         }
+        if (ot->kind == TypeKind::Resultat || ot->kind == TypeKind::Option) {
+            if (mem->membre == "est_succes" || mem->membre == "est_echec" || mem->membre == "est_erreur" ||
+                mem->membre == "est_quelque" || mem->membre == "est_aucun") {
+                return makeFonctionType({}, makeType(TypeKind::Booleen));
+            }
+            if (mem->membre == "deballer" || mem->membre == "deballer_ou" ||
+                mem->membre == "deballer_ou_calculer" || mem->membre == "attendre_valeur") {
+                return makeFonctionType({}, !ot->args.empty() ? ot->args[0] : makeType(TypeKind::Inconnu));
+            }
+            if (mem->membre == "deballer_erreur") {
+                return makeFonctionType({}, ot->args.size() >= 2 ? ot->args[1] : makeType(TypeKind::Inconnu));
+            }
+            if (mem->membre == "transformer" || mem->membre == "transformer_erreur" || mem->membre == "et_puis") {
+                return makeFonctionType({}, ot->kind == TypeKind::Resultat ? makeResultatType() : makeOptionType());
+            }
+            if (mem->membre == "nom" || mem->membre == "variante") return makeType(TypeKind::Texte);
+            if (mem->membre == "valeur" || mem->membre == "valeurs") return makeType(TypeKind::Inconnu);
+        }
         if (ot->kind == TypeKind::Erreur) {
             if (mem->membre == "type" || mem->membre == "message" || mem->membre == "fichier" || mem->membre == "trace")
                 return makeType(TypeKind::Texte);
@@ -1607,8 +1944,38 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
         std::vector<TypePtr> argTypes;
         for (const auto& a : app->args) argTypes.push_back(verifierExpr(a.valeur));
 
+        // Track resource closing calls & concurrency risks
+        if (auto mem = std::dynamic_pointer_cast<MembreExpr>(app->cible)) {
+            if (auto oid = std::dynamic_pointer_cast<IdentExpr>(mem->objet)) {
+                if (mem->membre == "fermer") {
+                    ressourcesFermees_.insert(oid->nom);
+                } else if (oid->nom == "reseau" && (mem->membre == "fermer_serveur" || mem->membre == "ws_fermer") &&
+                           !app->args.empty()) {
+                    if (auto aid = std::dynamic_pointer_cast<IdentExpr>(app->args[0].valeur)) {
+                        ressourcesFermees_.insert(aid->nom);
+                    }
+                } else if (oid->nom == "concurrence" && mem->membre == "lancer" && !app->args.empty()) {
+                    if (auto lam = std::dynamic_pointer_cast<LambdaExpr>(app->args[0].valeur)) {
+                        verifierRisqueConcurrence(lam, app->loc);
+                    }
+                }
+            }
+        }
+
         // Direct call to known identifier: validate arity & special builtins
         if (auto id = std::dynamic_pointer_cast<IdentExpr>(app->cible)) {
+            if (id->nom == "Succes" && argTypes.size() == 1) {
+                return makeResultatType(argTypes[0], makeType(TypeKind::Inconnu));
+            }
+            if (id->nom == "Echec" && argTypes.size() == 1) {
+                return makeResultatType(makeType(TypeKind::Inconnu), argTypes[0]);
+            }
+            if (id->nom == "Quelque" && argTypes.size() == 1) {
+                return makeOptionType(argTypes[0]);
+            }
+            if (id->nom == "Aucun" && argTypes.empty()) {
+                return makeOptionType(makeType(TypeKind::Inconnu));
+            }
             SymbolEntry* sym = chercher(id->nom);
             if (!sym) {
                 ajouterErreurAvecSuggestion("E3031", "Fonction ou classe inconnue : '" + id->nom + "'.",

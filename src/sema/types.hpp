@@ -19,6 +19,8 @@ enum class TypeKind {
     Tuple,
     Ensemble,
     Optionnel,    // T?
+    Resultat,     // Resultat<T, E>
+    Option,       // Option<T>
     Fonction,
     Classe,       // class / struct / interface / enum
     Module,
@@ -61,6 +63,12 @@ struct TypeInfo {
                 return args.empty() ? "ensemble" : ("ensemble<" + args[0]->toString() + ">");
             case TypeKind::Optionnel:
                 return (retour ? retour->toString() : "auto") + "?";
+            case TypeKind::Resultat:
+                if (args.size() >= 2) return "Resultat<" + args[0]->toString() + ", " + args[1]->toString() + ">";
+                if (args.size() == 1) return "Resultat<" + args[0]->toString() + ", auto>";
+                return "Resultat";
+            case TypeKind::Option:
+                return args.empty() ? "Option" : ("Option<" + args[0]->toString() + ">");
             case TypeKind::Fonction: {
                 std::string r = "fonction(";
                 for (size_t i = 0; i < args.size(); ++i) {
@@ -117,6 +125,21 @@ inline TypePtr makeTupleType(std::vector<TypePtr> elems = {}) {
 inline TypePtr makeOptionnelType(TypePtr inner) {
     auto t = makeType(TypeKind::Optionnel);
     t->retour = std::move(inner);
+    return t;
+}
+
+inline TypePtr makeResultatType(TypePtr okType = nullptr, TypePtr errType = nullptr) {
+    auto t = makeType(TypeKind::Resultat, "Resultat");
+    if (okType || errType) {
+        t->args.push_back(okType ? std::move(okType) : makeType(TypeKind::Inconnu));
+        t->args.push_back(errType ? std::move(errType) : makeType(TypeKind::Inconnu));
+    }
+    return t;
+}
+
+inline TypePtr makeOptionType(TypePtr inner = nullptr) {
+    auto t = makeType(TypeKind::Option, "Option");
+    if (inner) t->args.push_back(std::move(inner));
     return t;
 }
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Construit un paquet officiel Debian/Ubuntu .deb pour HEXAL 3.0.0 (Linux x86-64)
+# Construit un paquet officiel Debian/Ubuntu .deb pour HEXAL 3.1.0 (Linux x86-64)
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-VER="3.0.0"
+VER="3.1.0"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 PKG_ROOT="${ROOT_DIR}/build/deb_pkg/hexal_${VER}_${ARCH}"
 OUT_DEB="${ROOT_DIR}/dist/hexal_${VER}_${ARCH}.deb"
@@ -20,6 +20,8 @@ chmod 755 "${PKG_ROOT}/usr/local/bin/hexal"
 [ -f "${ROOT_DIR}/build/libhexal_qt6.so" ] && cp -f "${ROOT_DIR}/build/libhexal_qt6.so" "${PKG_ROOT}/usr/local/lib/hexal/"
 [ -f "${ROOT_DIR}/build/libhexal_3d.so" ]  && cp -f "${ROOT_DIR}/build/libhexal_3d.so"  "${PKG_ROOT}/usr/local/lib/hexal/"
 cp -rf "${ROOT_DIR}/docs" "${ROOT_DIR}/exemples" "${ROOT_DIR}/applications" "${PKG_ROOT}/usr/local/share/hexal/"
+[ -f "${ROOT_DIR}/HEXAL_AI_CONTEXT.md" ] && cp -f "${ROOT_DIR}/HEXAL_AI_CONTEXT.md" "${PKG_ROOT}/usr/local/share/hexal/"
+[ -f "${ROOT_DIR}/AGENTS.md" ] && cp -f "${ROOT_DIR}/AGENTS.md" "${PKG_ROOT}/usr/local/share/hexal/"
 
 cat > "${PKG_ROOT}/DEBIAN/control" <<EOF
 Package: hexal
@@ -28,7 +30,7 @@ Section: devel
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: HEXAL Project <contact@hexal.dev>
-Description: HEXAL 3.0.0 — The Intelligent Native Development Ecosystem
+Description: HEXAL 3.1.0 — The French Intelligent Programming Ecosystem
  Langage de programmation généraliste en français avec compilateur natif x86-64,
  moteur graphique Qt 6, moteur 3D OpenGL optionnel, LSP, DAP et serveur MCP.
 EOF

@@ -218,10 +218,10 @@ std::string buildToolsListJson() {
         R"MCP({"name":"hexal_test","description":"Exécute les tests HEXAL d'un fichier ou d'un dossier.","inputSchema":{"type":"object","properties":{"cible":{"type":"string","description":"Fichier ou dossier de tests (défaut: tests)"}}}},)MCP" +
         R"MCP({"name":"hexal_analyze","description":"Analyse complète (AST, types, diagnostics, sécurité) au format JSON structuré.","inputSchema":{"type":"object","properties":{"fichier":{"type":"string"},"langue":{"type":"string","enum":["fr","en","es","de"]}},"required":["fichier"]}},)MCP" +
         R"MCP({"name":"hexal_get_diagnostics","description":"Retourne les diagnostics détaillés (codes, explications, suggestions et correctifs automatiques) d'un fichier ou d'un code source.","inputSchema":{"type":"object","properties":{"fichier":{"type":"string"},"code":{"type":"string"},"langue":{"type":"string","enum":["fr","en","es","de"]}}}},)MCP" +
-        R"MCP({"name":"hexal_get_documentation","description":"Retourne la documentation machine-readable JSON d'un module standard ou de tout le langage HEXAL 3.0.","inputSchema":{"type":"object","properties":{"module":{"type":"string","description":"Nom du module standard (optionnel)"}}}},)MCP" +
-        R"MCP({"name":"hexal_list_modules","description":"Liste les 28 modules standard HEXAL 3.0 et leur nombre de fonctions exportées.","inputSchema":{"type":"object","properties":{}}},)MCP" +
+        R"MCP({"name":"hexal_get_documentation","description":"Retourne la documentation machine-readable JSON d'un module standard ou de tout le langage HEXAL 3.1.","inputSchema":{"type":"object","properties":{"module":{"type":"string","description":"Nom du module standard (optionnel)"}}}},)MCP" +
+        R"MCP({"name":"hexal_list_modules","description":"Liste les 31 modules standard HEXAL 3.1 et leur nombre de fonctions exportées.","inputSchema":{"type":"object","properties":{}}},)MCP" +
         R"MCP({"name":"hexal_inspect_function","description":"Inspecte la signature, l'arité et la documentation d'une fonction dans un module standard ou un fichier .hex.","inputSchema":{"type":"object","properties":{"nom":{"type":"string"},"module":{"type":"string"},"fichier":{"type":"string"}},"required":["nom"]}},)MCP" +
-        R"MCP({"name":"hexal_create_project","description":"Crée un nouveau projet HEXAL 3.0 à partir d'un des 7 modèles officiels.","inputSchema":{"type":"object","properties":{"nom":{"type":"string"},"modele":{"type":"string","enum":["console","widgets","quick","bibliotheque","api","serveur","multiplateforme"]}},"required":["nom"]}})MCP" +
+        R"MCP({"name":"hexal_create_project","description":"Crée un nouveau projet HEXAL 3.1 à partir d'un des 7 modèles officiels.","inputSchema":{"type":"object","properties":{"nom":{"type":"string"},"modele":{"type":"string","enum":["console","widgets","quick","bibliotheque","api","serveur","multiplateforme"]}},"required":["nom"]}})MCP" +
         "]";
 }
 
@@ -236,7 +236,7 @@ std::string handleToolCall(const std::string& name, const JVal& args,
         const auto& mods = ModuleResolver::modulesStandards();
         const auto& sigs = getStdlibSignatures();
         std::ostringstream o;
-        o << "{\"schema_version\":\"3.0.0\",\"total\":" << mods.size() << ",\"modules\":[";
+        o << "{\"schema_version\":\"3.1.0\",\"total\":" << mods.size() << ",\"modules\":[";
         for (size_t i = 0; i < mods.size(); ++i) {
             if (i) o << ",";
             size_t cnt = sigs.count(mods[i]) ? sigs.at(mods[i]).size() : 0;
@@ -315,7 +315,7 @@ std::string handleToolCall(const std::string& name, const JVal& args,
             return wrapToolTextResult(perr, true);
         }
         std::ostringstream o;
-        o << "{\"schema_version\":\"3.0.0\",\"dossier\":\"" << jsonEscape(dir.string()) << "\"";
+        o << "{\"schema_version\":\"3.1.0\",\"dossier\":\"" << jsonEscape(dir.string()) << "\"";
         HexalManifest man; std::string merr;
         if (fs::exists(dir / "hexal.toml") && HexalManifest::charger(dir / "hexal.toml", man, merr)) {
             o << ",\"manifeste\":{\"nom\":\"" << jsonEscape(man.nom) << "\",\"version\":\"" << jsonEscape(man.version)
@@ -478,7 +478,7 @@ int runMcpServer(const McpPermissions& perms, const fs::path& hexalExePath) {
         };
 
         if (method == "initialize") {
-            sendResult("{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{},\"resources\":{}},\"serverInfo\":{\"name\":\"hexal-mcp\",\"version\":\"3.0.0\"}}");
+            sendResult("{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{},\"resources\":{}},\"serverInfo\":{\"name\":\"hexal-mcp\",\"version\":\"3.1.0\"}}");
         } else if (method == "ping") {
             sendResult("{}");
         } else if (method == "tools/list") {
@@ -489,9 +489,9 @@ int runMcpServer(const McpPermissions& perms, const fs::path& hexalExePath) {
             sendResult(handleToolCall(toolName, toolArgs, perms, hexalExePath));
         } else if (method == "resources/list") {
             sendResult("{\"resources\":["
-                "{\"uri\":\"hexal://modules\",\"name\":\"Modules standard HEXAL 3.0\",\"mimeType\":\"application/json\"},"
+                "{\"uri\":\"hexal://modules\",\"name\":\"Modules standard HEXAL 3.1\",\"mimeType\":\"application/json\"},"
                 "{\"uri\":\"hexal://errors\",\"name\":\"Catalogue des codes d'erreur HEXAL\",\"mimeType\":\"application/json\"},"
-                "{\"uri\":\"hexal://context\",\"name\":\"Contexte IA officiel HEXAL 3.0\",\"mimeType\":\"text/markdown\"}"
+                "{\"uri\":\"hexal://context\",\"name\":\"Contexte IA officiel HEXAL 3.1\",\"mimeType\":\"text/markdown\"}"
                 "]}");
         } else if (method == "resources/read") {
             std::string uri = getStrArg(params, "uri", "");
@@ -499,8 +499,10 @@ int runMcpServer(const McpPermissions& perms, const fs::path& hexalExePath) {
                 sendResult("{\"contents\":[{\"uri\":\"" + jsonEscape(uri) + "\",\"mimeType\":\"application/json\",\"text\":\"" +
                            jsonEscape(exporterDocumentationJson()) + "\"}]}");
             } else if (uri == "hexal://context") {
-                std::string ctx = "# HEXAL 3.0.0 — AI Context\nLangage compilé natif x86-64 en français avec 28 modules standard (Qt 6, OpenGL 3D, REST, JWT/OAuth2, XML, IA, SQLite, FFI).\n";
-                fs::path ctxFile = hexalExePath.parent_path() / "docs" / "ai" / "HEXAL_AI_CONTEXT.md";
+                std::string ctx = "# HEXAL 3.1.0 — Contexte IA officiel\nLangage compilé natif x86-64 en français avec 31 modules standard.\n";
+                fs::path rootCtx = hexalExePath.parent_path() / "HEXAL_AI_CONTEXT.md";
+                fs::path subCtx = hexalExePath.parent_path() / "docs" / "ai" / "HEXAL_AI_CONTEXT.md";
+                fs::path ctxFile = fs::exists(rootCtx) ? rootCtx : subCtx;
                 if (fs::exists(ctxFile)) {
                     std::ifstream f(ctxFile, std::ios::binary);
                     std::ostringstream ss; ss << f.rdbuf();

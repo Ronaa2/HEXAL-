@@ -36,17 +36,18 @@ static bool startsBlock(const std::string& trimmed) {
     std::string w1 = firstWord(trimmed);
     std::string w2 = secondWord(trimmed);
     if (w1 == "si" || w1 == "repeter" || w1 == "tantque" || w1 == "pour" ||
-        w1 == "selon" || w1 == "classe" || w1 == "structure" ||
-        w1 == "enumeration" || w1 == "essayer" || w1 == "constructeur") {
+        w1 == "selon" || w1 == "classe" || w1 == "structure" || w1 == "avec" ||
+        w1 == "enumeration" || w1 == "essayer" || w1 == "constructeur" || w1 == "tester") {
         // Avoid single-line ternary or inline arrow
         if (w1 == "si" && trimmed.find("alors") == std::string::npos) return false;
         return true;
     }
+    if (w1 == "macro" && trimmed.find("=>") == std::string::npos) return true;
     if (w1 == "interface" && !w2.empty() && trimmed.size() > 9 && std::isspace(static_cast<unsigned char>(trimmed[9]))) {
         return true;
     }
     if (w1 == "fonction" && trimmed.find("=>") == std::string::npos) return true;
-    if (w1 == "asynchrone" && w2 == "fonction" && trimmed.find("=>") == std::string::npos) return true;
+    if ((w1 == "asynchrone" || w1 == "async") && w2 == "fonction" && trimmed.find("=>") == std::string::npos) return true;
     if ((w1 == "public" || w1 == "prive") && (w2 == "fonction" || w2 == "constructeur" || w2 == "asynchrone")) {
         if (trimmed.find("=>") == std::string::npos) return true;
     }
@@ -91,7 +92,7 @@ std::string formaterSourceHexal(const std::string& source) {
             continue;
         }
 
-        if (w1 == "cas" || w1 == "defaut" || w1 == "défaut") {
+        if (w1 == "cas" || w1 == "defaut" || w1 == "défaut" || (w1 == "sinon" && inCas && selonDepth > 0)) {
             if (inCas) indent = std::max(0, indent - 1);
             out << std::string(static_cast<size_t>(indent) * 4, ' ') << line << "\n";
             ++indent;

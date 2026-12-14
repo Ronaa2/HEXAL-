@@ -1,0 +1,247 @@
+# ============================================================================
+# Test d'intégration 21 — HEXAL 3.1.0 : Nouvelles fonctionnalités du langage
+#   1. Pattern matching avancé (déstructuration variantes, tuples, gardes, _, sinon)
+#   2. Types natifs Resultat<T, E> & Option<T> (Succes, Echec, Quelque, Aucun)
+#   3. Async / await, délais, annulation, sélection multi-tâches, ordonnanceur
+#   4. Canaux bornés & non bornés (contre-pression, fermeture, timeout)
+#   6. Macros contrôlées (expression imbriquée et bloc)
+#   7. Tests natifs (tester / verifier)
+#   8. Gestion déterministe des ressources (avec ... comme ... faire ... fin)
+# ============================================================================
+
+importer concurrence
+importer systeme
+importer tests
+
+# --- 6. Macros de compilation contrôlées ---
+macro carre(x) => (x) * (x)
+macro somme_carres(a, b) => carre(a) + carre(b)
+macro doubler_increment(cible)
+    cible += 1
+    cible += 1
+fin
+
+# --- 1 & 2. Resultat<T, E>, Option<T> & Pattern Matching avancé ---
+fonction diviser_sure(a: entier, b: entier) -> Resultat<entier, texte>
+    si b == 0 alors
+        retourner Echec("Division par zéro")
+    fin
+    retourner Succes(a // b)
+fin
+
+fonction trouver_pair(liste_nb: liste) -> Option<entier>
+    pour chaque n dans liste_nb faire
+        si n % 2 == 0 alors
+            retourner Quelque(n)
+        fin
+    fin
+    retourner Aucun
+fin
+
+enumeration Forme
+    Point
+    Cercle(rayon)
+    Rectangle(largeur, hauteur)
+fin
+
+fonction decrire_resultat(r: Resultat<entier, texte>) -> texte
+    selon r
+        cas Succes(v) si v > 10
+            retourner "grand:" + texte(v)
+        cas Succes(v)
+            retourner "normal:" + texte(v)
+        cas Echec(msg)
+            retourner "erreur:" + msg
+        sinon
+            retourner "inconnu"
+    fin
+fin
+
+fonction aire_forme(f: Forme) -> entier
+    selon f
+        cas Forme.Point
+            retourner 0
+        cas Forme.Cercle(r)
+            retourner r * r * 3
+        cas Forme.Rectangle(l, h)
+            retourner l * h
+    fin
+fin
+
+fonction classifier_couple(p) -> texte
+    selon p
+        cas (0, 0)
+            retourner "origine"
+        cas (x, y) si x == y
+            retourner "diagonale:" + texte(x)
+        cas (x, _)
+            retourner "x=" + texte(x)
+        sinon
+            retourner "autre"
+    fin
+fin
+
+# --- 8. Ressource déterministe pour `avec ... comme ... faire ... fin` ---
+classe RessourceTracee
+    attribut nom: texte
+    attribut fermee: booleen
+
+    constructeur(nom: texte)
+        moi.nom = nom
+        moi.fermee = faux
+    fin
+
+    fonction fermer()
+        moi.fermee = vrai
+    fin
+fin
+
+# --- 3. Fonctions asynchrones (alias `async` / `await`) ---
+async fonction calculer_lentement(val: entier, delai_ms: entier) -> entier
+    systeme.dormir(delai_ms)
+    retourner val * 2
+fin
+
+async fonction tache_annulable(jeton) -> texte
+    variable i = 0
+    tantque i < 30 faire
+        si jeton.est_annule() ou concurrence.tache_courante_annulee() alors
+            retourner "annulee"
+        fin
+        systeme.dormir(5)
+        i += 1
+    fin
+    retourner "terminee"
+fin
+
+# ============================================================================
+# Exécution des vérifications principales (compatible VM et binaire natif)
+# ============================================================================
+
+# Macros
+tests.affirmer_egal(carre(7), 49, "macro expression carre(7)")
+tests.affirmer_egal(somme_carres(3, 4), 25, "macro imbriquée somme_carres(3, 4)")
+variable compteur_macro = 10
+doubler_increment(compteur_macro)
+tests.affirmer_egal(compteur_macro, 12, "macro bloc doubler_increment")
+
+# Resultat<T, E>
+variable r1 = diviser_sure(100, 4)
+variable r2 = diviser_sure(10, 2)
+variable r3 = diviser_sure(10, 0)
+tests.affirmer(r1.est_succes(), "r1 est_succes")
+tests.affirmer(r3.est_echec(), "r3 est_echec")
+tests.affirmer_egal(r1.deballer(), 25, "r1 deballer")
+tests.affirmer_egal(r3.deballer_ou(-1), -1, "r3 deballer_ou")
+tests.affirmer_egal(r3.deballer_erreur(), "Division par zéro", "r3 deballer_erreur")
+variable r1_double = r1.transformer(fonction(v) retourner v * 2 fin)
+tests.affirmer_egal(r1_double.deballer(), 50, "Resultat.transformer")
+variable r1_chaine = r1.et_puis(fonction(v) retourner diviser_sure(v, 5) fin)
+tests.affirmer_egal(r1_chaine.deballer(), 5, "Resultat.et_puis")
+variable r_err_deballee = faux
+essayer
+    r3.deballer()
+attraper e
+    r_err_deballee = vrai
+fin
+tests.affirmer(r_err_deballee, "deballer sur Echec lève ErreurDeballage")
+
+# Option<T>
+variable o1 = trouver_pair([1, 3, 8, 9])
+variable o2 = trouver_pair([1, 3, 5])
+tests.affirmer(o1.est_quelque(), "o1 est_quelque")
+tests.affirmer(o2.est_aucun(), "o2 est_aucun")
+tests.affirmer_egal(o1.deballer(), 8, "o1 deballer")
+tests.affirmer_egal(o2.deballer_ou(42), 42, "o2 deballer_ou")
+tests.affirmer_egal(o1.transformer(fonction(x) retourner x + 1 fin).deballer(), 9, "Option.transformer")
+
+# Pattern matching avancé
+tests.affirmer_egal(decrire_resultat(r1), "grand:25", "selon garde v > 10")
+tests.affirmer_egal(decrire_resultat(r2), "normal:5", "selon variante sans garde")
+tests.affirmer_egal(decrire_resultat(r3), "erreur:Division par zéro", "selon variante Echec")
+tests.affirmer_egal(aire_forme(Forme.Point), 0, "selon enum sans champ")
+tests.affirmer_egal(aire_forme(Forme.Cercle(4)), 48, "selon enum Cercle(r)")
+tests.affirmer_egal(aire_forme(Forme.Rectangle(5, 6)), 30, "selon enum Rectangle(l, h)")
+tests.affirmer_egal(classifier_couple((0, 0)), "origine", "selon tuple littéral")
+tests.affirmer_egal(classifier_couple((7, 7)), "diagonale:7", "selon tuple + garde")
+tests.affirmer_egal(classifier_couple((9, 2)), "x=9", "selon tuple + joker _")
+
+# Gestion déterministe `avec ... comme ... faire ... fin` (cas normal & cas exception)
+variable res_normale = RessourceTracee("normale")
+avec res_normale comme r faire
+    tests.affirmer(non r.fermee, "ressource ouverte pendant le bloc avec")
+fin
+tests.affirmer(res_normale.fermee, "ressource fermée automatiquement à la sortie de avec")
+
+variable res_exc = RessourceTracee("exception")
+variable exc_attrapee = faux
+essayer
+    avec res_exc comme r faire
+        lever "panne contrôlée"
+    fin
+attraper e
+    exc_attrapee = vrai
+fin
+tests.affirmer(exc_attrapee, "exception propagée hors de avec")
+tests.affirmer(res_exc.fermee, "ressource fermée même en cas d'exception dans avec")
+
+# Async / await, délai, sélection & annulation
+variable t_rapide = calculer_lentement(21, 10)
+variable val_async = await t_rapide
+tests.affirmer_egal(val_async, 42, "async / await nominal")
+
+variable t_ok = calculer_lentement(10, 10)
+variable res_ok = concurrence.avec_delai(t_ok, 1000)
+tests.affirmer(res_ok.est_succes(), "avec_delai succès")
+tests.affirmer_egal(res_ok.deballer(), 20, "avec_delai valeur")
+
+variable t_lent = calculer_lentement(10, 250)
+variable res_timeout = concurrence.avec_delai(t_lent, 20)
+tests.affirmer(res_timeout.est_echec(), "avec_delai expiration renvoie Echec")
+
+variable jeton = concurrence.jeton_annulation()
+variable t_ann = tache_annulable(jeton)
+systeme.dormir(15)
+jeton.annuler()
+tests.affirmer(jeton.est_annule(), "jeton.est_annule()")
+tests.affirmer_egal(await t_ann, "annulee", "annulation coopérative de tâche")
+
+variable t_s1 = calculer_lentement(1, 200)
+variable t_s2 = calculer_lentement(7, 5)
+variable sel = concurrence.selectionner([t_s1, t_s2], 1000)
+tests.affirmer_egal(sel["indice"], 1, "selectionner choisit la tâche la plus rapide")
+tests.affirmer_egal(sel["valeur"], 14, "selectionner renvoie la valeur")
+await t_s1
+
+# Canaux bornés & non bornés
+variable canal = concurrence.creer_canal(2)
+tests.affirmer_egal(canal.capacite(), 2, "capacité canal borné")
+tests.affirmer(canal.essayer_envoyer("A"), "essayer_envoyer #1")
+tests.affirmer(canal.essayer_envoyer("B"), "essayer_envoyer #2")
+tests.affirmer(non canal.essayer_envoyer("C"), "essayer_envoyer plein retourne faux")
+tests.affirmer_egal(canal.taille(), 2, "taille canal == 2")
+tests.affirmer_egal(canal.recevoir(), "A", "recevoir #1")
+variable opt_b = canal.recevoir_delai(200)
+tests.affirmer(opt_b.est_quelque(), "recevoir_delai renvoie Quelque")
+tests.affirmer_egal(opt_b.deballer(), "B", "recevoir_delai #2")
+tests.affirmer(canal.essayer_recevoir().est_aucun(), "essayer_recevoir vide -> Aucun")
+canal.fermer()
+tests.affirmer(canal.est_ferme(), "canal fermé")
+
+variable infos_ord = concurrence.ordonnanceur_infos()
+tests.affirmer(infos_ord["taches_lancees"] >= 4, "ordonnanceur_infos taches_lancees")
+
+# --- 7. Blocs de tests natifs (exécutés par `hexal tester --couverture`) ---
+tester "Resultat et Option natifs"
+    verifier diviser_sure(20, 4).deballer() == 5
+    verifier trouver_pair([3, 6, 9]).deballer() == 6
+    verifier trouver_pair([1, 3]).est_aucun()
+fin
+
+tester "Macros et pattern matching"
+    verifier carre(9) == 81
+    verifier decrire_resultat(Succes(50)) == "grand:50"
+    verifier classifier_couple((3, 3)) == "diagonale:3"
+fin
+
+afficher("TEST_21_HEXAL_31_LANGAGE_OK")
