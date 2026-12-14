@@ -328,7 +328,7 @@ void hx_http_request_ext(HxRuntimeAPI* rt, const std::string& method, const std:
         }
         freeaddrinfo(addr);
         std::ostringstream req;
-        req << method << " " << u.path << " HTTP/1.1\r\nHost: " << u.host << "\r\nUser-Agent: HEXAL/3.0\r\nConnection: close\r\n";
+        req << method << " " << u.path << " HTTP/1.1\r\nHost: " << u.host << "\r\nUser-Agent: HEXAL/3.1\r\nConnection: close\r\n";
         if (!body.empty()) req << "Content-Length: " << body.size() << "\r\n";
         if (headersVal && headersVal->kind == HX_DICO) {
             for (const auto& kv : static_cast<HxDict*>(headersVal->as.obj)->entries)
@@ -346,10 +346,57 @@ void hx_http_request_ext(HxRuntimeAPI* rt, const std::string& method, const std:
         std::string hdrPart = hdrEnd != std::string::npos ? raw.substr(0, hdrEnd) : raw;
         std::string bodyPart = (method != "HEAD" && hdrEnd != std::string::npos) ? raw.substr(hdrEnd + 4) : "";
         int statusCode = 0;
+        auto* respHeaders = new HxDict();
         {
             std::istringstream iss(hdrPart);
-            std::string proto;
-            iss >> proto >> statusCode;
+            std::string firstLine;
+            if (std::getline(iss, firstLine)) {
+                std::istringstream fl(firstLine);
+                std::string proto;
+                fl >> proto >> statusCode;
+            }
+            std::string hline;
+            while (std::getline(iss, hline)) {
+                if (!hline.empty() && hline.back() == '\r') hline.pop_back();
+                size_t col = hline.find(':');
+                if (col != std::string::npos) {
+                    std::string hk = hline.substr(0, col);
+                    std::string hv = hline.substr(col + 1);
+                    while (!hv.empty() && hv.front() == ' ') hv.erase(hv.begin());
+                    HxVal k = hx_str_new(hk), v = hx_str_new(hv);
+                    hx_dict_set(respHeaders, k, v);
+                    hx_release_val(k); hx_release_val(v);
+                }
+            }
+        }
+        // Decode HTTP/1.1 Transfer-Encoding: chunked on POSIX sockets
+        {
+            std::string lowHdr = hdrPart;
+            for (auto& ch : lowHdr) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (lowHdr.find("transfer-encoding:") != std::string::npos &&
+                lowHdr.find("chunked") != std::string::npos) {
+                std::string decoded;
+                size_t pos = 0;
+                while (pos < bodyPart.size()) {
+                    size_t lineEnd = bodyPart.find("\r\n", pos);
+                    if (lineEnd == std::string::npos) break;
+                    std::string lenHex = bodyPart.substr(pos, lineEnd - pos);
+                    size_t semi = lenHex.find(';');
+                    if (semi != std::string::npos) lenHex = lenHex.substr(0, semi);
+                    size_t chunkLen = 0;
+                    try { chunkLen = std::stoull(lenHex, nullptr, 16); } catch (...) { break; }
+                    pos = lineEnd + 2;
+                    if (chunkLen == 0) break;
+                    if (pos + chunkLen > bodyPart.size()) {
+                        decoded.append(bodyPart.data() + pos, bodyPart.size() - pos);
+                        break;
+                    }
+                    decoded.append(bodyPart.data() + pos, chunkLen);
+                    pos += chunkLen;
+                    if (pos + 2 <= bodyPart.size() && bodyPart[pos] == '\r' && bodyPart[pos + 1] == '\n') pos += 2;
+                }
+                bodyPart = std::move(decoded);
+            }
         }
         bool ok = (statusCode >= 200 && statusCode < 300);
         auto* res = new HxDict();
@@ -359,7 +406,7 @@ void hx_http_request_ext(HxRuntimeAPI* rt, const std::string& method, const std:
         put("succes", hx_bool(ok));
         put("erreur", hx_str_new(ok ? "" : ("HTTP " + std::to_string(statusCode))));
         put("corps", hx_str_new(bodyPart));
-        put("entetes", hx_make_obj_val(new HxDict()));
+        put("entetes", hx_make_obj_val(respHeaders));
         hx_assign_out(out, hx_make_obj_val(res));
         return;
 #endif
