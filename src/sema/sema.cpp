@@ -607,14 +607,23 @@ SymbolEntry* SemanticAnalyzer::chercher(const std::string& nom) {
 }
 
 std::vector<std::string> SemanticAnalyzer::nomsVisibles() const {
-    std::vector<std::string> out;
+    std::vector<std::string> userSyms;
+    std::vector<std::string> builtinSyms;
     std::unordered_set<std::string> seen;
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+        std::vector<std::string> scopeUser, scopeBuiltin;
         for (const auto& kv : it->vars) {
-            if (seen.insert(kv.first).second) out.push_back(kv.first);
+            if (!seen.insert(kv.first).second) continue;
+            if (!kv.second.defLoc.fichier.empty()) scopeUser.push_back(kv.first);
+            else scopeBuiltin.push_back(kv.first);
         }
+        std::sort(scopeUser.begin(), scopeUser.end());
+        std::sort(scopeBuiltin.begin(), scopeBuiltin.end());
+        userSyms.insert(userSyms.end(), scopeUser.begin(), scopeUser.end());
+        builtinSyms.insert(builtinSyms.end(), scopeBuiltin.begin(), scopeBuiltin.end());
     }
-    return out;
+    userSyms.insert(userSyms.end(), builtinSyms.begin(), builtinSyms.end());
+    return userSyms;
 }
 
 std::vector<std::string> SemanticAnalyzer::nomsTypesVisibles() const {

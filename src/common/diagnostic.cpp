@@ -216,17 +216,23 @@ std::string trouverMeilleureSuggestion(const std::string& cible,
                                        int maxDist) {
     if (cible.empty() || candidats.empty()) return "";
     auto targetCps = toFoldedCodepoints(cible);
+    bool targetLower = !cible.empty() && std::islower(static_cast<unsigned char>(cible[0]));
     // Allow smaller threshold for short identifiers
     int limit = std::min(maxDist, std::max(1, static_cast<int>(targetCps.size()) / 2 + 1));
     int bestDist = limit + 1;
+    int bestPenalty = 999;
     std::string best;
     for (const auto& cand : candidats) {
         if (cand == cible || cand.empty()) continue;
         auto candCps = toFoldedCodepoints(cand);
         int d = levenshteinCodepoints(targetCps, candCps);
-        // Exact match after folding accents/case gets priority (d == 0)
-        if (d < bestDist) {
+        if (d > limit) continue;
+        // Prefer matching initial letter case (e.g. "resultat" -> "résultat" over type "Resultat")
+        bool candLower = std::islower(static_cast<unsigned char>(cand[0])) || static_cast<unsigned char>(cand[0]) >= 0x80;
+        int penalty = (targetLower == candLower) ? 0 : 1;
+        if (d < bestDist || (d == bestDist && penalty < bestPenalty)) {
             bestDist = d;
+            bestPenalty = penalty;
             best = cand;
         }
     }

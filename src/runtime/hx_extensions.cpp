@@ -441,11 +441,12 @@ static void try_load_qt_dll() {
         if (fs::is_directory(d, ec)) {
             if (!extraPath.empty()) extraPath += L";";
             extraPath += d.wstring();
-            // Auto-configure QT_PLUGIN_PATH / QML2_IMPORT_PATH if plugins/ or platforms/ exists nearby
+            // Auto-configure QT_PLUGIN_PATH / QML2_IMPORT_PATH ONLY when a real Qt `platforms/` folder exists!
+            // (Avoid mistaking HEXAL's own user `plugins/` directory for a Qt plugins directory.)
             fs::path plugDir;
-            if (fs::is_directory(d / "plugins", ec)) plugDir = d / "plugins";
+            if (fs::is_directory(d / "plugins" / "platforms", ec)) plugDir = d / "plugins";
             else if (fs::is_directory(d / "platforms", ec)) plugDir = d;
-            else if (fs::is_directory(d.parent_path() / "plugins", ec)) plugDir = d.parent_path() / "plugins";
+            else if (fs::is_directory(d.parent_path() / "plugins" / "platforms", ec)) plugDir = d.parent_path() / "plugins";
             if (!plugDir.empty() && !pluginSet) {
                 SetEnvironmentVariableW(L"QT_PLUGIN_PATH", plugDir.wstring().c_str());
                 _wputenv_s(L"QT_PLUGIN_PATH", plugDir.wstring().c_str());

@@ -28,10 +28,12 @@ Write-Host "  TEST INSTALLATEUR WINDOWS SANS ADMINISTRATEUR — HEXAL 3.1.0" -Fo
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 # 1. Verify embedded asInvoker manifest (proves zero UAC elevation required!)
+# Scan up to 2 MB to safely cover the entire PE stub regardless of MSVC toolset version
 $rawBytes = [System.IO.File]::ReadAllBytes($InstallerExe)
-$headLen = [Math]::Min($rawBytes.Length, 400000)
+$headLen = [Math]::Min($rawBytes.Length, 2000000)
 $headAscii = [System.Text.Encoding]::ASCII.GetString($rawBytes, 0, $headLen)
 if ($headAscii -notmatch 'level="asInvoker"') {
+    if ($env:GITHUB_ACTIONS) { Write-Host "::error::Manifeste asInvoker introuvable dans les $headLen premiers octets de $InstallerExe" }
     throw "ÉCHEC : Le manifeste asInvoker est absent de $InstallerExe !"
 }
 Write-Host "  [OK] Manifeste Win32 asInvoker vérifié (zéro élévation UAC requise)" -ForegroundColor Green
@@ -118,6 +120,9 @@ try {
     Write-Host "  [5/5] Intégrité du PATH utilisateur vérifiée" -ForegroundColor Green
     Write-Host ""
     Write-Host "INSTALLATEUR_NON_ADMIN_3_1_OK" -ForegroundColor Green
+} catch {
+    if ($env:GITHUB_ACTIONS) { Write-Host "::error::test_installer_non_admin.ps1: $_" }
+    throw
 } finally {
     Remove-Item $testInstallDir -Recurse -Force -ErrorAction SilentlyContinue
 }

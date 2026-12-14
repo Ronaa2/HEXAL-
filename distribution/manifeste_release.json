@@ -2,9 +2,9 @@
     "artefacts":  [
                       {
                           "manifeste_uac":  "asInvoker",
-                          "sha256":  "af908da8d9f97205843f08b3fbf21484ddaf53c63a67e13291c8fa584ade1105",
+                          "sha256":  "90bee932218ac01a90c223cc20dd295ff44cb8d944fa82d59bc2a74aa504fb8f",
                           "plateforme":  "windows-x86_64",
-                          "octets":  31896156,
+                          "octets":  31897769,
                           "fichier":  "windows/HEXAL-3.1.0-Setup.exe",
                           "droits_admin_requis":  false
                       },
