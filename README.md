@@ -99,3 +99,13 @@ fin
 - **Projet & Distribution** :
   - [Distribution officielle (`distribution/`)](distribution/README.md)
   - [Guide de contribution](CONTRIBUER.md)
+
+
+## Application : HEXAL Explorer 3D
+
+Le dépôt inclut désormais un gestionnaire de fichiers natif construit avec HEXAL 3.1, Qt 6 et le moteur OpenGL modulaire :
+- [Présentation, installation et validation](applications/hexal_file_explorer/README.md)
+- [Manifeste de l'application](applications/hexal_file_explorer/hexal.toml)
+- [Code source HEXAL](applications/hexal_file_explorer/src/principal.hex)
+
+L'application propose navigation, recherche dans le dossier courant, inspecteur, aperçu texte, opérations sur les fichiers, export CSV, vue spatiale 3D et aperçu de modèles OBJ/glTF/GLB.
