@@ -1,16 +1,16 @@
-# Tutoriel 17 : Première fenêtre graphique Qt 6 Widgets avec HEXAL 2.0
+# Tutoriel 17 : Première fenêtre graphique Qt 6 Widgets avec HEXAL 3.0
 importer interface
 importer systeme
 
 variable fenetre = interface.creer_fenetre(
-    titre = "Mon premier logiciel HEXAL 2.0",
+    titre = "Mon premier logiciel HEXAL 3.0",
     largeur = 640,
     hauteur = 360,
     theme = "sombre"
 )
 
 variable compteur = 0
-variable titre = interface.texte("Bienvenue dans HEXAL 2.0 (Qt 6) !", taille = 16, gras = vrai)
+variable titre = interface.texte("Bienvenue dans HEXAL 3.0 (Qt 6) !", taille = 16, gras = vrai)
 variable etiquette = interface.texte("Nombre de clics : 0")
 variable bouton = interface.bouton("Clique-moi")
 

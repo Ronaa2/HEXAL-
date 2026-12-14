@@ -102,7 +102,15 @@ struct HexalError : std::runtime_error {
     explicit HexalError(Diagnostic d)
         : std::runtime_error(d.formater()), diag(std::move(d)) {}
     HexalError(const std::string& code, const std::string& msg, SourceLoc loc = {}, const std::string& conseil = "")
-        : HexalError(Diagnostic{DiagSeverite::Erreur, code, msg, std::move(loc), conseil}) {}
+        : HexalError([&]() {
+            Diagnostic d;
+            d.severite = DiagSeverite::Erreur;
+            d.code = code;
+            d.message = msg;
+            d.loc = std::move(loc);
+            d.conseil = conseil;
+            return d;
+        }()) {}
 };
 
 class DiagnosticList {

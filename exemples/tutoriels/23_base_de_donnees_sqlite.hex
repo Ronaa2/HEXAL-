@@ -10,7 +10,7 @@ variable bdd = base_de_donnees.ouvrir(":memory:")
 
 bdd.executer("CREATE TABLE livres (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT NOT NULL, auteur TEXT, annee INTEGER)")
 
-bdd.executer("INSERT INTO livres (titre, auteur, annee) VALUES (?, ?, ?)", ["Apprendre HEXAL 2.0", "Équipe HEXAL", 2026])
+bdd.executer("INSERT INTO livres (titre, auteur, annee) VALUES (?, ?, ?)", ["Apprendre HEXAL 3.0", "Équipe HEXAL", 2026])
 bdd.executer("INSERT INTO livres (titre, auteur, annee) VALUES (?, ?, ?)", ["Compilateurs Natifs", "Ada L.", 2025])
 bdd.executer("INSERT INTO livres (titre, auteur, annee) VALUES (?, ?, ?)", ["Interfaces Qt 6", "Claire M.", 2026])
 
@@ -21,7 +21,7 @@ bdd.annuler()
 
 # Test de transaction validée (commit)
 bdd.debut_transaction()
-bdd.executer("UPDATE livres SET annee = ? WHERE titre = ?", [2027, "Apprendre HEXAL 2.0"])
+bdd.executer("UPDATE livres SET annee = ? WHERE titre = ?", [2027, "Apprendre HEXAL 3.0"])
 bdd.valider()
 
 variable tables = bdd.tables()

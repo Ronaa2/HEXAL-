@@ -126,13 +126,6 @@ std::string getStrArg(const JVal& obj, const std::string& key, const std::string
     return it->second.str;
 }
 
-bool getBoolArg(const JVal& obj, const std::string& key, bool def = false) {
-    if (obj.type != JVal::Obj) return def;
-    auto it = obj.obj.find(key);
-    if (it == obj.obj.end() || it->second.type != JVal::Bool) return def;
-    return it->second.b;
-}
-
 std::string idToJson(const JVal& id) {
     if (id.type == JVal::Str) return "\"" + jsonEscape(id.str) + "\"";
     if (id.type == JVal::Num) return id.str.empty() ? std::to_string(static_cast<int64_t>(id.num)) : id.str;

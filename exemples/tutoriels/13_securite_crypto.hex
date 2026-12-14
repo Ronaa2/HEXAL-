@@ -3,7 +3,7 @@
 importer crypto
 importer compression
 
-variable message = "Document confidentiel HEXAL 1.0 — signature et archivage."
+variable message = "Document confidentiel HEXAL 3.0 — signature et archivage."
 variable empreinte = crypto.sha256(message)
 variable signature = crypto.hmac_sha256("cle-secrete-projet", message)
 variable b64 = crypto.base64_encoder(message)

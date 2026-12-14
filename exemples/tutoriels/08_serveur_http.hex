@@ -1,51 +1,122 @@
-# Tutoriel 08 — Petit serveur HTTP multi-routes en HEXAL
+# Tutoriel 08 — Véritable serveur HTTP persistant en HEXAL 3.0.0
+# Utilisation :
+#   hexal exemples/tutoriels/08_serveur_http.hex              (écoute sur http://127.0.0.1:8080 jusqu'à Ctrl+C)
+#   hexal exemples/tutoriels/08_serveur_http.hex --port 9000  (port personnalisé ou --port 0 pour port automatique)
+#   hexal exemples/tutoriels/08_serveur_http.hex --auto-test  (validation rapide automatisée)
 
+importer serveur
 importer reseau
-importer json
 importer concurrence
 importer systeme
 
-variable visites: entier = 0
+variable args = systeme.arguments()
+variable auto_test = "--auto-test" dans args
 
-fonction routeur(req)
-    visites += 1
-    variable chemin = req["chemin"]
-    selon chemin
-        cas "/" alors
-            retourner {
-                "statut": 200,
-                "type": "text/html; charset=utf-8",
-                "corps": "<h1>Bienvenue sur le serveur HTTP HEXAL 1.0 !</h1>"
-            }
-        cas "/statut" alors
-            retourner {
-                "statut": 200,
-                "type": "application/json; charset=utf-8",
-                "corps": json.serialiser({"serveur": "HEXAL 1.0", "visites": visites})
-            }
-        defaut
-            retourner {"statut": 404, "corps": f"Route introuvable : {chemin}"}
+# Lecture du port depuis --port <N>, HEXAL_PORT, ou 8080 par défaut
+variable port_demande: entier = 8080
+variable env_port = systeme.env("HEXAL_PORT", "")
+si longueur(env_port) > 0 alors
+    port_demande = entier(env_port)
+fin
+variable idx: entier = 0
+tantque idx < longueur(args) faire
+    si args[idx] == "--port" et (idx + 1) < longueur(args) alors
+        port_demande = entier(args[idx + 1])
     fin
+    idx += 1
 fin
 
-variable serveur = reseau.creer_serveur_http(0)
-variable port = reseau.port_serveur(serveur)
-afficher(f"Serveur HTTP HEXAL démarré sur http://127.0.0.1:{port}")
+variable visites: entier = 0
+variable app = serveur.creer()
 
-variable worker = concurrence.lancer(fonction()
-    repeter 3 fois
-        reseau.servir_une_requete(serveur, routeur)
-    fin
+app.get("/", fonction(req)
+    visites += 1
+    variable html = f"""<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>HEXAL 3.0 HTTP Server</title></head>
+<body style="font-family: sans-serif; max-width: 720px; margin: 40px auto; background: #0f172a; color: #f8fafc;">
+  <h1>Bienvenue sur le serveur HTTP HEXAL 3.0.0 !</h1>
+  <p>Ce serveur tourne nativement en HEXAL (visite n° {visites}).</p>
+  <ul>
+    <li><a style="color:#38bdf8" href="/statut">/statut</a> — État JSON du serveur</li>
+    <li><a style="color:#38bdf8" href="/api/informations">/api/informations</a> — Informations système</li>
+  </ul>
+</body>
+</html>"""
+    retourner {"statut": 200, "type": "text/html; charset=utf-8", "corps": html}
 fin)
 
-systeme.dormir(40)
-variable r1 = reseau.get(f"http://127.0.0.1:{port}/")
-variable r2 = reseau.get(f"http://127.0.0.1:{port}/statut")
-variable r3 = reseau.get(f"http://127.0.0.1:{port}/inexistant")
+app.get("/statut", fonction(req)
+    visites += 1
+    retourner serveur.reponse_json({
+        "serveur": "HEXAL 3.0.0",
+        "statut": "actif",
+        "visites": visites
+    })
+fin)
 
-afficher(f"GET /        -> {r1[\"statut\"]} | {r1[\"corps\"]}")
-afficher(f"GET /statut  -> {r2[\"statut\"]} | {r2[\"corps\"]}")
-afficher(f"GET /inconnu -> {r3[\"statut\"]} | {r3[\"corps\"]}")
+app.get("/api/informations", fonction(req)
+    retourner serveur.reponse_json({
+        "langage": "HEXAL",
+        "version": "3.0.0",
+        "systeme": systeme.os(),
+        "architecture": systeme.architecture(),
+        "routes": app.routes()
+    })
+fin)
 
-concurrence.attendre(worker)
-reseau.fermer_serveur(serveur)
+app.post("/api/echo", fonction(req)
+    retourner serveur.reponse_json({
+        "recu": req["donnees"],
+        "methode": req["methode"]
+    }, 201)
+fin)
+
+si auto_test alors
+    # Mode validation automatisée : port dynamique + requêtes HTTP réelles sur socket TCP
+    variable port_test = app.ecouter(0)
+    variable tache = concurrence.lancer(fonction()
+        repeter 5 fois
+            app.servir_une()
+        fin
+        retourner vrai
+    fin)
+
+    variable r1 = reseau.get(f"http://127.0.0.1:{port_test}/")
+    affirmer(r1.succes et r1.statut == 200 et r1.texte().contient("HEXAL 3.0.0"), "GET / doit renvoyer 200 HTML")
+
+    variable r2 = reseau.get(f"http://127.0.0.1:{port_test}/statut")
+    affirmer(r2.succes et r2.json()["serveur"] == "HEXAL 3.0.0", "GET /statut doit renvoyer JSON")
+
+    variable r3 = reseau.get(f"http://127.0.0.1:{port_test}/api/informations")
+    affirmer(r3.succes et r3.json()["version"] == "3.0.0", "GET /api/informations OK")
+
+    variable r4 = reseau.post(f"http://127.0.0.1:{port_test}/api/echo", json = {"salut": "hexal"})
+    affirmer(r4.statut == 201 et r4.json()["recu"]["salut"] == "hexal", "POST /api/echo OK")
+
+    variable r5 = reseau.get(f"http://127.0.0.1:{port_test}/inexistant", lever_erreur = faux)
+    affirmer(r5.statut == 404, "Route inexistante doit renvoyer 404")
+
+    concurrence.attendre(tache)
+    app.fermer()
+    afficher("Tutoriel 08 (Serveur HTTP HEXAL 3.0.0) validé avec succès !")
+sinon
+    # Mode serveur persistant réel (accessible dans un navigateur jusqu'à Ctrl+C)
+    variable port_actif = app.ecouter(port_demande)
+    afficher("HEXAL HTTP SERVER")
+    afficher("")
+    afficher("Serveur démarré avec succès.")
+    afficher("")
+    afficher("Adresse locale :")
+    afficher(f"http://127.0.0.1:{port_actif}")
+    afficher("")
+    afficher("Routes disponibles :")
+    afficher("GET  /")
+    afficher("GET  /statut")
+    afficher("GET  /api/informations")
+    afficher("POST /api/echo")
+    afficher("")
+    afficher("Le serveur est actif.")
+    afficher("Appuyez sur Ctrl+C pour arrêter.")
+    app.lancer(port_actif, journal = vrai)
+fin

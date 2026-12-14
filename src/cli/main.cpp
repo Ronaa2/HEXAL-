@@ -35,6 +35,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -48,6 +50,18 @@ fs::path getHexalExePath() {
     wchar_t buf[MAX_PATH]{};
     GetModuleFileNameW(nullptr, buf, MAX_PATH);
     return fs::path(buf);
+#elif defined(__APPLE__)
+    uint32_t sz = 0;
+    _NSGetExecutablePath(nullptr, &sz);
+    if (sz > 0) {
+        std::string buf(sz, '\0');
+        if (_NSGetExecutablePath(buf.data(), &sz) == 0) {
+            std::error_code ec;
+            auto p = fs::weakly_canonical(fs::path(buf.c_str()), ec);
+            return ec ? fs::path(buf.c_str()) : p;
+        }
+    }
+    return fs::current_path() / "hexal";
 #else
     std::error_code ec;
     auto p = fs::read_symlink("/proc/self/exe", ec);
@@ -57,11 +71,115 @@ fs::path getHexalExePath() {
 
 fs::path getHexalExeDir() { return getHexalExePath().parent_path(); }
 
+std::string pluginFileName(const std::string& base) {
+#ifdef _WIN32
+    return base + ".dll";
+#elif defined(__APPLE__)
+    return "lib" + base + ".dylib";
+#else
+    return "lib" + base + ".so";
+#endif
+}
+
+const char* currentPlatformName() {
+#ifdef _WIN32
+    return "Windows";
+#elif defined(__APPLE__)
+    return "macOS";
+#elif defined(__linux__)
+    return "Linux";
+#else
+    return "POSIX";
+#endif
+}
+
+const char* currentArchName() {
+#if defined(__aarch64__) || defined(_M_ARM64)
+    return "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+    return "x86_64";
+#else
+    return "inconnu";
+#endif
+}
+
+std::vector<fs::path> findAllHexalInPath() {
+    std::vector<fs::path> found;
+    const char* penv = std::getenv("PATH");
+    if (!penv || !*penv) return found;
+    std::string ps(penv);
+#ifdef _WIN32
+    const char sep = ';';
+    const char* binName = "hexal.exe";
+#else
+    const char sep = ':';
+    const char* binName = "hexal";
+#endif
+    std::unordered_set<std::string> seen;
+    std::error_code ec;
+    size_t start = 0;
+    while (start <= ps.size()) {
+        size_t pos = ps.find(sep, start);
+        std::string dir = (pos == std::string::npos) ? ps.substr(start) : ps.substr(start, pos - start);
+        if (!dir.empty()) {
+            fs::path cand = fs::u8path(dir) / binName;
+            if (fs::is_regular_file(cand, ec)) {
+                fs::path canon = fs::weakly_canonical(cand, ec);
+                std::string key = hexal::utf8ToLower((ec ? cand : canon).string());
+                if (seen.insert(key).second) found.push_back(ec ? cand : canon);
+            }
+        }
+        if (pos == std::string::npos) break;
+        start = pos + 1;
+    }
+    return found;
+}
+
+bool contientJokers(const std::string& s) {
+    return s.find('*') != std::string::npos || s.find('?') != std::string::npos;
+}
+
+void afficherErreurJokers(const std::string& arg) {
+    std::string clean;
+    for (char c : arg) if (c != '*' && c != '?') clean.push_back(c);
+    if (clean.empty() || clean == ".hex") clean = "mon_programme.hex";
+    std::cerr << "ERREUR E1002 — FICHIER INTROUVABLE\n\n"
+              << "Le nom « " << arg << " » contient un caractère générique (* ou ?).\n\n"
+              << "HEXAL ne développe pas automatiquement les jokers\n"
+              << "dans les chemins de fichiers.\n\n"
+              << "Essayez :\n\n"
+              << "  hexal " << clean << "\n\n"
+              << "Pour exécuter plusieurs fichiers correspondant à un motif :\n\n"
+              << "  hexal executer \"*.hex\"\n\n"
+              << "Ou utilisez une boucle PowerShell pour traiter plusieurs fichiers :\n"
+              << "  Get-ChildItem *.hex | ForEach-Object { hexal $_.FullName }\n";
+}
+
+bool correspondGlob(const std::string& pat, const std::string& str) {
+    size_t pi = 0, si = 0, star = std::string::npos, match = 0;
+    while (si < str.size()) {
+        if (pi < pat.size() && (pat[pi] == '?' || pat[pi] == str[si])) {
+            ++pi; ++si;
+        } else if (pi < pat.size() && pat[pi] == '*') {
+            star = pi++;
+            match = si;
+        } else if (star != std::string::npos) {
+            pi = star + 1;
+            si = ++match;
+        } else {
+            return false;
+        }
+    }
+    while (pi < pat.size() && pat[pi] == '*') ++pi;
+    return pi == pat.size();
+}
+
 void afficherAide() {
     std::cout <<
         "HEXAL " << HEXAL_VERSION << " — The Intelligent Native Development Ecosystem (x86-64 + Qt 6 + 3D + IA/MCP)\n\n"
         "Exécution directe :\n"
-        "  hexal <fichier.hex> [args...]                    Exécuter directement un programme HEXAL\n\n"
+        "  hexal <fichier.hex> [args...]                    Exécuter directement un programme HEXAL\n"
+        "  hexal executer \"<motif.hex>\" [args...]           Exécuter tous les fichiers .hex correspondant à un motif (*, ?)\n\n"
         "Commandes principales :\n"
         "  hexal lancer <fichier.hex> [-- args...]          Exécuter un programme HEXAL (VM IR)\n"
         "  hexal verifier <fichier.hex>                     Analyser la syntaxe, les modules et les types\n"
@@ -92,7 +210,7 @@ void afficherAide() {
         "  hexal mettre-a-jour                              Mettre à jour les dépendances et vérifier l'environnement\n"
         "  hexal nettoyer                                   Supprimer dist/, build_hexal/ et .hexal_cache/\n"
         "  hexal lsp / hexal dap                            Serveurs LSP et débogueur DAP (Visual Studio Code)\n"
-        "  hexal version / hexal aide                       Afficher la version ou cette aide\n\n"
+        "  hexal version [--detail] / hexal aide            Afficher la version détaillée ou cette aide\n\n"
         "Options globales et de compilation :\n"
         "  --langue <fr|en|es|de>  Langue des diagnostics (défaut : fr, ou variable HEXAL_LANG)\n"
         "  -o <sortie>             Chemin de l'exécutable de sortie\n"
@@ -337,9 +455,17 @@ bool findPluginDll(const std::string& dllName, const fs::path& root, fs::path& o
         exeDir / dllName,
         exeDir / "qt" / dllName,
         exeDir / "build" / "Release" / dllName,
-        root / dllName
+        exeDir / "build" / dllName,
+        exeDir.parent_path() / "lib" / dllName,
+        exeDir.parent_path() / "lib" / "hexal" / dllName,
+        exeDir.parent_path() / "Frameworks" / dllName,
+        root / dllName,
+        root / "build" / dllName
     };
-    if (const char* hh = std::getenv("HEXAL_HOME")) cands.push_back(fs::u8path(hh) / dllName);
+    if (const char* hh = std::getenv("HEXAL_HOME")) {
+        cands.push_back(fs::u8path(hh) / dllName);
+        cands.push_back(fs::u8path(hh) / "lib" / dllName);
+    }
     std::error_code ec;
     for (const auto& c : cands) {
         if (fs::is_regular_file(c, ec)) { outPath = c; return true; }
@@ -411,6 +537,13 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                         std::cout << "Déploiement minimal Qt 6 pour " << tgt.filename().string() << "...\n";
                         int wrc = std::system(cmd.c_str());
                         if (wrc != 0) std::cerr << "Avertissement : windeployqt a renvoyé " << wrc << ".\n";
+                    }
+                    // Also bundle qoffscreen.dll so published apps run in headless/CI offscreen mode too
+                    fs::path offscreenSrc = windeploy.parent_path().parent_path() / "plugins" / "platforms" / "qoffscreen.dll";
+                    if (fs::is_regular_file(offscreenSrc, ec)) {
+                        fs::create_directories(pkgDir / "platforms", ec);
+                        fs::copy_file(offscreenSrc, pkgDir / "platforms" / "qoffscreen.dll",
+                                      fs::copy_options::overwrite_existing, ec);
                     }
                 }
             }
@@ -530,8 +663,9 @@ int executerDiagnostic(bool asJson) {
     fs::path exeDir = exePath.parent_path();
     std::error_code ec;
     fs::path qtDll, d3Dll;
-    bool hasQtDll = findPluginDll("hexal_qt6.dll", fs::current_path(), qtDll);
-    bool has3dDll = findPluginDll("hexal_3d.dll", fs::current_path(), d3Dll);
+    bool hasQtDll = findPluginDll(pluginFileName("hexal_qt6"), fs::current_path(), qtDll);
+    bool has3dDll = findPluginDll(pluginFileName("hexal_3d"), fs::current_path(), d3Dll);
+    auto allInPath = findAllHexalInPath();
     bool hasBundledQt = fs::is_directory(exeDir / "qt", ec);
     bool hasSdkQt = fs::is_directory("C:/Qt/6.8.3/msvc2022_64/bin", ec) ||
                     (std::getenv("HEXAL_QT_DIR") != nullptr && *std::getenv("HEXAL_QT_DIR") != '\0');
@@ -579,6 +713,13 @@ int executerDiagnostic(bool asJson) {
               << "  Extension VS Code    : " << (hasVsix ? "PRÊTE (vscode-hexal)" : "Non trouvée localement") << "\n"
               << "  Serveurs IDE/IA      : LSP (`hexal lsp`), DAP (`hexal dap`), MCP (`hexal mcp`)\n"
               << "  Statut global        : " << (okGlobal ? "OPÉRATIONNEL" : "INCOMPLET") << "\n";
+    if (allInPath.size() > 1) {
+        std::cout << "\n  [AVERTISSEMENT PATH] Plusieurs exécutables HEXAL détectés dans le PATH :\n";
+        for (size_t i = 0; i < allInPath.size(); ++i) {
+            std::cout << "    " << (i + 1) << ". " << allInPath[i].string() << "\n";
+        }
+        std::cout << "  Conseil : exécutez `where.exe hexal` (Windows) ou `which -a hexal` (Unix) et supprimez les anciennes installations.\n";
+    }
     return okGlobal ? 0 : 1;
 }
 
@@ -673,13 +814,41 @@ int main(int argc, char** argv) {
         }
         if (cmd == "version" || cmd == "--version" || cmd == "-v") {
             fs::path qtDll, d3Dll;
-            bool hasQt = findPluginDll("hexal_qt6.dll", fs::current_path(), qtDll);
-            bool has3d = findPluginDll("hexal_3d.dll", fs::current_path(), d3Dll);
-            std::cout << "HEXAL " << HEXAL_VERSION
-                      << " (backend natif x86-64 indépendant, Windows PE32+ / ELF64 / Mach-O 64, "
-                      << (hasQt ? "Qt 6 prêt" : "console")
-                      << (has3d ? ", 3D OpenGL prêt" : "")
-                      << ", AI/MCP)\n";
+            bool hasQt = findPluginDll(pluginFileName("hexal_qt6"), fs::current_path(), qtDll);
+            bool has3d = findPluginDll(pluginFileName("hexal_3d"), fs::current_path(), d3Dll);
+            bool detail = false;
+            for (size_t i = 2; i < args.size(); ++i) {
+                if (args[i] == "--detail" || args[i] == "-d" || args[i] == "--details") detail = true;
+            }
+            if (!detail) {
+                std::cout << "HEXAL " << HEXAL_VERSION
+                          << " (backend natif x86-64 indépendant, Windows PE32+ / ELF64 / Mach-O 64, "
+                          << (hasQt ? "Qt 6 prêt" : "console")
+                          << (has3d ? ", 3D OpenGL prêt" : "")
+                          << ", AI/MCP)\n";
+                return 0;
+            }
+            const auto& mods = hexal::ModuleResolver::modulesStandards();
+            auto allPath = findAllHexalInPath();
+            std::cout << "=== HEXAL " << HEXAL_VERSION << " — INFORMATIONS DÉTAILLÉES ===\n"
+                      << "  Compilateur             : HEXAL " << HEXAL_VERSION << " (backend natif x86-64 indépendant, sans C++)\n"
+                      << "  Runtime                 : HEXAL ARC Runtime " << HEXAL_VERSION << " (ABI extensions v200)\n"
+                      << "  Bibliothèque standard   : " << HEXAL_VERSION << " (" << mods.size() << " modules)\n"
+                      << "  Extension Qt 6          : " << (hasQt ? ("PRÊTE (" + qtDll.string() + ")") : "ABSENTE") << "\n"
+                      << "  Extension 3D (OpenGL)   : " << (has3d ? ("PRÊTE (" + d3Dll.string() + ")") : "ABSENTE") << "\n"
+                      << "  Plateforme              : " << currentPlatformName() << "\n"
+                      << "  Architecture            : " << currentArchName() << "\n"
+                      << "  Répertoire installation : " << getHexalExeDir().string() << "\n"
+                      << "  Modules disponibles     : ";
+            for (size_t i = 0; i < mods.size(); ++i) {
+                if (i) std::cout << ", ";
+                std::cout << mods[i];
+            }
+            std::cout << "\n";
+            if (allPath.size() > 1) {
+                std::cout << "  Avertissement PATH      : " << allPath.size() << " installations détectées dans le PATH :\n";
+                for (const auto& p : allPath) std::cout << "    - " << p.string() << "\n";
+            }
             return 0;
         }
         if (cmd == "lsp") return hexal::runLspServer();
@@ -704,10 +873,66 @@ int main(int argc, char** argv) {
             return executerDiagnostic(asJson);
         }
 
+        // Explicit wildcard detection when user passes `hexal mon_programme.hex*`
+        if (contientJokers(cmd)) {
+            afficherErreurJokers(cmd);
+            return 1;
+        }
+
+        // Dedicated glob execution command: `hexal executer "*.hex" [args...]`
+        if (cmd == "executer") {
+            if (args.size() < 3) {
+                std::cerr << "Utilisation : hexal executer \"<motif.hex>\" [args...]\n";
+                return 1;
+            }
+            std::string patternArg = args[2];
+            std::vector<std::string> extra;
+            for (size_t i = 3; i < args.size(); ++i) {
+                if (args[i] == "--") continue;
+                extra.push_back(args[i]);
+            }
+            fs::path patPath = fs::u8path(patternArg);
+            fs::path dir = patPath.has_parent_path() ? patPath.parent_path() : fs::current_path();
+            std::string filePat = patPath.filename().string();
+            std::vector<fs::path> matched;
+            std::error_code ec;
+            if (!contientJokers(patternArg) && fs::is_regular_file(patPath, ec)) {
+                matched.push_back(patPath);
+            } else if (fs::is_directory(dir, ec)) {
+                for (const auto& e : fs::directory_iterator(dir, ec)) {
+                    if (!e.is_regular_file(ec)) continue;
+                    std::string fn = e.path().filename().string();
+                    if (correspondGlob(filePat, fn) && e.path().extension() == ".hex") {
+                        matched.push_back(e.path());
+                    }
+                }
+            }
+            std::sort(matched.begin(), matched.end());
+            if (matched.empty()) {
+                std::cerr << "ERREUR E1002 — FICHIER INTROUVABLE\nAucun fichier .hex ne correspond au motif « "
+                          << patternArg << " ».\n";
+                return 1;
+            }
+            int okCnt = 0, failCnt = 0;
+            for (const auto& f : matched) {
+                std::cout << "[HEXAL] Exécution : " << f.string() << "\n";
+                if (lancerFichier(f, extra) == 0) ++okCnt;
+                else ++failCnt;
+            }
+            std::cout << "Bilan `hexal executer` : " << okCnt << " réussi(s), " << failCnt << " échec(s).\n";
+            return failCnt == 0 ? 0 : 1;
+        }
+
         // Ergonomic shorthand: `hexal main.hex [args...]`
         {
             fs::path maybeHex = fs::u8path(cmd);
             if (maybeHex.extension() == ".hex") {
+                std::error_code ec;
+                if (!fs::is_regular_file(maybeHex, ec)) {
+                    std::cerr << "ERREUR E1002 — FICHIER INTROUVABLE\nLe fichier « " << cmd
+                              << " » est introuvable.\nVérifiez le chemin ou listez le dossier courant.\n";
+                    return 1;
+                }
                 std::vector<std::string> extra;
                 for (size_t i = 2; i < args.size(); ++i) {
                     if (args[i] == "--") continue;
@@ -941,6 +1166,7 @@ int main(int argc, char** argv) {
         }
         if (cmd == "lancer" || cmd == "run") {
             if (args.size() < 3) { std::cerr << "Utilisation : hexal lancer <fichier.hex> [-- args...]\n"; return 1; }
+            if (contientJokers(args[2])) { afficherErreurJokers(args[2]); return 1; }
             fs::path entree = fs::u8path(args[2]);
             std::vector<std::string> extra;
             for (size_t i = 3; i < args.size(); ++i) {

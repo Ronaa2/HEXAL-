@@ -3,7 +3,7 @@ importer interface
 importer systeme
 
 variable fenetre = interface.creer_fenetre(
-    titre = "Formulaire d'inscription — HEXAL 2.0",
+    titre = "Formulaire d'inscription — HEXAL 3.0",
     largeur = 620,
     hauteur = 420,
     theme = "sombre"

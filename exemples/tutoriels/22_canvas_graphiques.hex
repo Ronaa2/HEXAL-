@@ -21,7 +21,7 @@ variable toile = graphique.creer_canvas(largeur = 440, hauteur = 240, fond = "#1
 toile.rectangle(x = 20, y = 20, largeur = 140, hauteur = 80, couleur = "#4f7cff", rayon = 10)
 toile.cercle(x = 240, y = 65, rayon = 36, couleur = "#22c55e")
 toile.ligne(x1 = 20, y1 = 145, x2 = 410, y2 = 145, couleur = "#f59e0b", epaisseur = 3)
-toile.texte(texte = "Rendu vectoriel 2D HEXAL 2.0", x = 20, y = 195, couleur = "#e6edf7", taille = 13)
+toile.texte(texte = "Rendu vectoriel 2D HEXAL 3.0", x = 20, y = 195, couleur = "#e6edf7", taille = 13)
 
 # 2. Graphique en barres
 variable ventes = {"T1": 120, "T2": 185, "T3": 160, "T4": 240}

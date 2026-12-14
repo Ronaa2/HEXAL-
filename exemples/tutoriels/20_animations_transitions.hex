@@ -3,7 +3,7 @@ importer interface
 importer systeme
 
 variable fenetre = interface.creer_fenetre(
-    titre = "Animations fluides HEXAL 2.0",
+    titre = "Animations fluides HEXAL 3.0",
     largeur = 640,
     hauteur = 360,
     theme = "sombre"

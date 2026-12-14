@@ -1,48 +1,65 @@
 # Tutoriel 29 — Scène 3D interactive avec le module modulaire `graphique3d` (HEXAL 3.0)
+# Utilisation :
+#   hexal exemples/tutoriels/29_scene_3d_interactive.hex            (ouvre la fenêtre 3D OpenGL interactive)
+#   hexal exemples/tutoriels/29_scene_3d_interactive.hex --auto-test (rendu PNG automatisé hors écran)
 
 importer graphique3d
 importer fichiers
 importer systeme
 
+variable args = systeme.arguments()
+variable auto_test = "--auto-test" dans args
+
 afficher("Moteur 3D :", graphique3d.version_moteur())
 
 variable scene = graphique3d.creer_scene(
-    titre = "Ma première scène 3D HEXAL",
-    largeur = 800,
-    hauteur = 500,
+    titre = "Ma première scène 3D HEXAL 3.0",
+    largeur = 860,
+    hauteur = 540,
     fond = "#0f172a"
 )
 
 variable camera = scene.creer_camera(position = [0.0, 2.0, 5.5], cible = [0.0, 0.0, 0.0], fov = 45.0)
 variable lumiere = scene.creer_lumiere("directionnelle", [5.0, 8.0, 6.0], "#ffffff", 1.1)
+
+variable sol = scene.creer_plan(10.0, 10.0, "#1e293b")
+sol.definir_position(0.0, -1.0, 0.0)
+
 variable cube = scene.creer_cube(1.6, "#579BFF")
 cube.definir_position(-1.2, 0.2, 0.0)
 cube.animer_rotation(15.0, 45.0, 0.0)
 
 variable sphere = scene.creer_sphere(0.9, 20, "#34d399")
 sphere.definir_position(1.4, 0.1, 0.0)
+sphere.animer_rotation(0.0, -30.0, 0.0)
 
 variable particules = scene.creer_particules(40, "#fbbf24", 1.0)
 
 scene.ajouter(camera)
 scene.ajouter(lumiere)
+scene.ajouter(sol)
 scene.ajouter(cube)
 scene.ajouter(sphere)
 scene.ajouter(particules)
+scene.activer_controles_orbite(vrai)
 
-# Avancer la simulation de 3 frames et capturer une image PNG réelle
-repeter 3 fois
-    scene.avancer(0.025)
+si auto_test alors
+    repeter 3 fois
+        scene.avancer(0.025)
+    fin
+
+    variable stats = scene.statistiques()
+    afficher("Objets 3D :", stats["objets"], "| Triangles :", stats["triangles"], "| Particules :", stats["particules"])
+    affirmer(stats["objets"] == 3, "3 maillages 3D attendus")
+    affirmer(stats["triangles"] > 20, "Triangles générés")
+
+    variable sortie_png = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_tuto29_3d.png")
+    variable ok = scene.capturer_image(sortie_png)
+    affirmer(ok et fichiers.taille(sortie_png) > 1000, "Rendu PNG 3D réussi")
+    fichiers.supprimer(sortie_png)
+
+    afficher("Tutoriel 29 réussi !")
+sinon
+    afficher("Fenêtre 3D ouverte (glissez avec la souris pour orbiter, molette pour zoomer, WASD pour naviguer).")
+    scene.lancer()
 fin
-
-variable stats = scene.statistiques()
-afficher("Objets 3D :", stats["objets"], "| Triangles :", stats["triangles"], "| Particules :", stats["particules"])
-affirmer(stats["objets"] == 2, "2 maillages 3D attendus")
-affirmer(stats["triangles"] > 20, "Triangles générés")
-
-variable sortie_png = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_tuto29_3d.png")
-variable ok = scene.capturer_image(sortie_png)
-affirmer(ok et fichiers.taille(sortie_png) > 1000, "Rendu PNG 3D réussi")
-fichiers.supprimer(sortie_png)
-
-afficher("Tutoriel 29 réussi !")

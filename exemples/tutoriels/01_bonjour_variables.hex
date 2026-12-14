@@ -6,7 +6,7 @@ variable age: entier = 16
 variable moyenne: decimal = 17.5
 variable passionne: booleen = vrai
 
-afficher(f"Bonjour {prenom} ! Bienvenue dans {LANGAGE} 1.0.")
+afficher(f"Bonjour {prenom} ! Bienvenue dans {LANGAGE} 3.0.")
 afficher(f"Âge : {age} ans | Moyenne : {moyenne}/20 | Passionné : {passionne}")
 
 si age >= 18 alors

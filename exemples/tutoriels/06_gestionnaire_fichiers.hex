@@ -6,7 +6,7 @@ variable racine = "build/tuto_fichiers_demo"
 fichiers.creer_dossier(racine)
 fichiers.ecrire(fichiers.joindre_chemin(racine, "rapport.txt"), "Ligne 1\nLigne 2\nLigne 3\n")
 fichiers.ecrire(fichiers.joindre_chemin(racine, "config.toml"), "mode = \"rapide\"\n")
-fichiers.ecrire(fichiers.joindre_chemin(racine, "notes.md"), "# Notes\nHEXAL 1.0\n")
+fichiers.ecrire(fichiers.joindre_chemin(racine, "notes.md"), "# Notes\nHEXAL 3.0\n")
 
 variable entrees = trier(fichiers.lister(racine))
 variable taille_totale: entier = 0

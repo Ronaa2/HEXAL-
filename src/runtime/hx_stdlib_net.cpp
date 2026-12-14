@@ -26,9 +26,18 @@
 #pragma comment(lib, "bcrypt.lib")
 #else
 #include <arpa/inet.h>
+#include <cerrno>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
+#endif
+
+#ifdef _WIN32
+using HxNativeSocket = SOCKET;
+#else
+using HxNativeSocket = int;
 #endif
 
 static void add_fn(HxObject* mod, const std::string& name,
@@ -184,6 +193,7 @@ void hx_http_request_ext(HxRuntimeAPI* rt, const std::string& method, const std:
     }
     int maxAttempts = std::max(1, retries + 1);
     int toMs = timeoutMs > 0 ? timeoutMs : 15000;
+    (void)toMs;
     std::string lastErr;
 
     for (int attempt = 0; attempt < maxAttempts; ++attempt) {
@@ -903,8 +913,15 @@ HxVal hx_build_mod_reseau(HxRuntimeAPI*) {
         }
         if (mm == "accepter") {
             sockaddr_in cli{}; socklen_t len = sizeof(cli);
-            intptr_t cfd = static_cast<intptr_t>(accept(static_cast<SOCKET>(tb->sock), reinterpret_cast<sockaddr*>(&cli), &len));
-            if (cfd < 0) { hx_raise(rt, "ErreurReseau", "tcp.accepter() a échoué."); return 1; }
+#ifdef _WIN32
+            SOCKET cfdRaw = accept(static_cast<SOCKET>(tb->sock), reinterpret_cast<sockaddr*>(&cli), &len);
+            if (cfdRaw == INVALID_SOCKET) { hx_raise(rt, "ErreurReseau", "tcp.accepter() a échoué."); return 1; }
+            intptr_t cfd = static_cast<intptr_t>(cfdRaw);
+#else
+            int cfdRaw = accept(static_cast<int>(tb->sock), reinterpret_cast<sockaddr*>(&cli), &len);
+            if (cfdRaw < 0) { hx_raise(rt, "ErreurReseau", "tcp.accepter() a échoué."); return 1; }
+            intptr_t cfd = static_cast<intptr_t>(cfdRaw);
+#endif
             auto* cb = new TcpSockBox{cfd, ntohs(cli.sin_port), true};
             auto disp = [](HxRuntimeAPI*, void* p2, const char*, const char* m2, const HxVal* a2, int64_t n2, HxVal* o2) -> int {
                 auto* b2 = static_cast<TcpSockBox*>(p2);
@@ -1001,7 +1018,7 @@ HxVal hx_build_mod_reseau(HxRuntimeAPI*) {
                 std::string data = hx_arg_str(aa, nn, 2, "donnees", "");
                 sockaddr_in dst{}; dst.sin_family = AF_INET; dst.sin_port = htons(static_cast<uint16_t>(pt));
                 inet_pton(AF_INET, host.c_str(), &dst.sin_addr);
-                int r = sendto(static_cast<SOCKET>(b->sock), data.data(), static_cast<int>(data.size()), 0, reinterpret_cast<sockaddr*>(&dst), sizeof(dst));
+                int r = static_cast<int>(sendto(static_cast<HxNativeSocket>(b->sock), data.data(), static_cast<int>(data.size()), 0, reinterpret_cast<sockaddr*>(&dst), sizeof(dst)));
                 hx_assign_out(oo, hx_int(r));
                 return 1;
             }
@@ -1009,7 +1026,7 @@ HxVal hx_build_mod_reseau(HxRuntimeAPI*) {
                 int ml = std::max(1, static_cast<int>(hx_arg_int(aa, nn, 0, "taille", 4096)));
                 std::string buf(static_cast<size_t>(ml), '\0');
                 sockaddr_in src{}; socklen_t slen = sizeof(src);
-                int r = recvfrom(static_cast<SOCKET>(b->sock), buf.data(), ml, 0, reinterpret_cast<sockaddr*>(&src), &slen);
+                int r = static_cast<int>(recvfrom(static_cast<HxNativeSocket>(b->sock), buf.data(), ml, 0, reinterpret_cast<sockaddr*>(&src), &slen));
                 buf.resize(r > 0 ? static_cast<size_t>(r) : 0);
                 char ipbuf[64]{};
                 inet_ntop(AF_INET, &src.sin_addr, ipbuf, sizeof(ipbuf));
@@ -1055,19 +1072,30 @@ HxVal hx_build_mod_reseau(HxRuntimeAPI*) {
 #ifdef _WIN32
         SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (s == INVALID_SOCKET) { hx_raise(rt, "ErreurReseau", "Impossible de créer le socket serveur."); return; }
+        int excl = 1;
+        setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
 #else
         int s = socket(AF_INET, SOCK_STREAM, 0);
         if (s < 0) { hx_raise(rt, "ErreurReseau", "Impossible de créer le socket serveur."); return; }
-#endif
         int opt = 1;
         setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&opt), sizeof(opt));
+#endif
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         addr.sin_port = htons(static_cast<uint16_t>(port));
         if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || listen(s, 16) != 0) {
+#ifdef _WIN32
+            bool inUse = (WSAGetLastError() == WSAEADDRINUSE || WSAGetLastError() == WSAEACCES);
+#else
+            bool inUse = (errno == EADDRINUSE);
+#endif
             close_sock(static_cast<intptr_t>(s));
-            hx_raise(rt, "ErreurReseau", "Impossible d'écouter sur le port " + std::to_string(port) + ".");
+            if (inUse) {
+                hx_raise(rt, "ErreurReseau", "Le port " + std::to_string(port) + " est déjà utilisé par un autre processus.");
+            } else {
+                hx_raise(rt, "ErreurReseau", "Impossible d'écouter sur le port " + std::to_string(port) + ".");
+            }
             return;
         }
         socklen_t len = sizeof(addr);

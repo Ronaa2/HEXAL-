@@ -538,15 +538,17 @@ HxVal hx_build_mod_fichiers(HxRuntimeAPI*) {
             if (fs::is_directory(target, ec)) {
                 std::vector<std::string> items;
                 for (const auto& e : fs::directory_iterator(target, ec)) {
-                    auto t = fs::last_write_time(e.path(), ec).time_since_epoch().count();
-                    items.push_back(path_to_utf8(e.path().filename()) + ":" + std::to_string(t));
+                    auto t = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        fs::last_write_time(e.path(), ec).time_since_epoch()).count();
+                    items.push_back(path_to_utf8(e.path().filename()) + ":" + std::to_string(static_cast<long long>(t)));
                 }
                 std::sort(items.begin(), items.end());
                 for (const auto& s : items) sig += s + "|";
             } else {
-                auto t = fs::last_write_time(target, ec).time_since_epoch().count();
+                auto t = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    fs::last_write_time(target, ec).time_since_epoch()).count();
                 auto sz = fs::file_size(target, ec);
-                sig = std::to_string(t) + ":" + std::to_string(sz);
+                sig = std::to_string(static_cast<long long>(t)) + ":" + std::to_string(static_cast<unsigned long long>(sz));
             }
             return sig;
         };

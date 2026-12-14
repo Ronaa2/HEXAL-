@@ -24,6 +24,8 @@
 #if defined(_MSC_VER)
 #pragma section(".hxdesc", read, write)
 __declspec(allocate(".hxdesc"))
+#elif defined(__APPLE__)
+__attribute__((section("__DATA,__hxdesc"), used))
 #elif defined(__GNUC__) || defined(__clang__)
 __attribute__((section(".hxdesc"), used))
 #endif

@@ -39,7 +39,7 @@ afficher("Presse-papiers contient du texte :", contient)
 
 # 5. Notification système
 variable notif_ok = notifications.envoyer(
-    titre = "HEXAL 2.0",
+    titre = "HEXAL 3.0",
     message = "Traitement système et image terminé avec succès."
 )
 afficher("Notification envoyée :", notif_ok)

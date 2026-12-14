@@ -9,6 +9,17 @@ if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
+# Cross-platform RPATH so hexal, libhexal_qt6 and libhexal_3d locate each other cleanly on Linux & macOS ARM64
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+if(APPLE)
+  set(CMAKE_MACOSX_RPATH ON)
+  set(CMAKE_BUILD_RPATH "@executable_path;@loader_path")
+  set(CMAKE_INSTALL_RPATH "@executable_path;@executable_path/../lib;@executable_path/../Frameworks;@loader_path")
+elseif(UNIX)
+  set(CMAKE_BUILD_RPATH "$ORIGIN")
+  set(CMAKE_INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib:$ORIGIN/../lib/hexal")
+endif()
+
 # Auto-discover Qt 6 SDK on Windows if CMAKE_PREFIX_PATH is not explicitly provided
 if(WIN32 AND NOT CMAKE_PREFIX_PATH)
   foreach(_qt_hint "C:/Qt/6.8.3/msvc2022_64" "C:/Qt/6.8.2/msvc2022_64" "C:/Qt/6.8.0/msvc2022_64" "C:/Qt/6.7.3/msvc2022_64")
@@ -103,8 +114,8 @@ if(MSVC)
   target_compile_options(hexal PRIVATE /W3 /utf-8 /permissive- /D_CRT_SECURE_NO_WARNINGS)
 endif()
 
-# 6. Pluggable Qt 6 Graphics, Media & SQLite Runtime Plugin (`hexal_qt6.dll` / `libhexal_qt6.so`)
-find_package(Qt6 QUIET COMPONENTS Core Gui Widgets Quick Qml QuickWidgets QuickControls2 Svg Multimedia Sql OpenGL OpenGLWidgets)
+# 6. Pluggable Qt 6 Graphics, Media & SQLite Runtime Plugin (`hexal_qt6.dll` / `libhexal_qt6.so` / `.dylib`)
+find_package(Qt6 QUIET COMPONENTS Core Gui Widgets Quick Qml QuickWidgets QuickControls2 Multimedia Sql OpenGL OpenGLWidgets OPTIONAL_COMPONENTS Svg)
 if(Qt6_FOUND)
   message(STATUS "HEXAL 3.0: Qt ${Qt6_VERSION} détecté — compilation de hexal_qt6 et du moteur 3D optionnel hexal_3d")
   add_library(hexal_qt6 SHARED
@@ -130,10 +141,13 @@ if(Qt6_FOUND)
   target_link_libraries(hexal_qt6 PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets
     Qt6::Quick Qt6::Qml Qt6::QuickWidgets Qt6::QuickControls2
-    Qt6::Svg Qt6::Multimedia Qt6::Sql
+    Qt6::Multimedia Qt6::Sql
   )
+  if(TARGET Qt6::Svg)
+    target_link_libraries(hexal_qt6 PRIVATE Qt6::Svg)
+  endif()
 
-  # 6b. Modular Optional 3D Engine (`hexal_3d.dll` / `libhexal_3d.so`) — zero overhead for non-3D apps!
+  # 6b. Modular Optional 3D Engine (`hexal_3d.dll` / `libhexal_3d.so` / `.dylib`) — zero overhead for non-3D apps!
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/qt3d/hexal_3d.cpp")
     add_library(hexal_3d SHARED src/qt3d/hexal_3d.cpp)
     set_target_properties(hexal_3d PROPERTIES AUTOMOC ON PREFIX "")
@@ -143,6 +157,9 @@ if(Qt6_FOUND)
     else()
       set_target_properties(hexal_3d PROPERTIES PREFIX "lib")
       target_compile_options(hexal_3d PRIVATE -Wall -Wextra -Wno-unused-parameter)
+      if(APPLE)
+        target_compile_definitions(hexal_3d PRIVATE GL_SILENCE_DEPRECATION)
+      endif()
     endif()
     target_include_directories(hexal_3d PRIVATE src)
     target_link_libraries(hexal_3d PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets)
@@ -172,8 +189,46 @@ endif()
 
 install(TARGETS hexal RUNTIME DESTINATION bin)
 if(TARGET hexal_qt6)
-  install(TARGETS hexal_qt6 RUNTIME DESTINATION bin LIBRARY DESTINATION bin)
+  install(TARGETS hexal_qt6 RUNTIME DESTINATION bin LIBRARY DESTINATION lib)
 endif()
 if(TARGET hexal_3d)
-  install(TARGETS hexal_3d RUNTIME DESTINATION bin LIBRARY DESTINATION bin)
+  install(TARGETS hexal_3d RUNTIME DESTINATION bin LIBRARY DESTINATION lib)
+endif()
+
+# 9. Cross-platform CTest integration (`ctest --test-dir build --output-on-failure`)
+enable_testing()
+if(TARGET hexal_unit_tests)
+  add_test(NAME hexal_unit_tests COMMAND $<TARGET_FILE:hexal_unit_tests>)
+endif()
+add_test(NAME hexal_version_detail COMMAND $<TARGET_FILE:hexal> version --detail)
+add_test(NAME hexal_diagnostic COMMAND $<TARGET_FILE:hexal> diagnostic)
+add_test(NAME hexal_integration_suite
+  COMMAND $<TARGET_FILE:hexal> tester "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+set_tests_properties(hexal_integration_suite PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+if(TARGET hexal_3d)
+  add_test(NAME hexal_3d_tutorial29
+    COMMAND $<TARGET_FILE:hexal> "${CMAKE_CURRENT_SOURCE_DIR}/exemples/tutoriels/29_scene_3d_interactive.hex" --auto-test
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  set_tests_properties(hexal_3d_tutorial29 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  add_test(NAME hexal_3d_studio
+    COMMAND $<TARGET_FILE:hexal> "${CMAKE_CURRENT_SOURCE_DIR}/applications/hexal_3d_studio/src/principal.hex" --auto-test
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/applications/hexal_3d_studio"
+  )
+  set_tests_properties(hexal_3d_studio PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+find_program(NODE_EXE node)
+if(NODE_EXE)
+  add_test(NAME hexal_mcp_server
+    COMMAND "${NODE_EXE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mcp.js" $<TARGET_FILE:hexal>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  )
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_http_server.js")
+    add_test(NAME hexal_http_server_external
+      COMMAND "${NODE_EXE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_http_server.js" $<TARGET_FILE:hexal>
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+  endif()
 endif()

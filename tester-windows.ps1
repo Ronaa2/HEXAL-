@@ -175,7 +175,21 @@ try {
     $hitOut = (& $hexal compiler (Join-Path $root "exemples\bonjour.hex") -o $cacheExe 2>&1) -join "`n"
     if (-not $hitOut.Contains("cache incrémental")) { throw "Cache incrémental non activé au 2e build : $hitOut" }
 
-    Write-Host "  [OK] diagnostic, analyser/documentation JSON, corriger (diff+apply), securite SEC001, cache incrémental" -ForegroundColor Green
+    # Test `hexal version --detail`, wildcard error E1002 & `hexal executer`
+    $verDet = (& $hexal version --detail 2>&1) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or -not $verDet.Contains("Compilateur") -or -not $verDet.Contains("graphique3d")) {
+        throw "hexal version --detail incomplet"
+    }
+    $wildOut = (& $hexal "exemples\bonjour.hex*" 2>&1) -join "`n"
+    if ($LASTEXITCODE -eq 0 -or -not $wildOut.Contains("E1002") -or -not $wildOut.Contains("générique")) {
+        throw "Erreur jokers E1002 attendue, obtenu : $wildOut"
+    }
+    $execOut = (& $hexal executer "exemples\bonjour*.hex" 2>&1) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or -not $execOut.Contains("1 réussi")) {
+        throw "hexal executer motif échoué : $execOut"
+    }
+
+    Write-Host "  [OK] diagnostic, version --detail, jokers E1002, executer, analyser/documentation JSON, corriger, securite SEC001, cache" -ForegroundColor Green
     $passed++
 } catch {
     Write-Host "  [ECHEC 3.0 TOOLS] $_" -ForegroundColor Red
@@ -295,6 +309,51 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
     $mcpOut = (& node (Join-Path $root "tests\test_mcp.js") $hexal 2>&1) -join " "
     if ($LASTEXITCODE -eq 0) { Write-Host "  [OK] $mcpOut" -ForegroundColor Green; $passed++ }
     else { Write-Host "  [ECHEC] Serveur MCP : $mcpOut" -ForegroundColor Red; $failed++ }
+
+    $httpOut = (& node (Join-Path $root "tests\test_http_server.js") $hexal 2>&1) -join " "
+    if ($LASTEXITCODE -eq 0) { Write-Host "  [OK] $httpOut" -ForegroundColor Green; $passed++ }
+    else { Write-Host "  [ECHEC] Serveur HTTP externe : $httpOut" -ForegroundColor Red; $failed++ }
+}
+
+# Test réel de publication autonome d'une application 3D (`applications\hexal_3d_studio`)
+$pub3dTmp = Join-Path $root "build\tmp_publish_3d"
+if (Test-Path $pub3dTmp) { Remove-Item -Recurse -Force $pub3dTmp }
+Copy-Item (Join-Path $root "applications\hexal_3d_studio") $pub3dTmp -Recurse
+Push-Location $pub3dTmp
+try {
+    & $hexal publier *> $null
+    $p3Exe = Join-Path $pub3dTmp "dist\HEXAL_3D_Studio\HEXAL_3D_Studio.exe"
+    $p3Dll = Join-Path $pub3dTmp "dist\HEXAL_3D_Studio\hexal_3d.dll"
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $p3Exe) -or -not (Test-Path $p3Dll)) {
+        throw "Artefacts dist/HEXAL_3D_Studio ou hexal_3d.dll manquants"
+    }
+    & $hexal verifier-integrite (Join-Path $pub3dTmp "dist\HEXAL_3D_Studio") *> $null
+    if ($LASTEXITCODE -ne 0) { throw "verifier-integrite sur HEXAL_3D_Studio échoué" }
+    Push-Location (Join-Path $pub3dTmp "dist\HEXAL_3D_Studio")
+    try {
+        $oldPath = $env:PATH; $oldQtDir = $env:HEXAL_QT_DIR; $oldPlug = $env:QT_PLUGIN_PATH
+        try {
+            $env:PATH = (($oldPath -split ';') | Where-Object { $_ -notmatch 'Qt' }) -join ';'
+            $env:HEXAL_QT_DIR = ""; $env:QT_PLUGIN_PATH = ""
+            $p3Out = (& $p3Exe --auto-test 2>&1) -join " "
+            $p3Code = $LASTEXITCODE
+        } finally {
+            $env:PATH = $oldPath; $env:HEXAL_QT_DIR = $oldQtDir; $env:QT_PLUGIN_PATH = $oldPlug
+        }
+    } finally {
+        Pop-Location
+    }
+    if ($p3Code -ne 0 -or -not $p3Out.Contains("validation automatique réussie")) {
+        throw "Application 3D publiée échouée hors PATH Qt (code=$p3Code) : $p3Out"
+    }
+    Write-Host "  [OK] hexal publier 3D (HEXAL_3D_Studio + hexal_3d.dll + SHA-256 + rendu PNG hors PATH Qt)" -ForegroundColor Green
+    $passed++
+} catch {
+    Write-Host "  [ECHEC PUBLIER 3D] $_" -ForegroundColor Red
+    $failed++
+} finally {
+    Pop-Location
+    Remove-Item -Recurse -Force $pub3dTmp -ErrorAction SilentlyContinue
 }
 
 # 10. Installateur & Désinstallateur Windows (Install + Repair sans doublon PATH + Uninstall propre)

@@ -26,6 +26,9 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 namespace fs = std::filesystem;
@@ -267,8 +270,29 @@ static std::vector<HxExtGetModuleFn> g_extLoaders;
 static std::vector<void(*)()> g_extShutdowns;
 static bool g_qtAttempted = false;
 static bool g_3dAttempted = false;
+static std::string g_last3dError;
 
-static void load_plugin_by_name(const char* winName, const char* soName, const char* dylibName) {
+#ifndef _WIN32
+static fs::path get_posix_exe_dir() {
+    std::error_code ec;
+#ifdef __APPLE__
+    uint32_t sz = 0;
+    _NSGetExecutablePath(nullptr, &sz);
+    if (sz > 0) {
+        std::string buf(sz, '\0');
+        if (_NSGetExecutablePath(buf.data(), &sz) == 0) {
+            return fs::weakly_canonical(fs::path(buf.c_str()), ec).parent_path();
+        }
+    }
+#else
+    auto p = fs::read_symlink("/proc/self/exe", ec);
+    if (!ec && !p.empty()) return p.parent_path();
+#endif
+    return fs::current_path(ec);
+}
+#endif
+
+static bool load_plugin_by_name(const char* winName, const char* soName, const char* dylibName, std::string* outErr = nullptr) {
 #ifdef _WIN32
     wchar_t exeBuf[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
@@ -282,6 +306,7 @@ static void load_plugin_by_name(const char* winName, const char* soName, const c
     };
     if (const char* envHome = std::getenv("HEXAL_HOME")) {
         candidates.push_back(fs::u8path(envHome) / winName);
+        candidates.push_back(fs::u8path(envHome) / "qt" / winName);
     }
     {
         wchar_t foundExe[MAX_PATH]{};
@@ -292,25 +317,64 @@ static void load_plugin_by_name(const char* winName, const char* soName, const c
         }
     }
     HMODULE hMod = nullptr;
+    DWORD lastErrCode = 0;
+    fs::path triedExisting;
     for (const auto& c : candidates) {
         std::error_code ec;
         if (fs::is_regular_file(c, ec)) {
+            triedExisting = c;
             hMod = LoadLibraryW(c.wstring().c_str());
             if (hMod) break;
+            lastErrCode = GetLastError();
         }
     }
-    if (!hMod) hMod = LoadLibraryA(winName);
+    if (!hMod) {
+        hMod = LoadLibraryA(winName);
+        if (!hMod && lastErrCode == 0) lastErrCode = GetLastError();
+    }
     if (hMod) {
         auto fn = reinterpret_cast<HxExtGetModuleFn>(GetProcAddress(hMod, "hx_extension_get_module"));
         if (fn) g_extLoaders.push_back(fn);
         auto sh = reinterpret_cast<void(*)()>(GetProcAddress(hMod, "hx_extension_shutdown"));
         if (sh) g_extShutdowns.push_back(sh);
+        return fn != nullptr;
+    }
+    if (outErr) {
+        if (!triedExisting.empty()) {
+            *outErr = std::string("La bibliothèque '") + triedExisting.string() +
+                      "' a été trouvée mais n'a pas pu être chargée (code Windows " + std::to_string(lastErrCode) +
+                      " — vérifiez les DLL Qt 6 / OpenGL dans le dossier qt/ ou lancez 'hexal diagnostic').";
+        } else {
+            *outErr = std::string("Bibliothèque native '") + winName +
+                      "' introuvable à côté de hexal.exe (" + exeDir.string() +
+                      "). Vérifiez votre installation avec 'hexal diagnostic' ou réinstallez HEXAL 3.0.0.";
+        }
     }
     (void)soName; (void)dylibName;
+    return false;
 #else
-    std::vector<std::string> names = {
-        std::string("./") + soName, std::string("./") + dylibName, soName, dylibName
+    fs::path exeDir = get_posix_exe_dir();
+    std::vector<std::string> names;
+    auto pushPair = [&](const fs::path& base) {
+        names.push_back((base / soName).string());
+        names.push_back((base / dylibName).string());
     };
+    pushPair(exeDir);
+    pushPair(exeDir / "build");
+    pushPair(exeDir.parent_path() / "lib");
+    pushPair(exeDir.parent_path() / "lib" / "hexal");
+    pushPair(exeDir.parent_path() / "Frameworks");
+    if (const char* envHome = std::getenv("HEXAL_HOME")) {
+        pushPair(fs::path(envHome));
+        pushPair(fs::path(envHome) / "lib");
+    }
+    names.push_back(std::string("./") + soName);
+    names.push_back(std::string("./") + dylibName);
+    names.push_back(std::string("./build/") + soName);
+    names.push_back(std::string("./build/") + dylibName);
+    names.push_back(soName);
+    names.push_back(dylibName);
+    std::string lastDlErr;
     for (const auto& n : names) {
         void* h = dlopen(n.c_str(), RTLD_LAZY);
         if (h) {
@@ -319,11 +383,20 @@ static void load_plugin_by_name(const char* winName, const char* soName, const c
                 g_extLoaders.push_back(fn);
                 auto sh = reinterpret_cast<void(*)()>(dlsym(h, "hx_extension_shutdown"));
                 if (sh) g_extShutdowns.push_back(sh);
-                break;
+                return true;
             }
+        } else if (const char* e = dlerror()) {
+            lastDlErr = e;
         }
     }
+    if (outErr) {
+        *outErr = std::string("Impossible de charger le moteur natif ('") + soName + "' / '" + dylibName +
+                  "') depuis " + exeDir.string() +
+                  (lastDlErr.empty() ? "" : (" — dlopen: " + lastDlErr)) +
+                  ". Vérifiez les bibliothèques Qt 6 / OpenGL avec 'hexal diagnostic'.";
+    }
     (void)winName;
+    return false;
 #endif
 }
 
@@ -436,19 +509,7 @@ static void try_load_qt_dll() {
         if (sh) g_extShutdowns.push_back(sh);
     }
 #else
-    const char* names[] = { "./libhexal_qt6.so", "./hexal_qt6.so", "./libhexal_qt6.dylib", "libhexal_qt6.so", "libhexal_qt6.dylib" };
-    for (const char* n : names) {
-        void* h = dlopen(n, RTLD_LAZY);
-        if (h) {
-            auto fn = reinterpret_cast<HxExtGetModuleFn>(dlsym(h, "hx_extension_get_module"));
-            if (fn) {
-                g_extLoaders.push_back(fn);
-                auto sh = reinterpret_cast<void(*)()>(dlsym(h, "hx_extension_shutdown"));
-                if (sh) g_extShutdowns.push_back(sh);
-                break;
-            }
-        }
-    }
+    load_plugin_by_name("hexal_qt6.dll", "libhexal_qt6.so", "libhexal_qt6.dylib");
 #endif
 }
 
@@ -465,19 +526,26 @@ void hx_extensions_shutdown() {
 
 bool hx_try_load_extension_module(HxRuntimeAPI* rt, const std::string& mod_name, HxVal& out_mod) {
     std::vector<HxExtGetModuleFn> loaders;
+    std::string err3d;
     {
         std::lock_guard<std::mutex> lk(g_extMtx);
         try_load_qt_dll();
         if (mod_name == "graphique3d" && !g_3dAttempted) {
             g_3dAttempted = true;
-            load_plugin_by_name("hexal_3d.dll", "libhexal_3d.so", "libhexal_3d.dylib");
+            load_plugin_by_name("hexal_3d.dll", "libhexal_3d.so", "libhexal_3d.dylib", &g_last3dError);
         }
+        err3d = g_last3dError;
         loaders = g_extLoaders;
     }
     for (auto fn : loaders) {
         if (fn(hx_get_host_api(), rt, mod_name.c_str(), &out_mod) != 0) {
             return true;
         }
+    }
+    if (mod_name == "graphique3d" && rt) {
+        std::string msg = "Module 'graphique3d' indisponible : " +
+            (err3d.empty() ? "moteur 3D natif non chargé (vérifiez hexal_3d.dll / libhexal_3d.so / Qt6OpenGL via 'hexal diagnostic')." : err3d);
+        hx_raise(rt, "ErreurSysteme", msg);
     }
     return false;
 }
@@ -988,6 +1056,8 @@ HxVal hx_build_mod_audio_fallback(HxRuntimeAPI*) {
         int64_t dur = hx_arg_int(a, n, 1, "duree", 150);
 #ifdef _WIN32
         Beep(static_cast<DWORD>(freq), static_cast<DWORD>(dur));
+#else
+        (void)freq; (void)dur;
 #endif
         hx_assign_out(out, hx_bool(true));
     });

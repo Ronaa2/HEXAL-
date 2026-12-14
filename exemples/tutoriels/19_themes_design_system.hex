@@ -3,7 +3,7 @@ importer interface
 importer systeme
 
 variable fenetre = interface.creer_fenetre(
-    titre = "Design System HEXAL 2.0",
+    titre = "Design System HEXAL 3.0",
     largeur = 680,
     hauteur = 380,
     theme = "sombre"

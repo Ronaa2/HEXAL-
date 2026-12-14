@@ -1,4 +1,4 @@
-# Tutoriel 21 : Interface moderne Qt Quick / QML pilotée depuis HEXAL 2.0
+# Tutoriel 21 : Interface moderne Qt Quick / QML pilotée depuis HEXAL 3.0
 importer interface
 importer systeme
 
@@ -36,7 +36,7 @@ Rectangle {
 
 variable vue = interface.creer_vue_qml(
     source = source_qml,
-    titre = "HEXAL 2.0 + Qt Quick / QML",
+    titre = "HEXAL 3.0 + Qt Quick / QML",
     largeur = 680,
     hauteur = 360
 )

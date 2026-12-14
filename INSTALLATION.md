@@ -36,14 +36,21 @@ Start-Process "$env:LOCALAPPDATA\HEXAL\desinstaller.exe" -ArgumentList "--silenc
 Ouvrez un nouveau terminal PowerShell et lancez :
 
 ```powershell
-hexal version
+hexal version --detail
 hexal diagnostic
+where.exe hexal
 hexal nouveau MonProjet --modele widgets
 cd MonProjet
 hexal construire
 hexal tester
 hexal publier
 ```
+
+### Utilisation sous PowerShell et détection d'une ancienne installation
+
+- **Exécuter un programme HEXAL** : tapez toujours `hexal mon_programme.hex` (ne tapez pas `mon_programme.hex` seul : PowerShell n'exécute pas les fichiers source directement).
+- **Jokers (`*`, `?`)** : HEXAL ne développe pas silencieusement les jokers dans `hexal fichier.hex*`. Pour exécuter plusieurs fichiers selon un motif, utilisez `hexal executer "*.hex"` ou une boucle PowerShell (`Get-ChildItem *.hex | ForEach-Object { hexal $_.FullName }`).
+- **Détecter une ancienne version dans le `PATH`** : exécutez `where.exe hexal` et `hexal version --detail`. Si une ancienne installation (ex. HEXAL 1.0/2.0 dans `%LOCALAPPDATA%\HEXAL`) apparaît avant HEXAL 3.0.0, désinstallez-la ou relancez `HEXAL-3.0.0-Setup.exe` pour la mettre à jour proprement.
 
 ---
 

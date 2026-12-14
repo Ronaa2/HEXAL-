@@ -1,12 +1,16 @@
 #include "runtime/hx_internal.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <iostream>
+#include <mutex>
 #include <sstream>
 #include <unordered_map>
 
@@ -19,8 +23,11 @@
 #include <windows.h>
 #else
 #include <arpa/inet.h>
+#include <cerrno>
 #include <netinet/in.h>
+#include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -179,12 +186,73 @@ struct HxRestApp {
     intptr_t listenSock = -1;
     int port = 0;
     bool open = false;
+    bool logRequests = false;
 
     ~HxRestApp() {
         if (open && listenSock != -1) { closeSockWeb(listenSock); listenSock = -1; open = false; }
         for (auto& r : routes) hx_release_val(r.handler);
         for (auto& mw : middlewares) hx_release_val(mw);
         hx_release_val(errorHandler);
+    }
+};
+
+std::atomic<bool> g_restStopSignal{false};
+std::mutex g_activeRestMtx;
+std::vector<HxRestApp*> g_activeRestApps;
+
+void stopAllActiveRestApps() {
+    g_restStopSignal.store(true);
+    std::lock_guard<std::mutex> lk(g_activeRestMtx);
+    for (auto* app : g_activeRestApps) {
+        if (app && app->open && app->listenSock != -1) {
+            intptr_t s = app->listenSock;
+            app->open = false;
+            app->listenSock = -1;
+            closeSockWeb(s);
+        }
+    }
+}
+
+#ifdef _WIN32
+BOOL WINAPI hexalHttpCtrlHandler(DWORD ctrlType) {
+    if (ctrlType == CTRL_C_EVENT || ctrlType == CTRL_BREAK_EVENT || ctrlType == CTRL_CLOSE_EVENT) {
+        stopAllActiveRestApps();
+        return TRUE;
+    }
+    return FALSE;
+}
+#else
+void hexalHttpPosixSignal(int) {
+    g_restStopSignal.store(true);
+}
+#endif
+
+void installHttpStopHandlers() {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+#ifdef _WIN32
+    SetConsoleCtrlHandler(hexalHttpCtrlHandler, TRUE);
+#else
+    struct sigaction sa{};
+    sa.sa_handler = hexalHttpPosixSignal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0; // no SA_RESTART so select/accept wake immediately
+    sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGTERM, &sa, nullptr);
+    signal(SIGPIPE, SIG_IGN);
+#endif
+}
+
+struct ActiveRestGuard {
+    HxRestApp* app;
+    explicit ActiveRestGuard(HxRestApp* a) : app(a) {
+        std::lock_guard<std::mutex> lk(g_activeRestMtx);
+        g_activeRestApps.push_back(a);
+    }
+    ~ActiveRestGuard() {
+        std::lock_guard<std::mutex> lk(g_activeRestMtx);
+        g_activeRestApps.erase(std::remove(g_activeRestApps.begin(), g_activeRestApps.end(), app), g_activeRestApps.end());
     }
 };
 
@@ -223,20 +291,37 @@ bool bindRestSocket(HxRuntimeAPI* rt, HxRestApp* app, int requestedPort) {
     ensureSocketsWeb();
 #ifdef _WIN32
     SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == INVALID_SOCKET) { hx_raise(rt, "ErreurReseau", "Impossible de créer le socket REST."); return false; }
+    if (s == INVALID_SOCKET) { hx_raise(rt, "ErreurReseau", "Impossible de créer le socket HTTP."); return false; }
+    int excl = 1;
+    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
 #else
     int s = socket(AF_INET, SOCK_STREAM, 0);
-    if (s < 0) { hx_raise(rt, "ErreurReseau", "Impossible de créer le socket REST."); return false; }
-#endif
+    if (s < 0) { hx_raise(rt, "ErreurReseau", "Impossible de créer le socket HTTP."); return false; }
     int opt = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&opt), sizeof(opt));
+#endif
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons(static_cast<uint16_t>(requestedPort));
     if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || listen(s, 32) != 0) {
+#ifdef _WIN32
+        int errCode = WSAGetLastError();
+        bool inUse = (errCode == WSAEADDRINUSE || errCode == WSAEACCES);
+#else
+        int errCode = errno;
+        bool inUse = (errCode == EADDRINUSE);
+#endif
         closeSockWeb(static_cast<intptr_t>(s));
-        hx_raise(rt, "ErreurReseau", "Impossible d'écouter sur le port " + std::to_string(requestedPort) + ".");
+        if (inUse) {
+            hx_raise(rt, "ErreurReseau",
+                     "Le port " + std::to_string(requestedPort) +
+                     " est déjà utilisé par un autre programme. Choisissez un autre port (ex: --port 8081 ou port = 0 pour un port automatique).");
+        } else {
+            hx_raise(rt, "ErreurReseau",
+                     "Impossible d'écouter sur le port " + std::to_string(requestedPort) +
+                     " (code système " + std::to_string(errCode) + ").");
+        }
         return false;
     }
     socklen_t len = sizeof(addr);
@@ -250,8 +335,34 @@ bool bindRestSocket(HxRuntimeAPI* rt, HxRestApp* app, int requestedPort) {
     return true;
 }
 
-bool serveOneRestRequest(HxRuntimeAPI* rt, HxRestApp* app) {
+bool serveOneRestRequest(HxRuntimeAPI* rt, HxRestApp* app, bool pollForSignals = false) {
     if (!app->open || app->listenSock == -1) return false;
+    if (pollForSignals) {
+        while (app->open && app->listenSock != -1 && !g_restStopSignal.load()) {
+            fd_set rfds;
+            FD_ZERO(&rfds);
+#ifdef _WIN32
+            SOCKET ls = static_cast<SOCKET>(app->listenSock);
+            FD_SET(ls, &rfds);
+            timeval tv{0, 200000};
+            int sel = select(0, &rfds, nullptr, nullptr, &tv);
+#else
+            int ls = static_cast<int>(app->listenSock);
+            FD_SET(ls, &rfds);
+            timeval tv{0, 200000};
+            int sel = select(ls + 1, &rfds, nullptr, nullptr, &tv);
+#endif
+            if (g_restStopSignal.load() || !app->open) return false;
+            if (sel > 0) break;
+            if (sel < 0) {
+#ifndef _WIN32
+                if (errno == EINTR) continue;
+#endif
+                return false;
+            }
+        }
+        if (g_restStopSignal.load() || !app->open || app->listenSock == -1) return false;
+    }
     sockaddr_in cli{};
     socklen_t cliLen = sizeof(cli);
 #ifdef _WIN32
@@ -261,6 +372,7 @@ bool serveOneRestRequest(HxRuntimeAPI* rt, HxRestApp* app) {
     int cfd = accept(static_cast<int>(app->listenSock), reinterpret_cast<sockaddr*>(&cli), &cliLen);
     if (cfd < 0) return false;
 #endif
+    auto reqStart = std::chrono::steady_clock::now();
 
     std::string raw;
     char buf[4096];
@@ -458,6 +570,12 @@ bool serveOneRestRequest(HxRuntimeAPI* rt, HxRestApp* app) {
     std::string outStr = httpResp.str();
     send(cfd, outStr.data(), static_cast<int>(outStr.size()), 0);
     closeSockWeb(static_cast<intptr_t>(cfd));
+    if (app->logRequests) {
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reqStart).count();
+        char msBuf[32]{};
+        std::snprintf(msBuf, sizeof(msBuf), "%.2f", ms);
+        std::cout << "[HTTP] " << method << " " << fullPath << " -> " << status << " (" << msBuf << " ms)" << std::endl;
+    }
     return true;
 }
 
@@ -520,24 +638,49 @@ int restAppMethod(HxRuntimeAPI* rt, void* ptr, const char*, const char* meth,
         return 1;
     }
     if (m == "port") { hx_assign_out(out, hx_int(app->port)); return 1; }
+    if (m == "journaliser") {
+        app->logRequests = hx_arg_bool(a, n, 0, "actif", true);
+        hx_assign_out(out, hx_nul());
+        return 1;
+    }
+    if (m == "routes") {
+        auto* list = new HxList();
+        for (const auto& r : app->routes) {
+            list->items.push_back(hx_str_new(r.method + " " + r.pattern));
+        }
+        hx_assign_out(out, hx_make_obj_val(list));
+        return 1;
+    }
     if (m == "servir_une") {
         if (!app->open && !bindRestSocket(rt, app, 0)) return 1;
-        hx_assign_out(out, hx_bool(serveOneRestRequest(rt, app)));
+        hx_assign_out(out, hx_bool(serveOneRestRequest(rt, app, false)));
         return 1;
     }
     if (m == "lancer") {
-        int port = static_cast<int>(hx_arg_int(a, n, 0, "port", 8080));
+        int port = static_cast<int>(hx_arg_int(a, n, 0, "port", app->open ? app->port : 8080));
         int64_t maxReqs = hx_arg_int(a, n, 1, "max_requetes", 0);
-        if (!bindRestSocket(rt, app, port)) return 1;
+        if (hx_arg_bool(a, n, -1, "journal", app->logRequests)) app->logRequests = true;
+        if (!app->open && !bindRestSocket(rt, app, port)) return 1;
+        g_restStopSignal.store(false);
+        installHttpStopHandlers();
+        ActiveRestGuard guard(app);
         int64_t served = 0;
-        while (app->open && (maxReqs <= 0 || served < maxReqs)) {
-            if (!serveOneRestRequest(rt, app)) break;
+        while (app->open && !g_restStopSignal.load() && (maxReqs <= 0 || served < maxReqs)) {
+            if (!serveOneRestRequest(rt, app, true)) break;
             ++served;
+        }
+        if (g_restStopSignal.load()) {
+            std::cout << "\nArrêt propre du serveur HTTP HEXAL (requêtes traitées : " << served << ").\n" << std::flush;
+        }
+        if (app->open && app->listenSock != -1) {
+            closeSockWeb(app->listenSock);
+            app->listenSock = -1;
+            app->open = false;
         }
         hx_assign_out(out, hx_int(served));
         return 1;
     }
-    if (m == "fermer") {
+    if (m == "fermer" || m == "arreter") {
         if (app->open && app->listenSock != -1) { closeSockWeb(app->listenSock); app->listenSock = -1; app->open = false; }
         hx_assign_out(out, hx_bool(true));
         return 1;
