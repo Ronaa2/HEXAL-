@@ -232,6 +232,12 @@ if(TARGET hexal_3d)
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/applications/hexal_3d_studio"
   )
   set_tests_properties(hexal_3d_studio PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+  add_test(NAME hexal_explorer_3d
+    COMMAND $<TARGET_FILE:hexal> "${CMAKE_CURRENT_SOURCE_DIR}/applications/hexal_file_explorer/src/principal.hex" --auto-test
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/applications/hexal_file_explorer"
+  )
+  set_tests_properties(hexal_explorer_3d PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 find_program(NODE_EXE node)
 if(NODE_EXE)
