@@ -553,7 +553,11 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
             fs::path bundledQt = getHexalExeDir() / "qt";
             if (fs::is_directory(bundledQt, ec)) {
                 copyDirRecursive(bundledQt, pkgDir / "qt");
-                std::cout << "Dépendances Qt 6 copiées depuis l'installation HEXAL (" << bundledQt.string() << ").\n";
+                {
+                    std::ofstream qcf(pkgDir / "qt.conf", std::ios::binary | std::ios::trunc);
+                    qcf << "[Paths]\nPrefix = qt\nBinaries = .\nLibraries = .\nPlugins = .\nQmlImports = qml\n";
+                }
+                std::cout << "Dépendances Qt 6 autonomes + qt.conf copiés depuis l'installation HEXAL (" << bundledQt.string() << ").\n";
             } else {
                 fs::path windeploy;
                 auto tryQtHint = [&](const char* envName) {
@@ -603,12 +607,20 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                         if (wrc != 0) std::cerr << "Avertissement : windeployqt a renvoyé " << wrc << ".\n";
 #endif
                     }
+                    // Remove optional DB drivers requiring external system libs (Postgres/Mimer/ODBC)
+                    for (const char* unusedSql : {"qsqlpsql.dll", "qsqlmimer.dll", "qsqlodbc.dll"}) {
+                        fs::remove(pkgDir / "sqldrivers" / unusedSql, ec);
+                    }
                     // Also bundle qoffscreen.dll so published apps run in headless/CI offscreen mode too
                     fs::path offscreenSrc = windeploy.parent_path().parent_path() / "plugins" / "platforms" / "qoffscreen.dll";
                     if (fs::is_regular_file(offscreenSrc, ec)) {
                         fs::create_directories(pkgDir / "platforms", ec);
                         fs::copy_file(offscreenSrc, pkgDir / "platforms" / "qoffscreen.dll",
                                       fs::copy_options::overwrite_existing, ec);
+                    }
+                    {
+                        std::ofstream qcf(pkgDir / "qt.conf", std::ios::binary | std::ios::trunc);
+                        qcf << "[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n";
                     }
                 } else {
                     std::cerr << "Avertissement : windeployqt.exe introuvable (HEXAL_QT_DIR / Qt6_DIR / PATH). Les DLL Qt 6 n'ont pas été copiées.\n";
@@ -737,8 +749,7 @@ int executerDiagnostic(bool asJson) {
     bool hasSdkQt = fs::is_directory("C:/Qt/6.8.3/msvc2022_64/bin", ec) ||
                     (std::getenv("HEXAL_QT_DIR") != nullptr && *std::getenv("HEXAL_QT_DIR") != '\0');
     bool hasVsix = fs::exists(exeDir / "vscode-hexal" / (std::string("hexal-language-") + HEXAL_VERSION + ".vsix"), ec) ||
-                   fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.1.0.vsix", ec) ||
-                   fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.0.0.vsix", ec);
+                   fs::exists(fs::current_path() / "vscode-hexal" / (std::string("hexal-language-") + HEXAL_VERSION + ".vsix"), ec);
 
     // Check if exeDir is in PATH
     bool inPath = false;
@@ -1119,16 +1130,87 @@ int executerEnvironnement(bool corriger, bool asJson) {
         conseils.push_back("Exécutez `hexal environnement --corriger` pour nettoyer les anciens dossiers HEXAL du PATH utilisateur.");
     }
 #ifdef _WIN32
-    // Check stale legacy %LOCALAPPDATA%\HEXAL\hexal.exe from HEXAL 2.0/3.0
-    if (!userDataDir.empty() && fs::is_regular_file(userDataDir / "hexal.exe", ec) &&
-        hexal::utf8ToLower(userDataDir.string()) != hexal::utf8ToLower(exeDir.string())) {
-        problemes.push_back("Ancienne installation héritée détectée dans " + userDataDir.string() + ".");
-        conseils.push_back(std::string("L'installateur HEXAL ") + HEXAL_VERSION + " installe dans " + recInstallDir.string() + " ; vous pouvez nettoyer l'ancienne entrée PATH.");
+    auto readDirVersion = [](const fs::path& dir) -> std::string {
+        std::ifstream vf(dir / "VERSION");
+        if (vf) {
+            std::string s;
+            std::getline(vf, s);
+            while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
+            if (!s.empty()) return s;
+        }
+        return "";
+    };
+    auto queryRegStrW = [](HKEY root, const wchar_t* sub, const wchar_t* val) -> std::wstring {
+        HKEY hk = nullptr;
+        if (RegOpenKeyExW(root, sub, 0, KEY_READ, &hk) != ERROR_SUCCESS) return {};
+        DWORD type = 0, bytes = 0;
+        std::wstring out;
+        if (RegQueryValueExW(hk, val, nullptr, &type, nullptr, &bytes) == ERROR_SUCCESS &&
+            (type == REG_SZ || type == REG_EXPAND_SZ) && bytes >= sizeof(wchar_t)) {
+            out.resize(bytes / sizeof(wchar_t));
+            if (RegQueryValueExW(hk, val, nullptr, &type, reinterpret_cast<LPBYTE>(out.data()), &bytes) == ERROR_SUCCESS) {
+                while (!out.empty() && out.back() == L'\0') out.pop_back();
+            } else out.clear();
+        }
+        RegCloseKey(hk);
+        return out;
+    };
+
+    // Detect legacy binaries left in %LOCALAPPDATA%\HEXAL (from HEXAL 2.0/3.0)
+    bool hasLegacyBin = !userDataDir.empty() &&
+                        hexal::utf8ToLower(userDataDir.string()) != hexal::utf8ToLower(exeDir.string()) &&
+                        (fs::is_regular_file(userDataDir / "hexal.exe", ec) ||
+                         fs::is_regular_file(userDataDir / "hexal_qt6.dll", ec) ||
+                         fs::is_regular_file(userDataDir / "hexal_3d.dll", ec));
+    if (hasLegacyBin) {
+        std::string lv = readDirVersion(userDataDir);
+        problemes.push_back("Ancienne installation héritée détectée dans " + userDataDir.string() +
+                            (lv.empty() ? "" : (" (v" + lv + ")")) + ".");
+        conseils.push_back("Exécutez `hexal environnement --corriger` pour neutraliser les anciens binaires tout en conservant vos projets, plugins et paquets.");
+    }
+    // Check Machine PATH (HKLM) overriding User PATH (HKCU)
+    std::wstring hklmPath = queryRegStrW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", L"Path");
+    std::wstring hklmHome = queryRegStrW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", L"HEXAL_HOME");
+    if (!hklmHome.empty()) {
+        std::string hklmHomeU8 = fs::path(hklmHome).string();
+        if (hexal::utf8ToLower(hklmHomeU8) != hexal::utf8ToLower(exeDir.string())) {
+            problemes.push_back("La variable système (HKLM) HEXAL_HOME pointe vers un ancien dossier (" + hklmHomeU8 + ").");
+            conseils.push_back("Lancez `hexal environnement --corriger` (ou réinstallez avec l'installateur 3.0.3) pour harmoniser HEXAL_HOME.");
+        }
+    }
+    if (!hklmPath.empty()) {
+        std::wstring lowHklm = hklmPath;
+        std::transform(lowHklm.begin(), lowHklm.end(), lowHklm.begin(), ::towlower);
+        std::wstring lowLegacy = userDataDir.wstring();
+        std::transform(lowLegacy.begin(), lowLegacy.end(), lowLegacy.begin(), ::towlower);
+        std::wstring lowExeDir = exeDir.wstring();
+        std::transform(lowExeDir.begin(), lowExeDir.end(), lowExeDir.begin(), ::towlower);
+        if (!lowLegacy.empty() && lowHklm.find(lowLegacy) != std::wstring::npos && lowLegacy != lowExeDir) {
+            if (hasLegacyBin) {
+                problemes.push_back("Le PATH système (HKLM) référence encore " + userDataDir.string() + " avant le PATH utilisateur.");
+            }
+        }
     }
 
     bool fixedPath = false;
     if (corriger) {
-        // Safely update HKCU\Environment\Path ONLY (never HKLM, zero admin needed!)
+        // 1. Neutralize legacy HEXAL system binaries in %LOCALAPPDATA%\HEXAL WITHOUT touching plugins/paquets/cache/user projects!
+        if (hasLegacyBin) {
+            static const wchar_t* LEGACY_FILES[] = {
+                L"hexal.exe", L"hexal_qt6.dll", L"hexal_3d.dll", L"desinstaller.exe",
+                L"VERSION", L"hexal_install.ini", L"qt.conf"
+            };
+            for (const wchar_t* lf : LEGACY_FILES) {
+                fs::path lp = userDataDir / lf;
+                if (fs::is_regular_file(lp, ec)) {
+                    if (!DeleteFileW(lp.c_str())) {
+                        MoveFileExW(lp.c_str(), (lp.wstring() + L".ancien").c_str(), MOVEFILE_REPLACE_EXISTING);
+                    }
+                }
+            }
+            if (fs::is_directory(userDataDir / L"qt", ec)) fs::remove_all(userDataDir / L"qt", ec);
+        }
+        // 2. Safely update HKCU\Environment\Path ONLY (prepend exeDir, drop stale legacy paths, zero admin needed!)
         HKEY hk = nullptr;
         if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Environment", 0, KEY_READ | KEY_WRITE, &hk) == ERROR_SUCCESS) {
             DWORD type = 0, bytes = 0;
@@ -1139,7 +1221,6 @@ int executerEnvironnement(bool corriger, bool asJson) {
                     while (!rawPath.empty() && rawPath.back() == L'\0') rawPath.pop_back();
                 } else rawPath.clear();
             }
-            // Split, deduplicate, remove obsolete hexal dirs that don't exist or are legacy %LOCALAPPDATA%\HEXAL, ensure exeDir is present
             std::vector<std::wstring> parts;
             size_t st = 0;
             while (st <= rawPath.size()) {
@@ -1179,6 +1260,44 @@ int executerEnvironnement(bool corriger, bool asJson) {
                 fixedPath = true;
             }
             RegCloseKey(hk);
+        }
+        // 3. Opportunistically clean HKLM legacy entries ONLY if already running elevated (never fail if non-admin!)
+        HKEY hklm = nullptr;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", 0, KEY_READ | KEY_WRITE, &hklm) == ERROR_SUCCESS) {
+            std::wstring legacyLow = userDataDir.wstring();
+            std::transform(legacyLow.begin(), legacyLow.end(), legacyLow.begin(), ::towlower);
+            if (!hklmHome.empty()) {
+                std::wstring hhLow = hklmHome;
+                std::transform(hhLow.begin(), hhLow.end(), hhLow.begin(), ::towlower);
+                if (hhLow == legacyLow) RegDeleteValueW(hklm, L"HEXAL_HOME");
+            }
+            if (!hklmPath.empty()) {
+                std::vector<std::wstring> kept;
+                size_t st = 0;
+                bool removedAny = false;
+                while (st <= hklmPath.size()) {
+                    size_t semi = hklmPath.find(L';', st);
+                    std::wstring item = (semi == std::wstring::npos) ? hklmPath.substr(st) : hklmPath.substr(st, semi - st);
+                    std::wstring il = item;
+                    while (!il.empty() && (il.back() == L'\\' || il.back() == L'/')) il.pop_back();
+                    std::transform(il.begin(), il.end(), il.begin(), ::towlower);
+                    if (!item.empty()) {
+                        if (il == legacyLow) removedAny = true;
+                        else kept.push_back(item);
+                    }
+                    if (semi == std::wstring::npos) break;
+                    st = semi + 1;
+                }
+                if (removedAny) {
+                    std::wstring j;
+                    for (size_t i = 0; i < kept.size(); ++i) { if (i) j += L";"; j += kept[i]; }
+                    RegSetValueExW(hklm, L"Path", 0, REG_EXPAND_SZ, reinterpret_cast<const BYTE*>(j.c_str()),
+                                   static_cast<DWORD>((j.size() + 1) * sizeof(wchar_t)));
+                }
+            }
+            RegCloseKey(hklm);
+            DWORD_PTR res = 0;
+            SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"Environment"), SMTO_ABORTIFHUNG, 1500, &res);
         }
     }
 #else

@@ -31,7 +31,7 @@ jobs:
           Copy-Item build\Release\hexal_qt6.dll hexal_qt6.dll -Force
           Copy-Item build\Release\hexal_3d.dll hexal_3d.dll -Force
           ctest --test-dir build -C Release --output-on-failure
-      - name: Assemble (and Authenticode-sign if secret configured) Installer
+      - name: Assemble (and Authenticode-sign if secret configured) Installer, Portable ZIP & VSIX
         shell: pwsh
         env:
           HEXAL_QT_DIR: ${{ env.Qt6_DIR }}
@@ -45,8 +45,10 @@ jobs:
           }
           try {
             $ver = (Get-Content VERSION -Raw).Trim()
+            node vscode-hexal\construire-vsix.js
             powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\construire-installateur-autonome.ps1 `
               -OutputExe "dist\HEXAL-$ver-Setup.exe" -CertPath $certFile -CertPassword $env:HEXAL_SIGN_PASSWORD
+            Copy-Item "vscode-hexal\hexal-language-$ver.vsix" "dist\hexal-language-$ver.vsix" -Force
             powershell -NoProfile -ExecutionPolicy Bypass -File tests\test_installer_non_admin.ps1 -InstallerExe "dist\HEXAL-$ver-Setup.exe"
           } finally {
             if ($certFile -and (Test-Path $certFile)) { Remove-Item $certFile -Force }
@@ -56,18 +58,25 @@ jobs:
           name: release-windows
           path: |
             dist/HEXAL-*-Setup.exe
+            dist/HEXAL-*-windows-x64-portable.zip
+            dist/hexal-language-*.vsix
             dist/SHA256SUMS.txt
 
   package-linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev \
-            libqt6sql6-sqlite libqt6opengl6-dev qml6-module-qtquick qml6-module-qtquick-controls \
-            qml6-module-qtquick-layouts qml6-module-qtquick-window libgl1-mesa-dev dpkg-dev
-      - env:
+      - name: Install Qt 6 + OpenGL + QML + SQLite packages
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
+            qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-svg-dev \
+            libqt6sql6-sqlite libqt6opengl6-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window \
+            libgl1-mesa-dev dpkg-dev
+      - name: Build, Test & Package Linux (.deb + portable .tar.gz)
+        env:
           QT_QPA_PLATFORM: offscreen
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -78,12 +87,16 @@ jobs:
           ctest --test-dir build --output-on-failure
           chmod +x packaging/linux/construire-deb.sh
           ./packaging/linux/construire-deb.sh
+          # Real dpkg metadata check
+          dpkg-deb --info dist/hexal_*.deb
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
           path: |
             dist/hexal_*.deb
             dist/hexal_*.deb.sha256
+            dist/HEXAL-*-linux-*-portable.tar.gz
+            dist/HEXAL-*-linux-*-portable.tar.gz.sha256
 
   package-macos:
     runs-on: macos-15
@@ -91,7 +104,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install qt
-      - env:
+      - name: Build, Test & Package macOS (.dmg + portable .tar.gz with bundled Qt 6)
+        env:
           QT_QPA_PLATFORM: offscreen
         run: |
           QT_PREFIX="$(brew --prefix qt)"
@@ -102,13 +116,15 @@ jobs:
           [ -f build/libhexal_3d.dylib ]  && cp -f build/libhexal_3d.dylib ./
           ctest --test-dir build --output-on-failure
           chmod +x packaging/macos/construire-dmg.sh
-          ./packaging/macos/construire-dmg.sh
+          QT_PREFIX="$QT_PREFIX" ./packaging/macos/construire-dmg.sh
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
           path: |
             dist/HEXAL-*-macos-*.dmg
             dist/HEXAL-*-macos-*.dmg.sha256
+            dist/HEXAL-*-macos-*-portable.tar.gz
+            dist/HEXAL-*-macos-*-portable.tar.gz.sha256
 
   publish-release:
     needs: [ package-windows, package-linux, package-macos ]
@@ -124,18 +140,23 @@ jobs:
         run: |
           cd release-assets
           rm -f SHA256SUMS.txt
-          sha256sum HEXAL-*-Setup.exe hexal_*.deb HEXAL-*-macos-*.dmg > SHA256SUMS.txt
+          sha256sum HEXAL-*-Setup.exe HEXAL-*-windows-x64-portable.zip hexal-language-*.vsix hexal_*.deb HEXAL-*-linux-*-portable.tar.gz HEXAL-*-macos-*.dmg HEXAL-*-macos-*-portable.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             release-assets/HEXAL-*-Setup.exe
+            release-assets/HEXAL-*-windows-x64-portable.zip
+            release-assets/hexal-language-*.vsix
             release-assets/hexal_*.deb
+            release-assets/HEXAL-*-linux-*-portable.tar.gz
             release-assets/HEXAL-*-macos-*.dmg
+            release-assets/HEXAL-*-macos-*-portable.tar.gz
             release-assets/SHA256SUMS.txt
             HEXAL_AI_CONTEXT.md
             HEXAL_MODULES_AUDIT.md
             HEXAL_MODULES_REPORT.json
             AGENTS.md
+            LICENSE
           generate_release_notes: true

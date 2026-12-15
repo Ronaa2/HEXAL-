@@ -1,12 +1,12 @@
-# HEXAL 3.0.2 — Fiabilisation intégrale & Écosystème Natif Français
+# HEXAL 3.0.3 — Fiabilisation intégrale & Écosystème Natif Français
 
-**HEXAL 3.0.2** est un langage de programmation généraliste moderne à syntaxe française, conçu pour offrir une expérience fiable, prévisible et 100 % testée aux développeurs humains comme aux agents d'intelligence artificielle.
+**HEXAL 3.0.3** est un langage de programmation généraliste moderne à syntaxe française, conçu pour offrir une expérience fiable, prévisible et 100 % testée aux développeurs humains comme aux agents d'intelligence artificielle.
 
 - **Compilateur natif indépendant x86-64** : génère directement des exécutables Windows PE, Linux ELF et macOS Mach-O sans produire de C++ ni exiger MSVC, GCC, Clang, LLVM, Python ou CMake chez l'utilisateur final.
 - **31 modules standard certifiés (`hexal modules verifier`)** : chaque module dispose de sa suite de tests réels exécutés (chargement, fonctions, méthodes, cas limites, erreurs, zéro fuite ARC) et génère automatiquement [`HEXAL_MODULES_AUDIT.md`](HEXAL_MODULES_AUDIT.md) + `HEXAL_MODULES_REPORT.json`.
-- **Source unique de version (`3.0.2`)** : compilateur, runtime, bibliothèque standard, `hexal_qt6`, `hexal_3d`, CLI, LSP, DAP, MCP, installateur Windows, packages et extension VS Code dérivent automatiquement du fichier `VERSION`.
-- **Installateur Windows moderne sans droits administrateur** (`distribution/windows/HEXAL-3.0.2-Setup.exe`) : assistant 8 écrans sombre/indigo aux couleurs HEXAL, manifeste `asInvoker` (zéro UAC requis), installation par défaut dans `%LOCALAPPDATA%\Programs\HEXAL\`, gestion propre du PATH utilisateur (sans doublons, nettoyage ciblé), composants optionnels (Qt 6, 3D, Documentation, Exemples, VS Code), réparation et désinstallation préservant les projets personnels.
-- **Fiabilisation 3.0.2** :
+- **Source unique de version (`3.0.3`)** : compilateur, runtime, bibliothèque standard, `hexal_qt6`, `hexal_3d`, CLI, LSP, DAP, MCP, installateur Windows, packages et extension VS Code dérivent automatiquement du fichier `VERSION`.
+- **Installateur Windows moderne sans droits administrateur** (`distribution/windows/HEXAL-3.0.3-Setup.exe`) : assistant 8 écrans sombre/indigo aux couleurs HEXAL, manifeste `asInvoker` (zéro UAC requis), installation par défaut dans `%LOCALAPPDATA%\Programs\HEXAL\`, gestion propre du PATH utilisateur (sans doublons, nettoyage ciblé), composants optionnels (Qt 6, 3D, Documentation, Exemples, VS Code), réparation et désinstallation préservant les projets personnels.
+- **Fiabilisation 3.0.3** :
   - Séparation d'espaces de noms `importer texte` / `texte(...)` + méthode universelle `.vers_texte()` (VM et natif x86-64).
   - Analyse sémantique renforcée : `E3037` (appel d'un module ou valeur non appelable), `E3038` (membre/méthode inconnu), vérification d'arité des modules (`E3032`), fonctions locales récursives et `: auto = nul`.
   - Exécution sécurisée sans shell : `processus.executer_args(exe, args, [options])` (`CreateProcessW` / `execvp`, timeout, annulation).
@@ -56,7 +56,7 @@ hexal construire
 hexal publier
 ```
 
-### Aperçu de HEXAL 3.0.2
+### Aperçu de HEXAL 3.0.3
 
 ```hexal
 macro carre(x) => (x) * (x)
@@ -107,12 +107,13 @@ fin
   - [English Overview](docs/en/README.md) · [Installation](docs/en/INSTALL.md) · [Language Guide](docs/en/LANGUAGE_GUIDE.md) · [AI & MCP](docs/en/AI_AND_MCP.md)
 - **Projet & Distribution** :
   - [Distribution officielle (`distribution/`)](distribution/README.md)
+  - [Licence officielle MIT (`LICENSE`)](LICENSE)
   - [Guide de contribution](CONTRIBUER.md)
 
 
 ## Application : HEXAL Explorer 3D
 
-Le dépôt inclut un gestionnaire de fichiers natif complet construit avec HEXAL 3.0.2, Qt 6 et le **Viewport 3D intégré** (`interface.viewport_3d`) :
+Le dépôt inclut un gestionnaire de fichiers natif complet construit avec HEXAL 3.0.3, Qt 6 et le **Viewport 3D intégré** (`interface.viewport_3d`) :
 - [Présentation, installation et validation](applications/hexal_file_explorer/README.md)
 - [Manifeste de l'application](applications/hexal_file_explorer/hexal.toml)
 - [Code source HEXAL](applications/hexal_file_explorer/src/principal.hex)

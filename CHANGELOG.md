@@ -1,5 +1,28 @@
 # Journal des modifications — HEXAL
 
+## 3.0.3 — 15 décembre 2026 — Corrections critiques (Packaging Qt 6, Installateur Windows, Versions & Publication)
+
+### Packaging autonome Qt 6 (Windows vierge, Linux & macOS)
+- **Élimination des faux positifs sur la machine de compilation** : `src/runtime/hx_extensions.cpp` ne bascule plus vers `C:\Qt\6.8.3\msvc2022_64\bin`, `HEXAL_HOME` ni `PATH` lorsqu'un dossier `qt/` autonome existe (ou sous `HEXAL_STRICT_ISOLATED=1`), utilise `SetDefaultDllDirectories` / `AddDllDirectory` / `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`, et force `QT_PLUGIN_PATH` + `QML_IMPORT_PATH` sur le dossier embarqué.
+- **Isolation Qt Core & QML** : génération automatique de `qt.conf` à côté de `hexal.exe` et dans `hexal publier`, liaison explicite de `QCoreApplication::setLibraryPaths` et `QQmlEngine::setImportPathList`, déploiement complet des plugins QML (`QtQuick`, `QtQuick.Controls`, `QtQuick.Layouts`, `QtQuick.Window`, `Qt6ShaderTools`), `opengl32sw.dll`, `d3dcompiler_47.dll`, redistribuables VC++ complets et suppression des pilotes SQL externes inutilisés (`qsqlpsql`/`qsqlmimer`/`qsqlodbc`).
+- **Audit PE automatique à la construction** dans `packaging/windows/construire-installateur-autonome.ps1` + vérification d'isolation stricte (module par module en mémoire) dans `tests/test_installer_non_admin.ps1` garantissant 0 DLL chargée depuis `C:\Qt\` ou le dépôt de compilation.
+- **Linux & macOS** : ajout des dépendances réelles `Depends:` (`t64`/Debian 12) + `postinst` dans `construire-deb.sh` et `Requires:` dans `hexal.spec`, recherche `/usr/local/lib/hexal` dans `hx_extensions.cpp`, intégration de `macdeployqt` + `qt.conf` + rpaths `@executable_path/../Frameworks` dans `construire-dmg.sh`.
+
+### Refonte complète de l'installateur Windows (`HEXAL-3.0.3-Setup.exe`)
+- Réécriture complète de l'interface Win32 dans `installer/hexal_setup.cpp` : **Per-Monitor V2 DPI-aware**, zone client ajustée (`960×620` DIPs via `AdjustWindowRectEx`), rendu **double-buffered** sans scintillement, **boutons, cases à cocher et cartes radio 100 % owner-drawn** (suppression définitive du texte noir illisible ComCtl32 sur fond sombre et de tous les chevauchements entre boutons et texte).
+- Vérification visuelle et interactive automatisée des 8 écrans (`--capture-ecrans`).
+
+### Résolution définitive des conflits d'anciennes versions et terminaux
+- **Placement prioritaire en tête du PATH utilisateur** (`addPathEntry`) + neutralisation automatique des anciens binaires conflictuels dans `%LOCALAPPDATA%\HEXAL` (en préservant intégralement `plugins/`, `paquets/`, `cache/` et les projets personnels).
+- **Nettoyage de tous les anciens dossiers du Menu Démarrer** (`HEXAL 3.0.0`, `HEXAL 3.1.0`, `HEXAL 3.0.2`, etc.) au profit d'un raccourci unique `HEXAL\Terminal HEXAL.lnk` lançant dynamiquement le `hexal.exe` installé (`version --detail`, `$env:HEXAL_HOME` et `$env:PATH` à jour).
+- Harmonisation de `hexal environnement --corriger` et du terminal intégré VS Code (`vscode-hexal/extension.js`).
+
+### Publication & Licence officielle
+- Ajout de la licence officielle **MIT** ([`LICENSE`](LICENSE)).
+- Ajout des archives portables Windows (`.zip`), Linux (`.tar.gz`), macOS (`.tar.gz`) et de l'extension VS Code `hexal-language-3.0.3.vsix` aux GitHub Releases.
+
+---
+
 ## 3.0.2 — 15 décembre 2026 — Fiabilisation intégrale du langage et de son écosystème
 
 ### Source unique de versionnement (`VERSION = 3.0.2`)

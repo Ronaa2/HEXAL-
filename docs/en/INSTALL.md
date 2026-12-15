@@ -1,15 +1,15 @@
-# Installing HEXAL 3.0.2
+# Installing HEXAL 3.0.3
 
 ## Windows 10 / 11 (x64) — Standalone Installer
 
-Run **`HEXAL-3.0.2-Setup.exe`** (no admin privileges required for user install):
+Run **`HEXAL-3.0.3-Setup.exe`** (no admin privileges required for user install):
 
 ```powershell
 # Interactive GUI wizard
-.\HEXAL-3.0.2-Setup.exe
+.\HEXAL-3.0.3-Setup.exe
 
 # Silent user install (ideal for CI/automation)
-Start-Process .\HEXAL-3.0.2-Setup.exe -ArgumentList "--silencieux" -Wait
+Start-Process .\HEXAL-3.0.3-Setup.exe -ArgumentList "--silencieux" -Wait
 
 # Verify installation (with English diagnostics)
 hexal version --detail

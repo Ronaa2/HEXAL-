@@ -77,6 +77,9 @@ static QSurfaceFormat makeDefault3DFormat() {
 static QApplication* ensureApp() {
     if (auto* ex = qobject_cast<QApplication*>(QCoreApplication::instance())) return ex;
     if (!g_ownedApp) {
+        if (const char* pp = std::getenv("QT_PLUGIN_PATH"); pp && *pp) {
+            QCoreApplication::setLibraryPaths(QStringList{QString::fromUtf8(pp)});
+        }
         QSurfaceFormat::setDefaultFormat(makeDefault3DFormat());
         g_ownedApp = new QApplication(g_argc, g_argv);
         g_ownedApp->setApplicationName("HEXAL 3D");

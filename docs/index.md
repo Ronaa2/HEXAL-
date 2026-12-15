@@ -1,11 +1,11 @@
-# Documentation officielle — HEXAL 3.0.2
+# Documentation officielle — HEXAL 3.0.3
 
-Bienvenue dans la documentation complète de **HEXAL 3.0.2 — Fiabilisation intégrale & Écosystème Natif Français**, langage de programmation généraliste en français doté d'un compilateur natif x86-64 indépendant, de **31 modules standard certifiés**, d'un système graphique **Qt 6**, d'un moteur **3D OpenGL modulaire avec Viewport intégré**, de **50 diagnostics** multilingues intelligents et d'un serveur **MCP** natif pour les agents IA.
+Bienvenue dans la documentation complète de **HEXAL 3.0.3 — Fiabilisation intégrale & Écosystème Natif Français**, langage de programmation généraliste en français doté d'un compilateur natif x86-64 indépendant, de **31 modules standard certifiés**, d'un système graphique **Qt 6**, d'un moteur **3D OpenGL modulaire avec Viewport intégré**, de **50 diagnostics** multilingues intelligents et d'un serveur **MCP** natif pour les agents IA.
 
 ## Parcours recommandés
 
 1. **Installer, migrer et démarrer** :
-   - [Guide d'installation et désinstallation](../INSTALLATION.md) (installateur Windows autonome sans admin, Linux `.deb`/`.rpm`, macOS `.dmg`, VS Code `3.0.2`)
+   - [Guide d'installation et désinstallation](../INSTALLATION.md) (installateur Windows autonome sans admin, Linux `.deb`/`.rpm`, macOS `.dmg`, VS Code `3.0.3`)
    - [Guide de migration HEXAL 2.0 → 3.0](../MIGRATION_2_VERS_3.md)
    - [Guide utilisateur complet](utilisateur/guide-utilisateur.md)
    - [35 tutoriels progressifs exécutables](tutoriels/index.md) — console, réseau, REST/JWT, XML, IA, Qt Widgets, Qt Quick/QML, SQLite, 3D, macros, configuration, plugins

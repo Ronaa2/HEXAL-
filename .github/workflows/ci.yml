@@ -1,4 +1,4 @@
-name: HEXAL 3.0.2 Multiplatform CI
+name: HEXAL 3.0.3 Multiplatform CI
 
 on:
   push:
@@ -51,9 +51,10 @@ jobs:
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: hexal-3.0.2-windows-x64
+          name: hexal-3.0.3-windows-x64
           path: |
             distribution/windows/HEXAL-*-Setup.exe
+            distribution/windows/HEXAL-*-windows-x64-portable.zip
             distribution/windows/SHA256SUMS.txt
 
   build-and-test-linux-x64:
@@ -104,17 +105,20 @@ jobs:
           ./hexal exemples/tutoriels/35_plugins_doc_openapi_analyse.hex
           ./hexal applications/hexal_file_explorer/src/principal.hex --auto-test
           node tests/valider_ai_context.js ./hexal
-      - name: Build Linux .deb package
+      - name: Build Linux .deb and portable .tar.gz packages
         run: |
           chmod +x packaging/linux/construire-deb.sh
           ./packaging/linux/construire-deb.sh
-      - name: Upload Linux .deb artifact
+          dpkg-deb --info dist/hexal_*.deb
+      - name: Upload Linux .deb and portable artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hexal-3.0.2-linux-x64
+          name: hexal-3.0.3-linux-x64
           path: |
             dist/hexal_*.deb
             dist/hexal_*.deb.sha256
+            dist/HEXAL-*-linux-*-portable.tar.gz
+            dist/HEXAL-*-linux-*-portable.tar.gz.sha256
 
   build-and-test-macos-arm64:
     runs-on: macos-15
@@ -154,14 +158,17 @@ jobs:
           ./hexal exemples/tutoriels/35_plugins_doc_openapi_analyse.hex
           ./hexal applications/hexal_file_explorer/src/principal.hex --auto-test
           node tests/valider_ai_context.js ./hexal
-      - name: Build macOS .dmg package
+      - name: Build macOS .dmg and portable .tar.gz packages (with bundled Qt 6)
         run: |
+          QT_PREFIX="$(brew --prefix qt)"
           chmod +x packaging/macos/construire-dmg.sh
-          ./packaging/macos/construire-dmg.sh
-      - name: Upload macOS .dmg artifact
+          QT_PREFIX="$QT_PREFIX" ./packaging/macos/construire-dmg.sh
+      - name: Upload macOS .dmg and portable artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hexal-3.0.2-macos-arm64
+          name: hexal-3.0.3-macos-arm64
           path: |
             dist/HEXAL-*-macos-*.dmg
             dist/HEXAL-*-macos-*.dmg.sha256
+            dist/HEXAL-*-macos-*-portable.tar.gz
+            dist/HEXAL-*-macos-*-portable.tar.gz.sha256

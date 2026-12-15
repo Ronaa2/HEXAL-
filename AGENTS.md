@@ -5,7 +5,7 @@ Tout agent d'intelligence artificielle (Claude, ChatGPT, Gemini, Copilot, agents
 ## 1. Lecture obligatoire avant toute modification
 
 1. **Lire intégralement [`HEXAL_AI_CONTEXT.md`](HEXAL_AI_CONTEXT.md)** avant d'écrire la moindre ligne de code HEXAL ou de modifier une API.
-2. Consulter `VERSION` pour la version active (`3.0.2`) et `CMakeLists.txt` pour la structure de compilation.
+2. Consulter `VERSION` pour la version active (`3.0.3`) et `CMakeLists.txt` pour la structure de compilation.
 3. En cas de doute sur un module ou une fonction, interroger le compilateur lui-même :
    ```powershell
    hexal documentation --format json

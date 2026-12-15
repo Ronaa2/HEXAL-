@@ -1,4 +1,4 @@
-# Guide du Moteur 3D OpenGL Modulaire (`graphique3d`) — HEXAL 3.0.2
+# Guide du Moteur 3D OpenGL Modulaire (`graphique3d`) — HEXAL 3.0.3
 
 Le module `graphique3d` est livré sous forme de bibliothèque dynamique modulaire (**`hexal_3d.dll`** sous Windows, `libhexal_3d.so` sous Linux, `libhexal_3d.dylib` sous macOS).  
 Il n'est chargé **que** lorsque votre programme exécute `importer graphique3d` : les applications console et 2D n'embarquent aucune dépendance 3D.

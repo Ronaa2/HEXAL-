@@ -164,6 +164,14 @@ QApplication* ensureQtApp() {
     if (auto* existing = qobject_cast<QApplication*>(QCoreApplication::instance())) {
         return existing;
     }
+    // Strictly bind Qt plugin resolution to bundled QT_PLUGIN_PATH when set
+    // (prevents Qt6Core.dll from falling back to compile-time host C:/Qt/... paths!).
+    if (const char* pp = std::getenv("QT_PLUGIN_PATH"); pp && *pp) {
+        QCoreApplication::setLibraryPaths(QStringList{QString::fromUtf8(pp)});
+    }
+    if (!std::getenv("QT_QUICK_CONTROLS_STYLE")) {
+        qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
+    }
     QApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
     g_ownedApp = std::make_unique<QApplication>(g_qtArgc, g_qtArgv);
     g_ownedApp->setApplicationName("HEXAL");
@@ -2435,6 +2443,11 @@ void buildModInterface(HxRuntimeAPI*, HxVal* outMod) {
         int h = static_cast<int>(argInt(a, n, 3, "hauteur", 600));
 
         auto* view = new QQuickView();
+        if (const char* qp = std::getenv("QML_IMPORT_PATH"); qp && *qp) {
+            view->engine()->setImportPathList(QStringList{QString::fromUtf8(qp)});
+        } else if (const char* qp2 = std::getenv("QML2_IMPORT_PATH"); qp2 && *qp2) {
+            view->engine()->setImportPathList(QStringList{QString::fromUtf8(qp2)});
+        }
         view->setResizeMode(QQuickView::SizeRootObjectToView);
         view->setTitle(titre);
         view->resize(w, h);
@@ -2463,6 +2476,11 @@ void buildModInterface(HxRuntimeAPI*, HxVal* outMod) {
         int h = static_cast<int>(argInt(a, n, 2, "hauteur", 140));
 
         auto* qw = new QQuickWidget();
+        if (const char* qp = std::getenv("QML_IMPORT_PATH"); qp && *qp) {
+            qw->engine()->setImportPathList(QStringList{QString::fromUtf8(qp)});
+        } else if (const char* qp2 = std::getenv("QML2_IMPORT_PATH"); qp2 && *qp2) {
+            qw->engine()->setImportPathList(QStringList{QString::fromUtf8(qp2)});
+        }
         qw->setResizeMode(QQuickWidget::SizeRootObjectToView);
         qw->setMinimumSize(w, h);
         auto* bridge = new HexalQmlBridge(qw);

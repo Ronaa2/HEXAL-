@@ -26,6 +26,13 @@ function resolveExecutable() {
   }
   const sibling = path.resolve(__dirname, '..', binName);
   if (fs.existsSync(sibling)) return sibling;
+  if (process.platform === 'win32') {
+    const localApp = process.env.LOCALAPPDATA || '';
+    if (localApp) {
+      const userInstalled = path.join(localApp, 'Programs', 'HEXAL', 'hexal.exe');
+      if (fs.existsSync(userInstalled)) return userInstalled;
+    }
+  }
   return cfg || binName;
 }
 
@@ -413,9 +420,14 @@ function activate(context) {
       const doc = fichierActif();
       if (!doc || doc.languageId !== 'hexal') { vscode.window.showWarningMessage('Ouvrez d’abord un fichier .hex.'); return; }
       if (doc.isDirty) await doc.save();
-      const term = vscode.window.createTerminal('HEXAL');
+      const exe = resolveExecutable();
+      const exeDir = fs.existsSync(exe) ? path.dirname(exe) : '';
+      const termEnv = exeDir
+        ? { PATH: exeDir + path.delimiter + (process.env.PATH || ''), HEXAL_HOME: exeDir }
+        : undefined;
+      const term = vscode.window.createTerminal({ name: 'HEXAL', env: termEnv });
       term.show();
-      term.sendText(`& "${resolveExecutable()}" lancer "${doc.uri.fsPath}"`);
+      term.sendText(`& "${exe}" lancer "${doc.uri.fsPath}"`);
     }),
     vscode.commands.registerCommand('hexal.verifierFichier', async () => {
       const doc = fichierActif();

@@ -1,8 +1,8 @@
-# HEXAL 3.0.2 — AI-Native Tooling & Official MCP Server
+# HEXAL 3.0.3 — AI-Native Tooling & Official MCP Server
 
-HEXAL 3.0.2 is engineered so AI agents can inspect, analyze, compile, test, and fix HEXAL projects reliably without guessing APIs.
+HEXAL 3.0.3 is engineered so AI agents can inspect, analyze, compile, test, and fix HEXAL projects reliably without guessing APIs.
 
-## Machine-Readable CLI Outputs (`schema_version: "3.0.2"`)
+## Machine-Readable CLI Outputs (`schema_version: "3.0.3"`)
 
 ```powershell
 hexal analyser main.hex --format json

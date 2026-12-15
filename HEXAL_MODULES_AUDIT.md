@@ -1,4 +1,4 @@
-# Audit officiel des modules standard HEXAL 3.0.2
+# Audit officiel des modules standard HEXAL 3.0.3
 
 > Généré automatiquement depuis l'exécution réelle de `hexal modules verifier` sur **Windows x86_64**.
 
@@ -15,43 +15,43 @@
 
 | Module | Fonctions | Import | Fonctions & Méthodes | Erreurs | Mémoire ARC | Durée | Dépendance | Plateformes | État |
 |---|---:|---|---|---|---|---:|---|---|---|
-| `math` | 36 | OK | OK | OK | OK (0 résiduel / 76 allocs) | 91 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `texte` | 18 | OK | OK | OK | OK (0 résiduel / 145 allocs) | 56 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `fichiers` | 25 | OK | OK | OK | OK (0 résiduel / 156 allocs) | 95 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `systeme` | 21 | OK | OK | OK | OK (0 résiduel / 107 allocs) | 70 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `reseau` | 24 | OK | OK | OK | OK (0 résiduel / 253 allocs) | 77 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `json` | 4 | OK | OK | OK | OK (0 résiduel / 145 allocs) | 65 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `regex` | 6 | OK | OK | OK | OK (0 résiduel / 68 allocs) | 63 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `crypto` | 10 | OK | OK | OK | OK (0 résiduel / 54 allocs) | 54 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `journal` | 6 | OK | OK | OK | OK (0 résiduel / 94 allocs) | 77 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `compression` | 5 | OK | OK | OK | OK (0 résiduel / 106 allocs) | 60 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `tests` | 4 | OK | OK | OK | OK (0 résiduel / 22 allocs) | 58 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `math` | 36 | OK | OK | OK | OK (0 résiduel / 76 allocs) | 67 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `texte` | 18 | OK | OK | OK | OK (0 résiduel / 145 allocs) | 55 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `fichiers` | 25 | OK | OK | OK | OK (0 résiduel / 156 allocs) | 89 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `systeme` | 21 | OK | OK | OK | OK (0 résiduel / 107 allocs) | 74 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `reseau` | 24 | OK | OK | OK | OK (0 résiduel / 253 allocs) | 106 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `json` | 4 | OK | OK | OK | OK (0 résiduel / 145 allocs) | 59 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `regex` | 6 | OK | OK | OK | OK (0 résiduel / 68 allocs) | 52 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `crypto` | 10 | OK | OK | OK | OK (0 résiduel / 54 allocs) | 58 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `journal` | 6 | OK | OK | OK | OK (0 résiduel / 94 allocs) | 78 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `compression` | 5 | OK | OK | OK | OK (0 résiduel / 106 allocs) | 66 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `tests` | 4 | OK | OK | OK | OK (0 résiduel / 22 allocs) | 53 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
 | `concurrence` | 22 | OK | OK | OK | OK (0 résiduel / 108 allocs) | 65 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `interface` | 58 | OK | OK | OK | OK (0 résiduel / 195 allocs) | 195 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `fenetres` | 13 | OK | OK | OK | OK (0 résiduel / 106 allocs) | 96 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `notifications` | 2 | OK | OK | OK | OK (0 résiduel / 18 allocs) | 97 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `presse_papiers` | 5 | OK | OK | OK | OK (0 résiduel / 20 allocs) | 100 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `audio` | 3 | OK | OK | OK | OK (0 résiduel / 14 allocs) | 567 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `images` | 10 | OK | OK | OK | OK (0 résiduel / 107 allocs) | 108 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `graphique` | 4 | OK | OK | OK | OK (0 résiduel / 127 allocs) | 114 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `base_de_donnees` | 2 | OK | OK | OK | OK (0 résiduel / 71 allocs) | 89 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `temps` | 11 | OK | OK | OK | OK (0 résiduel / 52 allocs) | 80 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `processus` | 5 | OK | OK | OK | OK (0 résiduel / 177 allocs) | 329 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `ffi` | 3 | OK | OK | OK | OK (0 résiduel / 47 allocs) | 59 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `serveur` | 4 | OK | OK | OK | OK (0 résiduel / 322 allocs) | 87 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `interface` | 58 | OK | OK | OK | OK (0 résiduel / 195 allocs) | 143 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `fenetres` | 13 | OK | OK | OK | OK (0 résiduel / 106 allocs) | 104 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `notifications` | 2 | OK | OK | OK | OK (0 résiduel / 18 allocs) | 101 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `presse_papiers` | 5 | OK | OK | OK | OK (0 résiduel / 20 allocs) | 98 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `audio` | 3 | OK | OK | OK | OK (0 résiduel / 14 allocs) | 427 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `images` | 10 | OK | OK | OK | OK (0 résiduel / 107 allocs) | 111 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `graphique` | 4 | OK | OK | OK | OK (0 résiduel / 127 allocs) | 125 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `base_de_donnees` | 2 | OK | OK | OK | OK (0 résiduel / 71 allocs) | 105 ms | hexal_qt6 + Qt 6 | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `temps` | 11 | OK | OK | OK | OK (0 résiduel / 52 allocs) | 74 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `processus` | 5 | OK | OK | OK | OK (0 résiduel / 181 allocs) | 291 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `ffi` | 3 | OK | OK | OK | OK (0 résiduel / 47 allocs) | 58 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `serveur` | 4 | OK | OK | OK | OK (0 résiduel / 322 allocs) | 80 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
 | `auth` | 7 | OK | OK | OK | OK (0 résiduel / 146 allocs) | 55 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `xml` | 4 | OK | OK | OK | OK (0 résiduel / 92 allocs) | 66 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `ia` | 11 | OK | OK | OK | OK (0 résiduel / 302 allocs) | 115 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `graphique3d` | 4 | OK | OK | OK | OK (0 résiduel / 274 allocs) | 214 ms | hexal_3d + Qt 6 OpenGL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `evenements` | 2 | OK | OK | OK | OK (0 résiduel / 101 allocs) | 68 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `configuration` | 4 | OK | OK | OK | OK (0 résiduel / 228 allocs) | 61 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
-| `serialisation` | 7 | OK | OK | OK | OK (0 résiduel / 129 allocs) | 54 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `xml` | 4 | OK | OK | OK | OK (0 résiduel / 92 allocs) | 56 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `ia` | 11 | OK | OK | OK | OK (0 résiduel / 302 allocs) | 110 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `graphique3d` | 4 | OK | OK | OK | OK (0 résiduel / 278 allocs) | 202 ms | hexal_3d + Qt 6 OpenGL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `evenements` | 2 | OK | OK | OK | OK (0 résiduel / 101 allocs) | 58 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `configuration` | 4 | OK | OK | OK | OK (0 résiduel / 228 allocs) | 58 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
+| `serialisation` | 7 | OK | OK | OK | OK (0 résiduel / 129 allocs) | 59 ms | Runtime natif HEXAL | Windows x64, Linux x64, macOS ARM64 | **Stable** |
 
 ## Fiches détaillées par module
 
 ### `math` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 36
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -60,7 +60,7 @@
 
 ### `texte` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 18
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -69,7 +69,7 @@
 
 ### `fichiers` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 25
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -78,7 +78,7 @@
 
 ### `systeme` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 21
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -87,7 +87,7 @@
 
 ### `reseau` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 24
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -96,7 +96,7 @@
 
 ### `json` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 4
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -105,7 +105,7 @@
 
 ### `regex` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 6
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -114,7 +114,7 @@
 
 ### `crypto` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 10
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -123,7 +123,7 @@
 
 ### `journal` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 6
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -132,7 +132,7 @@
 
 ### `compression` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 5
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -141,7 +141,7 @@
 
 ### `tests` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 4
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -150,7 +150,7 @@
 
 ### `concurrence` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 22
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -159,7 +159,7 @@
 
 ### `interface` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 58
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -168,7 +168,7 @@
 
 ### `fenetres` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 13
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -177,7 +177,7 @@
 
 ### `notifications` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 2
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -186,7 +186,7 @@
 
 ### `presse_papiers` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 5
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -195,7 +195,7 @@
 
 ### `audio` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 3
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -204,7 +204,7 @@
 
 ### `images` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 10
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -213,7 +213,7 @@
 
 ### `graphique` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 4
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -222,7 +222,7 @@
 
 ### `base_de_donnees` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_qt6 + Qt 6
 - **Fonctions publiques enregistrées** : 2
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -231,7 +231,7 @@
 
 ### `temps` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 11
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -240,16 +240,16 @@
 
 ### `processus` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 5
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
-- **Mémoire ARC** : 177 allocations, 177 libérations, 0 objet(s) résiduel(s)
+- **Mémoire ARC** : 181 allocations, 181 libérations, 0 objet(s) résiduel(s)
 - **Résultat d'audit** : Certifié (0 objet résiduel ARC)
 
 ### `ffi` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 3
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -258,7 +258,7 @@
 
 ### `serveur` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 4
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -267,7 +267,7 @@
 
 ### `auth` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 7
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -276,7 +276,7 @@
 
 ### `xml` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 4
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -285,7 +285,7 @@
 
 ### `ia` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 11
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -294,16 +294,16 @@
 
 ### `graphique3d` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : hexal_3d + Qt 6 OpenGL
 - **Fonctions publiques enregistrées** : 4
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
-- **Mémoire ARC** : 274 allocations, 274 libérations, 0 objet(s) résiduel(s)
+- **Mémoire ARC** : 278 allocations, 278 libérations, 0 objet(s) résiduel(s)
 - **Résultat d'audit** : Certifié (0 objet résiduel ARC)
 
 ### `evenements` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 2
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -312,7 +312,7 @@
 
 ### `configuration` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 4
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible
@@ -321,7 +321,7 @@
 
 ### `serialisation` — Stable
 
-- **Version** : 3.0.2
+- **Version** : 3.0.3
 - **Dépendance native** : Runtime natif HEXAL
 - **Fonctions publiques enregistrées** : 7
 - **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible

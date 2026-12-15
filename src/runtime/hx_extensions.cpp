@@ -303,18 +303,24 @@ static bool load_plugin_by_name(const char* winName, const char* soName, const c
     wchar_t exeBuf[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
     fs::path exeDir = fs::path(exeBuf).parent_path();
+    std::error_code ecInit;
+    fs::path bundledQt = exeDir / "qt";
+    bool hasBundledQt = fs::is_directory(bundledQt, ecInit) &&
+                        (fs::is_regular_file(bundledQt / "Qt6Core.dll", ecInit) ||
+                         fs::is_directory(bundledQt / "platforms", ecInit));
+    bool strictIsolated = (GetEnvironmentVariableW(L"HEXAL_STRICT_ISOLATED", nullptr, 0) > 0);
     std::vector<fs::path> candidates = {
         exeDir / winName,
-        exeDir / "qt" / winName,
-        exeDir / "build" / "Release" / winName,
-        fs::current_path() / winName,
-        fs::current_path() / "build" / "Release" / winName
+        exeDir / "qt" / winName
     };
-    if (const char* envHome = std::getenv("HEXAL_HOME")) {
-        candidates.push_back(fs::u8path(envHome) / winName);
-        candidates.push_back(fs::u8path(envHome) / "qt" / winName);
-    }
-    {
+    if (!hasBundledQt && !strictIsolated) {
+        candidates.push_back(exeDir / "build" / "Release" / winName);
+        candidates.push_back(fs::current_path() / winName);
+        candidates.push_back(fs::current_path() / "build" / "Release" / winName);
+        if (const char* envHome = std::getenv("HEXAL_HOME"); envHome && *envHome) {
+            candidates.push_back(fs::u8path(envHome) / winName);
+            candidates.push_back(fs::u8path(envHome) / "qt" / winName);
+        }
         wchar_t foundExe[MAX_PATH]{};
         if (SearchPathW(nullptr, L"hexal.exe", nullptr, MAX_PATH, foundExe, nullptr) > 0) {
             fs::path hdir = fs::path(foundExe).parent_path();
@@ -329,12 +335,13 @@ static bool load_plugin_by_name(const char* winName, const char* soName, const c
         std::error_code ec;
         if (fs::is_regular_file(c, ec)) {
             triedExisting = c;
-            hMod = LoadLibraryW(c.wstring().c_str());
+            hMod = LoadLibraryExW(c.wstring().c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+            if (!hMod) hMod = LoadLibraryW(c.wstring().c_str());
             if (hMod) break;
             lastErrCode = GetLastError();
         }
     }
-    if (!hMod) {
+    if (!hMod && !hasBundledQt && !strictIsolated) {
         hMod = LoadLibraryA(winName);
         if (!hMod && lastErrCode == 0) lastErrCode = GetLastError();
     }
@@ -365,11 +372,29 @@ static bool load_plugin_by_name(const char* winName, const char* soName, const c
         names.push_back((base / soName).string());
         names.push_back((base / dylibName).string());
     };
+    // POSIX: also search /usr/local/lib/hexal, /usr/lib/hexal and macOS .app bundle Frameworks
     pushPair(exeDir);
     pushPair(exeDir / "build");
     pushPair(exeDir.parent_path() / "lib");
     pushPair(exeDir.parent_path() / "lib" / "hexal");
     pushPair(exeDir.parent_path() / "Frameworks");
+    pushPair(fs::path("/usr/local/lib/hexal"));
+    pushPair(fs::path("/usr/lib/hexal"));
+#ifdef __APPLE__
+    {
+        // When running from HEXAL.app/Contents/MacOS/hexal, auto-configure bundled Qt plugins & QML
+        std::error_code ec;
+        fs::path bundlePlug = exeDir.parent_path() / "PlugIns";
+        if (fs::is_directory(bundlePlug / "platforms", ec)) {
+            setenv("QT_PLUGIN_PATH", bundlePlug.c_str(), 1);
+        }
+        fs::path bundleQml = exeDir.parent_path() / "Resources" / "qml";
+        if (fs::is_directory(bundleQml, ec)) {
+            setenv("QML2_IMPORT_PATH", bundleQml.c_str(), 1);
+            setenv("QML_IMPORT_PATH", bundleQml.c_str(), 1);
+        }
+    }
+#endif
     if (const char* envHome = std::getenv("HEXAL_HOME")) {
         pushPair(fs::path(envHome));
         pushPair(fs::path(envHome) / "lib");
@@ -415,40 +440,61 @@ static void try_load_qt_dll() {
     wchar_t exeBuf[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
     fs::path exeDir = fs::path(exeBuf).parent_path();
+    std::error_code ec;
 
-    // Configure DLL directories for Qt6 runtime (bundled qt/, exeDir, HEXAL_QT_DIR, C:\Qt\6.8.3\msvc2022_64\bin)
+    // Detect whether this executable ships a self-contained bundled Qt runtime (`<exeDir>/qt/`)
+    // OR whether strict isolation mode is requested (prevents ANY fallback to host build-machine Qt!).
+    fs::path bundledQt = exeDir / "qt";
+    bool hasBundledQt = fs::is_directory(bundledQt, ec) &&
+                        (fs::is_regular_file(bundledQt / "Qt6Core.dll", ec) ||
+                         fs::is_directory(bundledQt / "platforms", ec));
+    bool strictIsolated = (GetEnvironmentVariableW(L"HEXAL_STRICT_ISOLATED", nullptr, 0) > 0);
+
     std::vector<fs::path> qtBinDirs;
     qtBinDirs.push_back(exeDir);
-    qtBinDirs.push_back(exeDir / "qt");
-    if (const char* envQt = std::getenv("HEXAL_QT_DIR")) {
-        qtBinDirs.push_back(fs::u8path(envQt) / "bin");
-        qtBinDirs.push_back(fs::u8path(envQt));
+    if (fs::is_directory(bundledQt, ec)) {
+        qtBinDirs.push_back(bundledQt);
     }
-    if (const char* envHome = std::getenv("HEXAL_HOME")) {
-        qtBinDirs.push_back(fs::u8path(envHome));
-        qtBinDirs.push_back(fs::u8path(envHome) / "qt");
-    }
-    {
-        wchar_t foundExe[MAX_PATH]{};
-        if (SearchPathW(nullptr, L"hexal.exe", nullptr, MAX_PATH, foundExe, nullptr) > 0) {
-            fs::path hdir = fs::path(foundExe).parent_path();
-            qtBinDirs.push_back(hdir);
-            qtBinDirs.push_back(hdir / "qt");
+    if (!hasBundledQt && !strictIsolated) {
+        // Dev/build-tree convenience fallback ONLY when no self-contained qt/ folder is bundled
+        if (const char* envQt = std::getenv("HEXAL_QT_DIR"); envQt && *envQt) {
+            qtBinDirs.push_back(fs::u8path(envQt) / "bin");
+            qtBinDirs.push_back(fs::u8path(envQt));
+        }
+        if (const char* envQt6 = std::getenv("Qt6_DIR"); envQt6 && *envQt6) {
+            fs::path q6 = fs::u8path(envQt6);
+            qtBinDirs.push_back(q6 / "bin");
+            qtBinDirs.push_back(q6.parent_path().parent_path().parent_path() / "bin");
+        }
+        if (const char* envHome = std::getenv("HEXAL_HOME"); envHome && *envHome) {
+            fs::path hh = fs::u8path(envHome);
+            if (fs::is_regular_file(hh / "qt" / "Qt6Core.dll", ec)) {
+                qtBinDirs.push_back(hh);
+                qtBinDirs.push_back(hh / "qt");
+            }
+        }
+        if (fs::is_directory(L"C:\\Qt\\6.8.3\\msvc2022_64\\bin", ec)) {
+            qtBinDirs.push_back(L"C:\\Qt\\6.8.3\\msvc2022_64\\bin");
         }
     }
-    qtBinDirs.push_back(L"C:\\Qt\\6.8.3\\msvc2022_64\\bin");
 
-    // Prepend existing Qt bin dirs to Win32 process PATH (SetEnvironmentVariableW updates kernel env visible to /MD Qt6 DLLs!)
-    std::wstring extraPath;
-    bool pluginSet = (GetEnvironmentVariableW(L"QT_PLUGIN_PATH", nullptr, 0) > 0);
-    bool qmlSet = (GetEnvironmentVariableW(L"QML2_IMPORT_PATH", nullptr, 0) > 0);
+    // Register DLL search directories with Win32 loader (safe, deterministic, no host pollution!)
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     for (const auto& d : qtBinDirs) {
-        std::error_code ec;
+        if (fs::is_directory(d, ec)) {
+            AddDllDirectory(d.wstring().c_str());
+        }
+    }
+
+    // Configure QT_PLUGIN_PATH / QML2_IMPORT_PATH / QML_IMPORT_PATH.
+    // When bundled qt/ exists, FORCE them to the bundled paths so Qt6Core.dll NEVER uses host SDK paths!
+    std::wstring extraPath;
+    bool pluginSet = (!hasBundledQt && !strictIsolated) && (GetEnvironmentVariableW(L"QT_PLUGIN_PATH", nullptr, 0) > 0);
+    bool qmlSet = (!hasBundledQt && !strictIsolated) && (GetEnvironmentVariableW(L"QML2_IMPORT_PATH", nullptr, 0) > 0);
+    for (const auto& d : qtBinDirs) {
         if (fs::is_directory(d, ec)) {
             if (!extraPath.empty()) extraPath += L";";
             extraPath += d.wstring();
-            // Auto-configure QT_PLUGIN_PATH / QML2_IMPORT_PATH ONLY when a real Qt `platforms/` folder exists!
-            // (Avoid mistaking HEXAL's own user `plugins/` directory for a Qt plugins directory.)
             fs::path plugDir;
             if (fs::is_directory(d / "plugins" / "platforms", ec)) plugDir = d / "plugins";
             else if (fs::is_directory(d / "platforms", ec)) plugDir = d;
@@ -465,6 +511,7 @@ static void try_load_qt_dll() {
                 SetEnvironmentVariableW(L"QML2_IMPORT_PATH", qmlDir.wstring().c_str());
                 SetEnvironmentVariableW(L"QML_IMPORT_PATH", qmlDir.wstring().c_str());
                 _wputenv_s(L"QML2_IMPORT_PATH", qmlDir.wstring().c_str());
+                _wputenv_s(L"QML_IMPORT_PATH", qmlDir.wstring().c_str());
                 qmlSet = true;
             }
         }
@@ -483,32 +530,26 @@ static void try_load_qt_dll() {
 
     std::vector<fs::path> candidates = {
         exeDir / "hexal_qt6.dll",
-        exeDir / "qt" / "hexal_qt6.dll",
-        exeDir / "build" / "Release" / "hexal_qt6.dll",
-        fs::current_path() / "hexal_qt6.dll",
-        fs::current_path() / "build" / "Release" / "hexal_qt6.dll"
+        exeDir / "qt" / "hexal_qt6.dll"
     };
-    if (const char* envHome = std::getenv("HEXAL_HOME")) {
-        candidates.push_back(fs::u8path(envHome) / "hexal_qt6.dll");
-    }
-    {
-        wchar_t foundExe[MAX_PATH]{};
-        if (SearchPathW(nullptr, L"hexal.exe", nullptr, MAX_PATH, foundExe, nullptr) > 0) {
-            fs::path hdir = fs::path(foundExe).parent_path();
-            candidates.push_back(hdir / "hexal_qt6.dll");
-            candidates.push_back(hdir / "qt" / "hexal_qt6.dll");
+    if (!hasBundledQt && !strictIsolated) {
+        candidates.push_back(exeDir / "build" / "Release" / "hexal_qt6.dll");
+        candidates.push_back(fs::current_path() / "hexal_qt6.dll");
+        candidates.push_back(fs::current_path() / "build" / "Release" / "hexal_qt6.dll");
+        if (const char* envHome = std::getenv("HEXAL_HOME"); envHome && *envHome) {
+            candidates.push_back(fs::u8path(envHome) / "hexal_qt6.dll");
         }
     }
 
     HMODULE hMod = nullptr;
     for (const auto& c : candidates) {
-        std::error_code ec;
         if (fs::is_regular_file(c, ec)) {
-            hMod = LoadLibraryW(c.wstring().c_str());
+            hMod = LoadLibraryExW(c.wstring().c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+            if (!hMod) hMod = LoadLibraryW(c.wstring().c_str());
             if (hMod) break;
         }
     }
-    if (!hMod) hMod = LoadLibraryW(L"hexal_qt6.dll");
+    if (!hMod && !hasBundledQt && !strictIsolated) hMod = LoadLibraryW(L"hexal_qt6.dll");
     if (hMod) {
         auto fn = reinterpret_cast<HxExtGetModuleFn>(GetProcAddress(hMod, "hx_extension_get_module"));
         if (fn) g_extLoaders.push_back(fn);

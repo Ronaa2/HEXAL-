@@ -10,7 +10,11 @@ importer tests
 
 # 1. Version moteur & vecteurs
 variable vm = graphique3d.version_moteur()
-tests.affirmer(vm.contient("3.0.2"), "version_moteur affiche 3.0.2")
+variable ver_attendue = "3.0.3"
+si fichiers.existe("VERSION") alors
+    ver_attendue = fichiers.lire("VERSION").nettoyer()
+fin
+tests.affirmer(vm.contient(ver_attendue), "version_moteur affiche la version courante")
 tests.affirmer_egal(g3d_alias.vecteur3(1.0, 2.0, 3.0), [1.0, 2.0, 3.0], "vecteur3")
 
 # 2. Scène de référence (fond identifiable, cube texturé, sol, lumière, grille, axes, caméra)

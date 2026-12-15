@@ -1,6 +1,6 @@
-# Guide du Serveur MCP Officiel HEXAL 3.0.2 (`hexal mcp`)
+# Guide du Serveur MCP Officiel HEXAL 3.0.3 (`hexal mcp`)
 
-HEXAL 3.0.2 inclut un serveur **Model Context Protocol (MCP `2024-11-05`)** natif sur `stdin`/`stdout` (JSON-RPC 2.0, 1 message JSON par ligne), directement intégré dans l'exécutable `hexal`.
+HEXAL 3.0.3 inclut un serveur **Model Context Protocol (MCP `2024-11-05`)** natif sur `stdin`/`stdout` (JSON-RPC 2.0, 1 message JSON par ligne), directement intégré dans l'exécutable `hexal`.
 
 ---
 

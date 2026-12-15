@@ -1,6 +1,6 @@
 # HEXAL_AI_CONTEXT.md — Référence officielle pour agents IA
 
-> **Version exacte** : `3.0.2` (« Fiabilisation intégrale du langage et de son écosystème »)
+> **Version exacte** : `3.0.3` (« Fiabilisation intégrale du langage et de son écosystème »)
 > **Source de vérité** : générée et vérifiée automatiquement contre `hexal documentation --format json`, `hexal modules verifier` et la suite CI `tests/valider_ai_context.js`.
 > **Règle absolue pour tout agent IA** : n'invente JAMAIS de mot-clé, de module, de fonction ni de méthode d'instance qui ne figure pas dans ce document ou dans `hexal documentation --format json`. Vérifie toujours ton code avec `hexal verifier` / `hexal analyser --complet`.
 
@@ -17,7 +17,7 @@ HEXAL est un langage de programmation généraliste à syntaxe française, doté
 
 ## 2. Version exacte
 
-- Version unique (`VERSION`, compilateur, runtime, stdlib, Qt 6, 3D, CLI, LSP, DAP, MCP, installateur, VS Code) : **`3.0.2`**
+- Version unique (`VERSION`, compilateur, runtime, stdlib, Qt 6, 3D, CLI, LSP, DAP, MCP, installateur, VS Code) : **`3.0.3`**
 - ABI des extensions natives : **`v200`**
 - Nombre de modules standard officiels (calculé automatiquement depuis le runtime) : **`31`**
 - Catalogue de diagnostics officiels : **50 codes** (`E1001..E1003`, `E2001..E2010`, `E2015..E2017`, `E3001..E3038`, `E3101..E3103`, `W3101..W3108`, `O3101`) + **7 règles sécurité** (`SEC001..SEC007`)
@@ -25,21 +25,21 @@ HEXAL est un langage de programmation généraliste à syntaxe française, doté
 ## 3. Installation
 
 ### Windows 10/11 (x86-64) — Sans droits administrateur par défaut
-- Exécuter `HEXAL-3.0.2-Setup.exe` (manifeste `asInvoker`, aucune élévation UAC requise).
+- Exécuter `HEXAL-3.0.3-Setup.exe` (manifeste `asInvoker`, aucune élévation UAC requise).
 - Dossier d'installation utilisateur par défaut : `%LOCALAPPDATA%\Programs\HEXAL\`.
 - Données, cache et plugins utilisateur : `%LOCALAPPDATA%\HEXAL\`.
 - Ajoute automatiquement `%LOCALAPPDATA%\Programs\HEXAL` au **PATH utilisateur** (jamais le PATH système par défaut).
-- Mode silencieux : `HEXAL-3.0.2-Setup.exe --silencieux [--dossier <chemin>] [--sans-qt] [--sans-3d] [--sans-docs] [--sans-exemples] [--sans-vscode]`
+- Mode silencieux : `HEXAL-3.0.3-Setup.exe --silencieux [--dossier <chemin>] [--sans-qt] [--sans-3d] [--sans-docs] [--sans-exemples] [--sans-vscode]`
 - Réparation / désinstallation : `--reparer` / `--desinstaller` (préserve les projets personnels et les entrées PATH tierces).
 - Après installation, ouvrir un **nouveau** terminal PowerShell normal et vérifier avec `hexal version --detail`, `hexal environnement` et `hexal diagnostic`.
 
 ### Linux (x86-64)
-- Paquet Debian/Ubuntu : `sudo dpkg -i hexal_3.0.2_amd64.deb`
-- Paquet RPM (Fedora/RHEL) : `sudo rpm -i hexal-3.0.2-*.rpm`
+- Paquet Debian/Ubuntu : `sudo dpkg -i hexal_3.0.3_amd64.deb`
+- Paquet RPM (Fedora/RHEL) : `sudo rpm -i hexal-3.0.3-*.rpm`
 - Ou compilation source : `./construire-linux.sh`
 
 ### macOS (ARM64 / x86-64)
-- Image disque : `HEXAL-3.0.2-macos-arm64.dmg`
+- Image disque : `HEXAL-3.0.3-macos-arm64.dmg`
 - Ou compilation source : `./construire-macos.sh`
 
 ## 4. Commandes CLI officielles
@@ -71,7 +71,7 @@ HEXAL est un langage de programmation généraliste à syntaxe française, doté
 | `hexal securite analyser [cible] [--format json]` | Audit de sécurité (`SEC001..SEC007`) |
 | `hexal environnement [--corriger] [--format json]` | Audite le PATH, détecte conflits/doublons et propose une correction |
 | `hexal diagnostic` | Vérifie compilateur, runtime, Qt 6, 3D, PATH et outils |
-| `hexal version [--detail]` | Affiche la version unique (`3.0.2`) et les composants chargés |
+| `hexal version [--detail]` | Affiche la version unique (`3.0.3`) et les composants chargés |
 | `hexal lsp` / `hexal dap` / `hexal mcp [--racine dir] [--lecture-seule] [--sans-execution]` | Serveurs IDE et IA |
 | `hexal installer <paquet>` / `hexal nettoyer` / `hexal aide` | Gestion des paquets, cache et aide |
 
@@ -105,7 +105,7 @@ age += 1
 Les constantes sont vérifiées immuables à la compilation (`E3005` en cas de réaffectation) :
 
 ```hexal
-constante VERSION_APP: texte = "3.0.2"
+constante VERSION_APP: texte = "3.0.3"
 constante MAX_ESSAIS: entier = 3
 ```
 
@@ -120,8 +120,8 @@ Types intégrés :
   - **`Option<T>`** : variantes natives `Quelque(valeur)` et `Aucun`
 - Alias de types : `type Identifiant = entier`.
 - Conversions explicites : `entier(x)`, `decimal(x)`, `nombre(x)`, `texte(x)`, `booleen(x)`, `liste(x)`, `tuple(x)`, `ensemble(x)`.
-- **Méthode universelle `.vers_texte()`** (HEXAL 3.0.2) : disponible sur **toutes** les valeurs (`entier`, `decimal`, `booleen`, `texte`, `nul`, collections, objets, handles).
-- **Séparation d'espaces de noms `importer texte` vs `texte(...)`** (HEXAL 3.0.2) : importer le module `texte` ne masque **jamais** la fonction native `texte(x)` ; `texte.majuscules("abc")` résout le module, `texte(42)` résout la fonction de conversion, et une variable locale `variable texte = "ok"` reste autorisée en parallèle (en VM comme en compilation native x86-64).
+- **Méthode universelle `.vers_texte()`** (HEXAL 3.0.3) : disponible sur **toutes** les valeurs (`entier`, `decimal`, `booleen`, `texte`, `nul`, collections, objets, handles).
+- **Séparation d'espaces de noms `importer texte` vs `texte(...)`** (HEXAL 3.0.3) : importer le module `texte` ne masque **jamais** la fonction native `texte(x)` ; `texte.majuscules("abc")` résout le module, `texte(42)` résout la fonction de conversion, et une variable locale `variable texte = "ok"` reste autorisée en parallèle (en VM comme en compilation native x86-64).
 
 Méthodes disponibles sur `Resultat<T, E>` et `Option<T>` :
 - `.est_succes()`, `.est_echec()`, `.est_quelque()`, `.est_aucun()`
@@ -163,7 +163,7 @@ Méthodes disponibles sur `Resultat<T, E>` et `Option<T>` :
 - Gestion des exceptions : `essayer ... attraper [err[: TypeErreur]] ... enfin ... fin` et `lever "message"` ou `lever ErreurValeur("détail")`.
 - Hiérarchie native d'erreurs : `Erreur`, `ErreurType`, `ErreurValeur`, `ErreurIndice`, `ErreurCle`, `ErreurDivisionZero`, `ErreurFichier`, `ErreurReseau`, `ErreurSysteme`, `ErreurFormat`, `ErreurAssertion`, `ErreurAttribut`, `ErreurDeballage`, `ErreurConfiguration`, `ErreurSerialisation`, `ErreurDelai`, `ErreurEtat`.
 - Attributs sur un objet erreur intercepté : `.type`, `.message`, `.fichier`, `.ligne`, `.trace`, `.vers_texte()`.
-- **Mémoire ARC + Collecteur de cycles (HEXAL 3.0.2)** :
+- **Mémoire ARC + Collecteur de cycles (HEXAL 3.0.3)** :
   - Libération déterministe lors du déroulement des exceptions (interceptées ou non), y compris les fermetures et callbacks Qt 6/3D.
   - Collecteur de cycles Bacon-Rajan exécuté automatiquement à la fermeture du runtime et déclenchable à la demande via `systeme.collecter_cycles() -> entier`.
   - Statistiques ARC en direct : `systeme.stats_memoire()` et `hexal lancer --diagnostic-memoire`.
@@ -319,7 +319,7 @@ Chaque fonction HTTP (`reseau.get`, `reseau.post`, `reseau.put`, `reseau.patch`,
 
 - Module **`graphique3d`** (**4 fonctions**) : `version_moteur()`, `creer_scene(...)`, **`creer_scene_reference(...)`**, `vecteur3(x, y, z)`.
 - Chargé dynamiquement (`hexal_3d.dll` / `libhexal_3d.so` / `libhexal_3d.dylib`) uniquement lorsque le programme importe `graphique3d` — zéro surcharge sur les applications console.
-- Architecture de rendu 3.0.2 (zéro écran noir garanti) :
+- Architecture de rendu 3.0.3 (zéro écran noir garanti) :
   - VAO + VBO + EBO OpenGL réels, sélection de shader à 3 niveaux (`#version 330 core` -> `#version 300 es` -> GLSL 1.20), textures GPU (`QOpenGLTexture`), éclairage Blinn-Phong + spéculaire, grille au sol + axes XYZ RGB, prise en charge HiDPI (`devicePixelRatioF()`).
   - Repli logiciel Z-buffer automatique via `QPainter` dans `paintGL()` si le contexte GPU OpenGL est indisponible (offscreen / CI / pilote minimal).
 
@@ -351,21 +351,21 @@ Chaque fonction HTTP (`reseau.get`, `reseau.post`, `reseau.put`, `reseau.patch`,
 - **`temps`** (**11**) : `maintenant` (ISO-8601 `texte`), `utc` (`dictionnaire`), `composants`, `horodatage`, `horodatage_ms`, `monotone_ms`, `formater` (accepte `(format)` ou `(horodatage, format)`), `ajouter_jours`, `difference_secondes`, `dormir`, `chronometre`.
   - Méthodes **`Chronometre`** (`temps.chronometre()`) : `.ecoule_ms()`, `.ecoule_s()`, `.reinitialiser()`.
 - **`processus`** (**5**) : `executer`, **`executer_args`**, `lancer`, `pid_courant`, `terminer`.
-  - **`processus.executer_args(executable, args, [options])`** (HEXAL 3.0.2, sécurisé sans shell) : exécute directement `CreateProcessW` (Windows) ou `fork`+`execvp` (POSIX) sans aucun interpréteur shell ; options supportées : `{"dossier": "...", "env": {...}, "timeout_ms": 5000, "jeton": jeton_annulation}` ; renvoie `{"code": entier, "sortie": texte, "erreur": texte, "succes": booleen, "expire": booleen, "annule": booleen}`.
+  - **`processus.executer_args(executable, args, [options])`** (HEXAL 3.0.3, sécurisé sans shell) : exécute directement `CreateProcessW` (Windows) ou `fork`+`execvp` (POSIX) sans aucun interpréteur shell ; options supportées : `{"dossier": "...", "env": {...}, "timeout_ms": 5000, "jeton": jeton_annulation}` ; renvoie `{"code": entier, "sortie": texte, "erreur": texte, "succes": booleen, "expire": booleen, "annule": booleen}`.
   - Méthodes **`Processus`** (`processus.lancer(...)`) : `.pid()`, `.est_en_cours()`, `.attendre()`, `.terminer()`.
 - **`ffi`** (3) : `charger`, `charger_extension`, `version_abi`.
   - Méthodes **`BibFFI`** (`ffi.charger(...)`) : `.contient(symbole)`, `.appeler_i64(symbole, args)`, `.appeler_f64(symbole, args)`, `.fermer()`.
 
 ## 30. Serveur MCP officiel (`hexal mcp`)
 
-- Protocole JSON-RPC 2.0 sur `stdio`, version serveur `3.0.2`.
+- Protocole JSON-RPC 2.0 sur `stdio`, version serveur `3.0.3`.
 - **10 outils** : `hexal_project_inspect`, `hexal_compile`, `hexal_run`, `hexal_test`, `hexal_analyze`, `hexal_get_diagnostics`, `hexal_get_documentation`, `hexal_list_modules`, `hexal_inspect_function`, `hexal_create_project`.
 - **3 ressources** : `hexal://context` (sert ce fichier `HEXAL_AI_CONTEXT.md`), `hexal://modules`, `hexal://errors`.
 - **Sécurité** : confinement par `--racine <dossier>` (bloque toute traversée `../`), `--lecture-seule`, `--sans-execution`.
 
 ## 31. Serveur LSP et Extension VS Code (`hexal lsp`)
 
-- Extension officielle `vscode-hexal/hexal-language-3.0.2.vsix` : coloration syntaxique, autocomplétion, survol, aller à la définition, références, renommage, formatage, diagnostics temps réel et aperçu Qt 6.
+- Extension officielle `vscode-hexal/hexal-language-3.0.3.vsix` : coloration syntaxique, autocomplétion, survol, aller à la définition, références, renommage, formatage, diagnostics temps réel et aperçu Qt 6.
 
 ## 32. Débogueur DAP (`hexal dap`)
 
@@ -374,9 +374,9 @@ Chaque fonction HTTP (`reseau.get`, `reseau.post`, `reseau.put`, `reseau.patch`,
 ## 33. Gestion des erreurs et Diagnostics
 
 - **50 codes stables** (`E1001..E1003`, `E2001..E2010`, `E2015..E2017`, `E3001..E3038`, `E3101..E3103`, `W3101..W3108`, `O3101`), en français par défaut (`--langue fr|en|es|de`).
-- Contrôles statiques renforcés en 3.0.2 : `E3037` (appel d'un module, alias, constante ou valeur non appelable), `E3038` (membre ou méthode introuvable sur classe, structure, interface, collection, `Resultat`/`Option`, `Erreur` ou type primitif), vérification d'arité des appels de modules (`E3032`).
+- Contrôles statiques renforcés en 3.0.3 : `E3037` (appel d'un module, alias, constante ou valeur non appelable), `E3038` (membre ou méthode introuvable sur classe, structure, interface, collection, `Resultat`/`Option`, `Erreur` ou type primitif), vérification d'arité des appels de modules (`E3032`).
 - Format humain pédagogique : code, titre, fichier/ligne/colonne, `CODE CONCERNÉ`, `CAUSE`, `CORRECTION POSSIBLE` (suggestion Levenshtein sensible aux accents), `SOLUTION`, `DOCUMENTATION : hexal documentation erreurs <CODE>`.
-- Format machine JSON : `hexal diagnostics fichier.hex --format json` (`schema_version: "3.0.2"`).
+- Format machine JSON : `hexal diagnostics fichier.hex --format json` (`schema_version: "3.0.3"`).
 - Corrections automatiques prévisualisées : `hexal corriger fichier.hex [--appliquer]`.
 
 ## 34. Tests natifs, Certification des modules et Couverture réelle
@@ -403,7 +403,7 @@ Chaque fonction HTTP (`reseau.get`, `reseau.post`, `reseau.put`, `reseau.patch`,
 
 ## 37. Distribution et Sécurité Windows
 
-- Arborescence officielle : `distribution/windows/HEXAL-3.0.2-Setup.exe` + `SHA256SUMS.txt`, `distribution/linux/`, `distribution/macos/`.
+- Arborescence officielle : `distribution/windows/HEXAL-3.0.3-Setup.exe` + `SHA256SUMS.txt`, `distribution/linux/`, `distribution/macos/`.
 - Signature Authenticode + horodatage RFC 3161 disponibles via `packaging/windows/signer-authenticode.ps1` dès qu'un certificat réel est fourni (voir `docs/securite/signature-smartscreen.md`). Aucun contournement de Windows Defender ou SmartScreen n'est utilisé.
 
 ## 38. Bonnes pratiques
@@ -521,7 +521,7 @@ importer base_de_donnees
 
 avec base_de_donnees.ouvrir(":memory:") comme bd faire
     bd.executer("CREATE TABLE taches (id INTEGER PRIMARY KEY, titre TEXT)")
-    bd.executer("INSERT INTO taches (titre) VALUES (?)", ["Découvrir HEXAL 3.0.2"])
+    bd.executer("INSERT INTO taches (titre) VALUES (?)", ["Découvrir HEXAL 3.0.3"])
     variable lignes = bd.requete("SELECT titre FROM taches")
     afficher("Tâches en base :", longueur(lignes))
 fin
@@ -535,15 +535,15 @@ importer systeme
 importer processus
 
 variable chemin = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_ai_ctx_demo.txt")
-fichiers.ecrire(chemin, "Bonjour HEXAL 3.0.2")
+fichiers.ecrire(chemin, "Bonjour HEXAL 3.0.3")
 afficher("Lu :", fichiers.lire(chemin))
 fichiers.supprimer(chemin)
 
 variable r: auto = nul
 si systeme.os() == "windows" alors
-    r = processus.executer_args("cmd.exe", ["/c", "echo", "HEXAL-3.0.2"])
+    r = processus.executer_args("cmd.exe", ["/c", "echo", "HEXAL-3.0.3"])
 sinon
-    r = processus.executer_args("echo", ["HEXAL-3.0.2"])
+    r = processus.executer_args("echo", ["HEXAL-3.0.3"])
 fin
 afficher("Processus sécurisé succes =", r["succes"], "code =", r["code"])
 ```
@@ -578,7 +578,7 @@ importer json
 
 variable app = serveur.creer()
 app.get("/statut", fonction(req)
-    retourner serveur.reponse_json({"service": "HEXAL", "version": "3.0.2"})
+    retourner serveur.reponse_json({"service": "HEXAL", "version": "3.0.3"})
 fin)
 afficher("Serveur prêt (app.ecouter(8080) pour démarrer)")
 ```
@@ -589,7 +589,7 @@ afficher("Serveur prêt (app.ecouter(8080) pour démarrer)")
 importer interface
 importer graphique3d
 
-variable fen = interface.creer_fenetre(titre = "HEXAL 3.0.2 Studio", largeur = 900, hauteur = 560, theme = "sombre")
+variable fen = interface.creer_fenetre(titre = "HEXAL 3.0.3 Studio", largeur = 900, hauteur = 560, theme = "sombre")
 variable scene = graphique3d.creer_scene_reference(titre = "Viewport", largeur = 640, hauteur = 420)
 variable vp = interface.viewport_3d(scene, 480, 320)
 variable lbl = interface.texte("Viewport 3D intégré dans Qt 6")

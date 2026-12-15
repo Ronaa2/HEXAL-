@@ -27,10 +27,14 @@ sinonsi fichiers.existe("./hexal") alors
     exe_hexal = "./hexal"
 fin
 
+variable ver_attendue = "3.0.3"
+si fichiers.existe("VERSION") alors
+    ver_attendue = fichiers.lire("VERSION").nettoyer()
+fin
 variable r_ver = processus.executer_args(exe_hexal, ["version"])
 tests.affirmer(r_ver["succes"], "executer_args hexal version succes")
 tests.affirmer_egal(r_ver["code"], 0, "executer_args code 0")
-tests.affirmer(r_ver["sortie"].contient("3.0.2"), "executer_args renvoie version 3.0.2")
+tests.affirmer(r_ver["sortie"].contient(ver_attendue), "executer_args renvoie version attendue")
 tests.affirmer(non r_ver["expire"], "pas expiré")
 tests.affirmer(non r_ver["annule"], "pas annulé")
 
