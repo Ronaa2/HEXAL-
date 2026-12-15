@@ -1,0 +1,58 @@
+# Certification officielle du module standard : concurrence (HEXAL 3.0.2)
+importer concurrence
+importer concurrence comme conc_alias
+importer systeme
+importer tests
+
+# 1. Tâches natives + attendre / attendre_tout
+variable t1 = concurrence.lancer(fonction(a, b) retourner a + b fin, 20, 22)
+tests.affirmer_egal(concurrence.attendre(t1), 42, "lancer + attendre")
+tests.affirmer(concurrence.est_terminee(t1), "est_terminee vrai")
+
+variable taches = [
+    concurrence.lancer(fonction() retourner 10 fin),
+    concurrence.lancer(fonction() retourner 20 fin),
+    concurrence.lancer(fonction() retourner 30 fin)
+]
+tests.affirmer_egal(conc_alias.attendre_tout(taches), [10, 20, 30], "attendre_tout")
+
+# 2. Pool de threads
+variable carres = concurrence.pool_lancer(fonction(x) retourner x * x fin, [1, 2, 3, 4, 5], 3)
+tests.affirmer_egal(carres, [1, 4, 9, 16, 25], "pool_lancer")
+
+# 3. Verrou natif
+variable v = concurrence.creer_verrou()
+concurrence.verrouiller(v)
+concurrence.deverrouiller(v)
+
+# 4. Canaux thread-safe (illimité, borné, délai, fermeture)
+variable canal = concurrence.creer_canal(4)
+concurrence.envoyer(canal, "msg1")
+concurrence.envoyer(canal, "msg2")
+tests.affirmer_egal(concurrence.recevoir(canal), "msg1", "canal recevoir 1")
+variable opt = concurrence.recevoir_delai(canal, 200)
+tests.affirmer(opt.est_quelque(), "recevoir_delai Quelque")
+tests.affirmer_egal(opt.deballer(), "msg2", "recevoir_delai valeur")
+concurrence.fermer_canal(canal)
+tests.affirmer(concurrence.est_canal_ferme(canal), "canal fermé")
+
+# 5. Jeton d'annulation + avec_delai + selectionner + ordonnanceur_infos
+variable jeton = concurrence.jeton_annulation()
+tests.affirmer(non jeton.est_annule(), "jeton non annulé au départ")
+jeton.annuler()
+tests.affirmer(jeton.est_annule(), "jeton annulé")
+
+variable t_ok = concurrence.lancer(fonction() retourner "rapide" fin)
+variable res_delai = concurrence.avec_delai(t_ok, 1000)
+tests.affirmer(res_delai.est_succes(), "avec_delai succès")
+tests.affirmer_egal(res_delai.deballer(), "rapide", "avec_delai valeur")
+
+variable sel = concurrence.selectionner([
+    concurrence.lancer(fonction() retourner "premier" fin)
+], 1000)
+tests.affirmer_egal(sel["valeur"], "premier", "selectionner")
+
+variable infos = concurrence.ordonnanceur_infos()
+tests.affirmer(infos["taches_lancees"] >= 5, "ordonnanceur_infos.taches_lancees")
+
+afficher("CERT_MODULE_OK: concurrence")

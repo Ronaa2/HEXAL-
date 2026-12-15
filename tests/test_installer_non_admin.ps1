@@ -16,15 +16,16 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$HexalVersion = (Get-Content (Join-Path $RepoRoot "VERSION") -Raw).Trim()
 if (-not $InstallerExe) {
-    $InstallerExe = Join-Path $RepoRoot "distribution\windows\HEXAL-3.1.0-Setup.exe"
+    $InstallerExe = Join-Path $RepoRoot "distribution\windows\HEXAL-$HexalVersion-Setup.exe"
 }
 if (-not (Test-Path $InstallerExe)) {
     throw "Installateur introuvable : $InstallerExe"
 }
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "  TEST INSTALLATEUR WINDOWS SANS ADMINISTRATEUR — HEXAL 3.1.0" -ForegroundColor Cyan
+Write-Host "  TEST INSTALLATEUR WINDOWS SANS ADMINISTRATEUR — HEXAL $HexalVersion" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 # 1. Verify embedded asInvoker manifest (proves zero UAC elevation required!)
@@ -62,8 +63,9 @@ try {
     # 3. Run installed hexal.exe in normal user PowerShell context
     Write-Host "  [2/5] Vérification des commandes depuis l'installation propre..." -ForegroundColor Yellow
     $verOut = (& $hexalInstalled version --detail 2>&1) -join "`n"
-    if ($LASTEXITCODE -ne 0 -or $verOut -notmatch "HEXAL 3\.1\.0") {
-        throw "hexal version --detail échoué : $verOut"
+    $verRegex = "HEXAL " + [regex]::Escape($HexalVersion)
+    if ($LASTEXITCODE -ne 0 -or $verOut -notmatch $verRegex) {
+        throw "hexal version --detail échoué (attendu HEXAL $HexalVersion) : $verOut"
     }
     $diagOut = (& $hexalInstalled diagnostic 2>&1) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw "hexal diagnostic échoué : $diagOut" }
@@ -119,7 +121,7 @@ try {
     }
     Write-Host "  [5/5] Intégrité du PATH utilisateur vérifiée" -ForegroundColor Green
     Write-Host ""
-    Write-Host "INSTALLATEUR_NON_ADMIN_3_1_OK" -ForegroundColor Green
+    Write-Host "INSTALLATEUR_NON_ADMIN_OK (HEXAL $HexalVersion)" -ForegroundColor Green
 } catch {
     if ($env:GITHUB_ACTIONS) { Write-Host "::error::test_installer_non_admin.ps1: $_" }
     throw

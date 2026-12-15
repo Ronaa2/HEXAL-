@@ -1,12 +1,20 @@
-# HEXAL 3.1.0 — The French Intelligent Programming Ecosystem
+# HEXAL 3.0.2 — Fiabilisation intégrale & Écosystème Natif Français
 
-**HEXAL 3.1.0** est un langage de programmation généraliste moderne à syntaxe française, conçu pour offrir une expérience fluide aux développeurs humains et une référence vérifiée aux agents d'intelligence artificielle.
+**HEXAL 3.0.2** est un langage de programmation généraliste moderne à syntaxe française, conçu pour offrir une expérience fiable, prévisible et 100 % testée aux développeurs humains comme aux agents d'intelligence artificielle.
 
 - **Compilateur natif indépendant x86-64** : génère directement des exécutables Windows PE, Linux ELF et macOS Mach-O sans produire de C++ ni exiger MSVC, GCC, Clang, LLVM, Python ou CMake chez l'utilisateur final.
-- **Installateur Windows moderne sans droits administrateur** (`distribution/windows/HEXAL-3.1.0-Setup.exe`) : assistant 8 écrans sombre/indigo aux couleurs HEXAL, manifeste `asInvoker` (zéro UAC requis), installation par défaut dans `%LOCALAPPDATA%\Programs\HEXAL\`, gestion propre du PATH utilisateur (sans doublons, nettoyage ciblé), composants optionnels (Qt 6, 3D, Documentation, Exemples, VS Code), réparation et désinstallation préservant les projets personnels.
-- **100 % en français & 48 diagnostics détaillés** : messages d'erreur pédagogiques (`CODE CONCERNÉ`, `CAUSE`, `CORRECTION POSSIBLE`, `SOLUTION`, `hexal documentation erreurs <CODE>`), suggestions sensibles aux accents, sortie JSON machine-readable (`--format json`) et mode multilingue optionnel (`--langue en|es|de`).
-- **Référence officielle anti-dérive pour IA** : [`HEXAL_AI_CONTEXT.md`](HEXAL_AI_CONTEXT.md) (40 sections, 31 modules, exemples vérifiés par CI) + [`AGENTS.md`](AGENTS.md) + serveur MCP officiel `hexal mcp` (10 outils, 3 ressources).
-- **15 nouveautés majeures en HEXAL 3.1.0** :
+- **31 modules standard certifiés (`hexal modules verifier`)** : chaque module dispose de sa suite de tests réels exécutés (chargement, fonctions, méthodes, cas limites, erreurs, zéro fuite ARC) et génère automatiquement [`HEXAL_MODULES_AUDIT.md`](HEXAL_MODULES_AUDIT.md) + `HEXAL_MODULES_REPORT.json`.
+- **Source unique de version (`3.0.2`)** : compilateur, runtime, bibliothèque standard, `hexal_qt6`, `hexal_3d`, CLI, LSP, DAP, MCP, installateur Windows, packages et extension VS Code dérivent automatiquement du fichier `VERSION`.
+- **Installateur Windows moderne sans droits administrateur** (`distribution/windows/HEXAL-3.0.2-Setup.exe`) : assistant 8 écrans sombre/indigo aux couleurs HEXAL, manifeste `asInvoker` (zéro UAC requis), installation par défaut dans `%LOCALAPPDATA%\Programs\HEXAL\`, gestion propre du PATH utilisateur (sans doublons, nettoyage ciblé), composants optionnels (Qt 6, 3D, Documentation, Exemples, VS Code), réparation et désinstallation préservant les projets personnels.
+- **Fiabilisation 3.0.2** :
+  - Séparation d'espaces de noms `importer texte` / `texte(...)` + méthode universelle `.vers_texte()` (VM et natif x86-64).
+  - Analyse sémantique renforcée : `E3037` (appel d'un module ou valeur non appelable), `E3038` (membre/méthode inconnu), vérification d'arité des modules (`E3032`), fonctions locales récursives et `: auto = nul`.
+  - Exécution sécurisée sans shell : `processus.executer_args(exe, args, [options])` (`CreateProcessW` / `execvp`, timeout, annulation).
+  - **ARC + Collecteur de cycles Bacon-Rajan** (`systeme.collecter_cycles()`) et libération garantie des callbacks Qt 6/3D : **0 objet ARC résiduel** même après exceptions non interceptées.
+  - **Moteur 3D OpenGL refondu + Viewport 3D intégré Qt 6** (`interface.viewport_3d(scene)`, `scene.widget()`, `graphique3d.creer_scene_reference()`, VAO/VBO/EBO, shaders 3 niveaux, textures GPU, grille/axes, repli logiciel Z-buffer garanti — zéro écran noir).
+- **100 % en français & 50 diagnostics détaillés** : messages d'erreur pédagogiques (`CODE CONCERNÉ`, `CAUSE`, `CORRECTION POSSIBLE`, `SOLUTION`, `hexal documentation erreurs <CODE>`), suggestions sensibles aux accents, sortie JSON machine-readable (`--format json`) et mode multilingue optionnel (`--langue en|es|de`).
+- **Référence officielle anti-dérive pour IA** : [`HEXAL_AI_CONTEXT.md`](HEXAL_AI_CONTEXT.md) (40 sections, 31 modules, catalogues complets des méthodes d'instance vérifiées, exemples exécutés par CI) + [`AGENTS.md`](AGENTS.md) + serveur MCP officiel `hexal mcp` (10 outils, 3 ressources).
+- **Fonctionnalités avancées incluses** :
   1. **Pattern matching avancé** (`selon` / `cas` avec déstructuration de variantes/tuples, joker `_`, gardes `si`, contrôle d'exhaustivité `W3104`).
   2. **Types natifs `Resultat<T, E>` et `Option<T>`** (`Succes`, `Echec`, `Quelque`, `Aucun`, `.deballer()`, `.deballer_ou()`, `.transformer()`, `.et_puis()`).
   3. **Asynchrone avancé** (`async`/`await`, `concurrence.avec_delai`, `selectionner`, `jeton_annulation`, `tache_courante_annulee`, `ordonnanceur_infos`).
@@ -29,8 +37,9 @@
 ## Démarrage rapide
 
 ```powershell
-# Vérifier l'installation, les modules et le PATH
+# Vérifier l'installation, les 31 modules et le PATH
 hexal version --detail
+hexal modules verifier
 hexal environnement
 hexal diagnostic
 
@@ -47,7 +56,7 @@ hexal construire
 hexal publier
 ```
 
-### Aperçu de HEXAL 3.1.0
+### Aperçu de HEXAL 3.0.2
 
 ```hexal
 macro carre(x) => (x) * (x)
@@ -103,9 +112,9 @@ fin
 
 ## Application : HEXAL Explorer 3D
 
-Le dépôt inclut désormais un gestionnaire de fichiers natif construit avec HEXAL 3.1, Qt 6 et le moteur OpenGL modulaire :
+Le dépôt inclut un gestionnaire de fichiers natif complet construit avec HEXAL 3.0.2, Qt 6 et le **Viewport 3D intégré** (`interface.viewport_3d`) :
 - [Présentation, installation et validation](applications/hexal_file_explorer/README.md)
 - [Manifeste de l'application](applications/hexal_file_explorer/hexal.toml)
 - [Code source HEXAL](applications/hexal_file_explorer/src/principal.hex)
 
-L'application propose navigation, recherche dans le dossier courant, inspecteur, aperçu texte, opérations sur les fichiers, export CSV, vue spatiale 3D et aperçu de modèles OBJ/glTF/GLB.
+L'application propose navigation, recherche récursive (noms et contenu), copie récursive de dossiers, corbeille réversible avec restauration, inspecteur, aperçu texte, export CSV, vue spatiale 3D intégrée et aperçu de modèles OBJ/glTF/GLB.

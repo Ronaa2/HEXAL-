@@ -1,0 +1,44 @@
+# Certification officielle du module standard : json (HEXAL 3.0.2)
+importer json
+importer json comme j_alias
+importer fichiers
+importer systeme
+importer tests
+
+# 1. Sérialisation et analyse complètes (types imbriqués + Unicode)
+variable donnees = {
+    "nom": "HEXAL écosystème",
+    "version": "3.0.2",
+    "actif": vrai,
+    "nul_val": nul,
+    "scores": [10, 20, 30.5],
+    "meta": {"auteur": "Projet HEXAL", "nb": 31}
+}
+variable brut = json.serialiser(donnees)
+variable joli = j_alias.serialiser(donnees, vrai)
+tests.affirmer(joli.contient("\n"), "json joli multi-lignes")
+
+variable relu = json.analyser(brut)
+tests.affirmer_egal(relu["nom"], "HEXAL écosystème", "Unicode préservé")
+tests.affirmer_egal(relu["actif"], vrai, "booléen préservé")
+tests.affirmer_egal(relu["nul_val"], nul, "nul préservé")
+tests.affirmer_egal(relu["scores"][1], 20, "liste préservée")
+tests.affirmer_egal(relu["meta"]["nb"], 31, "objet imbriqué préservé")
+
+# 2. Lecture / écriture fichier JSON
+variable tmp = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_cert_json_" + texte(systeme.pid()) + ".json")
+tests.affirmer(json.ecrire_fichier(tmp, donnees, vrai), "ecrire_fichier")
+variable lu_f = json.lire_fichier(tmp)
+tests.affirmer_egal(lu_f["version"], "3.0.2", "lire_fichier")
+fichiers.supprimer(tmp)
+
+# 3. Robustesse : JSON invalide -> exception
+variable err_ok = faux
+essayer
+    json.analyser("{invalide: ")
+attraper e
+    err_ok = vrai
+fin
+tests.affirmer(err_ok, "JSON malformé déclenche une erreur")
+
+afficher("CERT_MODULE_OK: json")

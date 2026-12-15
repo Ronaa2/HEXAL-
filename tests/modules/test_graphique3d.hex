@@ -1,0 +1,107 @@
+# Certification officielle du module standard : graphique3d (HEXAL 3.0.2)
+# Valide : scène de référence NON NOIRE, cube texturé, sol, grille, axes XYZ, OBJ,
+# caméra, lumières, particules, ET intégration native du Viewport 3D dans un layout Qt 6!
+importer graphique3d
+importer graphique3d comme g3d_alias
+importer interface
+importer fichiers
+importer systeme
+importer tests
+
+# 1. Version moteur & vecteurs
+variable vm = graphique3d.version_moteur()
+tests.affirmer(vm.contient("3.0.2"), "version_moteur affiche 3.0.2")
+tests.affirmer_egal(g3d_alias.vecteur3(1.0, 2.0, 3.0), [1.0, 2.0, 3.0], "vecteur3")
+
+# 2. Scène de référence (fond identifiable, cube texturé, sol, lumière, grille, axes, caméra)
+variable scene_ref = graphique3d.creer_scene_reference("Certification 3D", 640, 400)
+scene_ref.avancer(0.032)
+variable diag_ref = scene_ref.diagnostic_rendu()
+tests.affirmer(diag_ref["image_valide"], "scène de référence produit une image NON NOIRE valide")
+tests.affirmer(diag_ref["pixels_non_noirs"] > 500, "pixels non noirs > 500")
+tests.affirmer(diag_ref["couleurs_distinctes"] >= 6, "couleurs distinctes (fond + sol + cube texturé + axes)")
+
+variable tmp_dir = systeme.repertoires()["temporaire"]
+variable png_ref = fichiers.joindre_chemin(tmp_dir, "hexal_cert_3d_ref_" + texte(systeme.pid()) + ".png")
+tests.affirmer(scene_ref.capturer_image(png_ref), "capturer_image scène de référence")
+tests.affirmer(fichiers.taille(png_ref) > 1500, "capture PNG 3D non vide")
+fichiers.supprimer(png_ref)
+scene_ref.fermer()
+
+# 3. Scène personnalisée : primitives, transformations, matériaux, OBJ, particules + Viewport intégré Qt 6!
+variable fen = interface.creer_fenetre(titre = "Viewport 3D intégré Qt 6", largeur = 900, hauteur = 560, theme = "sombre")
+variable sep = interface.separateur_redimensionnable("horizontal")
+variable panneau_g = interface.colonne(espacement = 6, marges = 8)
+panneau_g.ajouter(interface.texte("Hiérarchie 3D", taille = 12, gras = vrai))
+
+variable scene = graphique3d.creer_scene("Viewport Intégré", 640, 420, "#16213e")
+scene.afficher_grille(vrai)
+scene.afficher_axes(vrai)
+variable cam = scene.creer_camera([3.0, 2.4, 4.8], [0.0, 0.5, 0.0], 45.0)
+cam.orbiter(10.0, 2.0)
+cam.zoomer(-0.2)
+scene.ajouter(cam)
+
+variable lum = scene.creer_lumiere("directionnelle", [5.0, 8.0, 6.0], "#ffffff", 1.2)
+lum.definir_intensite(1.25)
+scene.ajouter(lum)
+
+variable cube = scene.creer_cube(1.2, "#38bdf8")
+cube.definir_position(-1.0, 0.6, 0.0)
+cube.definir_rotation(10.0, 35.0, 0.0)
+cube.definir_echelle(1.0, 1.0, 1.0)
+cube.definir_materiau(48.0, 0.25)
+cube.definir_texture_damier("#38bdf8", "#f59e0b", 64)
+scene.ajouter(cube)
+
+variable sph = scene.creer_sphere(0.6, 16, "#22c55e")
+sph.definir_position(1.2, 0.6, 0.0)
+scene.ajouter(sph)
+
+variable cyl = scene.creer_cylindre(0.35, 1.0, 16, "#f59e0b")
+cyl.definir_position(0.0, 0.5, -1.5)
+scene.ajouter(cyl)
+
+# Chargement réel d'un modèle Wavefront OBJ temporaire
+variable obj_path = fichiers.joindre_chemin(tmp_dir, "hexal_cert_tri_" + texte(systeme.pid()) + ".obj")
+fichiers.ecrire(obj_path, "v 0 0 0\nv 1 0 0\nv 0.5 1 0\nf 1 2 3\n")
+variable modele_obj = scene.charger_modele(obj_path)
+tests.affirmer(modele_obj.nombre_triangles() == 1, "chargement OBJ réel (1 triangle)")
+modele_obj.definir_position(0.0, 1.2, 1.0)
+scene.ajouter(modele_obj)
+fichiers.supprimer(obj_path)
+
+variable part = scene.creer_particules(24, "#7dd3fc", 1.0)
+tests.affirmer_egal(part.nombre(), 24, "système de particules 24 éléments")
+scene.ajouter(part)
+
+# Intégration DIRECTE du viewport 3D dans le layout Qt 6 (aucune fenêtre séparée!)
+variable vp = interface.viewport_3d(scene, 480, 360)
+sep.ajouter(panneau_g)
+sep.ajouter(vp)
+fen.ajouter(sep, 1)
+
+scene.avancer(0.032)
+variable st = scene.statistiques()
+tests.affirmer(st["integre_dans_qt"], "Viewport 3D effectivement intégré dans un parent Qt 6")
+tests.affirmer(st["objets"] >= 4, "au moins 4 objets 3D dans la scène")
+tests.affirmer(st["triangles"] > 30, "triangles > 30")
+variable diag2 = scene.diagnostic_rendu()
+tests.affirmer(diag2["image_valide"], "image rendue du viewport intégré NON NOIRE")
+
+# Robustesse : chargement d'un fichier 3D inexistant -> ErreurFichier
+variable err_3d = faux
+essayer
+    scene.charger_modele("modele_absent_hexal_999.obj")
+attraper e
+    err_3d = vrai
+fin
+tests.affirmer(err_3d, "modèle 3D inexistant lève ErreurFichier")
+
+interface.differe(25, fonction()
+    fen.fermer()
+    interface.quitter(0)
+fin)
+interface.lancer()
+
+afficher("CERT_MODULE_OK: graphique3d")

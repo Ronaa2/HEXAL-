@@ -1,4 +1,5 @@
 #include "qt/qt_common.hpp"
+#include "common/hx_version.hpp"
 
 #include <QAbstractAnimation>
 #include <QAction>
@@ -66,12 +67,40 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <mutex>
 #include <sstream>
+#include <unordered_set>
 
 namespace hxqt {
 
 const HxHostAPI* g_host = nullptr;
 HxRuntimeAPI* g_rt = nullptr;
+
+static std::mutex g_cbMtx;
+static std::unordered_set<HxCallback*> g_liveCallbacks;
+
+void registerCallback(HxCallback* cb) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> lk(g_cbMtx);
+    g_liveCallbacks.insert(cb);
+}
+
+void unregisterCallback(HxCallback* cb) {
+    if (!cb) return;
+    std::lock_guard<std::mutex> lk(g_cbMtx);
+    g_liveCallbacks.erase(cb);
+}
+
+void releaseAllCallbacks() {
+    std::vector<HxCallback*> cbs;
+    {
+        std::lock_guard<std::mutex> lk(g_cbMtx);
+        cbs.assign(g_liveCallbacks.begin(), g_liveCallbacks.end());
+    }
+    for (HxCallback* cb : cbs) {
+        if (cb) cb->releaseNow();
+    }
+}
 
 static std::unique_ptr<QApplication> g_ownedApp;
 static int g_qtArgc = 1;
@@ -138,7 +167,7 @@ QApplication* ensureQtApp() {
     QApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
     g_ownedApp = std::make_unique<QApplication>(g_qtArgc, g_qtArgv);
     g_ownedApp->setApplicationName("HEXAL");
-    g_ownedApp->setApplicationVersion("2.0.0");
+    g_ownedApp->setApplicationVersion(HEXAL_VERSION_STR);
     if (QStyleFactory::keys().contains("Fusion")) {
         g_ownedApp->setStyle(QStyleFactory::create("Fusion"));
     }
@@ -147,6 +176,8 @@ QApplication* ensureQtApp() {
 }
 
 void shutdownQtApp() {
+    // 1. Release EVERY retained HEXAL closure callback FIRST (breaks Qt widget <-> closure ARC cycles!)
+    releaseAllCallbacks();
     if (g_ownedApp) {
         if (g_trayIcon) {
             g_trayIcon->hide();
@@ -164,6 +195,8 @@ void shutdownQtApp() {
         QCoreApplication::processEvents();
         g_ownedApp.reset();
     }
+    // 2. Final pass in case widget destructors triggered anything else
+    releaseAllCallbacks();
     g_host = nullptr;
     g_rt = nullptr;
 }
@@ -536,8 +569,20 @@ WidgetBox* extractWidgetBox(const HxVal& v) {
 
 QWidget* extractWidget(const HxVal& v) {
     auto* wb = extractWidgetBox(v);
-    if (!wb || !wb->obj) return nullptr;
-    return qobject_cast<QWidget*>(wb->obj.data());
+    if (wb && wb->obj) return qobject_cast<QWidget*>(wb->obj.data());
+    // Support embedding external native widgets (e.g. `Viewport3D` / `Scene3D` from hexal_3d)
+    if (g_host && v.kind == HX_HANDLE) {
+        const char* tags[] = {"Viewport3D", "Scene3D"};
+        for (const char* tag : tags) {
+            if (void* p = g_host->get_handle_ptr(&v, tag)) {
+                auto* hdr = static_cast<HxExternalWidgetHeader*>(p);
+                if (hdr->magic == HX_EXT_WIDGET_MAGIC && hdr->qwidget_ptr) {
+                    return static_cast<QWidget*>(hdr->qwidget_ptr);
+                }
+            }
+        }
+    }
+    return nullptr;
 }
 
 static void widgetDestroy(void* ptr) {
@@ -2434,6 +2479,24 @@ void buildModInterface(HxRuntimeAPI*, HxVal* outMod) {
             return;
         }
         g_host->assign_out(out, wrapWidget(qw, "widget_qml"));
+    });
+
+    reg("viewport_3d", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        ensureQtApp();
+        if (n < 1) {
+            g_host->raise_error(rt, "ErreurValeur", "interface.viewport_3d(scene) attend une scène 3D issue de graphique3d.creer_scene().");
+            return;
+        }
+        QWidget* w = extractWidget(a[0]);
+        if (!w) {
+            g_host->raise_error(rt, "ErreurType", "interface.viewport_3d() attend un objet Scene3D ou Viewport3D valide.");
+            return;
+        }
+        int minW = static_cast<int>(argInt(a, n, 1, "largeur_min", 320));
+        int minH = static_cast<int>(argInt(a, n, 2, "hauteur_min", 220));
+        w->setMinimumSize(std::max(64, minW), std::max(64, minH));
+        w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        g_host->assign_out(out, wrapWidget(w, "viewport_3d", false));
     });
 }
 

@@ -1,0 +1,63 @@
+# Certification officielle du module standard : processus (HEXAL 3.0.2)
+# Vérifie l'exécution sécurisée sans shell `processus.executer_args` et la résistance aux injections!
+importer processus
+importer processus comme proc_alias
+importer systeme
+importer fichiers
+importer concurrence
+importer tests
+
+tests.affirmer(processus.pid_courant() > 0, "pid_courant > 0")
+tests.affirmer_egal(proc_alias.pid_courant(), systeme.pid(), "pid_courant cohérent avec systeme.pid")
+
+# 1. Exécution shell classique (rétrocompatibilité)
+variable r_sh = processus.executer("echo HEXAL_SHELL_OK")
+tests.affirmer_egal(r_sh["code"], 0, "executer code 0")
+tests.affirmer(r_sh["sortie"].contient("HEXAL_SHELL_OK"), "executer sortie")
+
+# 2. Exécution sécurisée SANS shell (`executer_args`) : appel direct de hexal version
+variable exe_hexal = "hexal"
+si fichiers.existe("build/Release/hexal.exe") alors
+    exe_hexal = "build/Release/hexal.exe"
+sinonsi fichiers.existe("build/hexal") alors
+    exe_hexal = "build/hexal"
+sinonsi fichiers.existe("hexal.exe") alors
+    exe_hexal = "hexal.exe"
+sinonsi fichiers.existe("./hexal") alors
+    exe_hexal = "./hexal"
+fin
+
+variable r_ver = processus.executer_args(exe_hexal, ["version"])
+tests.affirmer(r_ver["succes"], "executer_args hexal version succes")
+tests.affirmer_egal(r_ver["code"], 0, "executer_args code 0")
+tests.affirmer(r_ver["sortie"].contient("3.0.2"), "executer_args renvoie version 3.0.2")
+tests.affirmer(non r_ver["expire"], "pas expiré")
+tests.affirmer(non r_ver["annule"], "pas annulé")
+
+# 3. Test anti-injection shell : les métacaractères `; && | $(...)` sont transmis littéralement!
+variable charge_inject = "fichier_absent.hex; echo INJECTION_SHELL && echo PWNED | echo PIPE"
+variable r_inj = processus.executer_args(exe_hexal, ["verifier", charge_inject])
+tests.affirmer(r_inj["code"] != 0, "fichier inexistant retourne erreur")
+tests.affirmer(non r_inj["sortie"].contient("INJECTION_SHELL"), "aucune injection shell sur stdout")
+tests.affirmer(non r_inj["erreur"].contient("INJECTION_SHELL"), "aucune injection shell sur stderr")
+tests.affirmer(non r_inj["sortie"].contient("PWNED"), "aucune exécution de &&")
+
+# 4. Options : dossier de travail + variables d'environnement + timeout
+variable r_opt = processus.executer_args(
+    exe_hexal,
+    ["version"],
+    {"dossier": systeme.dossier_courant(), "env": {"HEXAL_TEST_ENV_PROC": "VAL_OK"}, "timeout_ms": 5000}
+)
+tests.affirmer(r_opt["succes"], "executer_args avec options dossier/env/timeout_ms")
+
+# 5. Robustesse : exécutable inexistant -> ErreurSysteme
+variable err_ok = faux
+essayer
+    processus.executer_args("executable_inexistant_hexal_xyz_999", ["arg1"])
+attraper e
+    err_ok = vrai
+    tests.affirmer(e.type == "ErreurSysteme" et longueur(e.message) > 0, "ErreurSysteme + message")
+fin
+tests.affirmer(err_ok, "exécutable inexistant lève ErreurSysteme")
+
+afficher("CERT_MODULE_OK: processus")

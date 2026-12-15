@@ -1,9 +1,10 @@
 ﻿$ErrorActionPreference = "Continue"
 $root = $PSScriptRoot
+$hexalVer = (Get-Content (Join-Path $root "VERSION") -Raw).Trim()
 $hexal = Join-Path $root "hexal.exe"
 $unitExe = Join-Path $root "build\Release\hexal_unit_tests.exe"
-$setupExe = Join-Path $root "distribution\windows\HEXAL-3.1.0-Setup.exe"
-if (-not (Test-Path $setupExe)) { $setupExe = Join-Path $root "HEXAL-3.1.0-Setup.exe" }
+$setupExe = Join-Path $root "distribution\windows\HEXAL-$hexalVer-Setup.exe"
+if (-not (Test-Path $setupExe)) { $setupExe = Join-Path $root "HEXAL-$hexalVer-Setup.exe" }
 
 if (-not (Test-Path $hexal)) {
     throw "hexal.exe introuvable. Lancez d'abord construire-windows.bat."
@@ -22,7 +23,7 @@ function Fail([string]$msg) {
 }
 
 Write-Host "==============================================================" -ForegroundColor Magenta
-Write-Host "    SUITE DE VALIDATION COMPLETE — HEXAL 3.1.0" -ForegroundColor Magenta
+Write-Host "    SUITE DE VALIDATION COMPLETE — HEXAL $hexalVer" -ForegroundColor Magenta
 Write-Host "==============================================================" -ForegroundColor Magenta
 
 # 1. Tests unitaires C++
@@ -142,16 +143,16 @@ foreach ($app in @("hexal_calculator", "hexal_notes", "hexal_dashboard", "hexal_
     }
 }
 
-# 7. Fonctionnalités AI-Native, Diagnostic, Corriger, Sécurité & Cache Incrémental 3.1
-Write-Host "`n[7/12] Outils HEXAL 3.1 (diagnostic, environnement, corriger, exports JSON, securite analyser, cache SHA-256)..." -ForegroundColor Cyan
+# 7. Fonctionnalités AI-Native, Diagnostic, Corriger, Sécurité & Cache Incrémental
+Write-Host "`n[7/12] Outils HEXAL $hexalVer (diagnostic, environnement, corriger, exports JSON, securite analyser, cache SHA-256)..." -ForegroundColor Cyan
 try {
     $diagObj = (& $hexal diagnostic --format json) | ConvertFrom-Json
-    if ($diagObj.version -ne "3.1.0" -or $diagObj.nb_modules_standard -ne 31 -or -not $diagObj.sain) {
-        throw "diagnostic JSON invalide"
+    if ($diagObj.version -ne $hexalVer -or $diagObj.nb_modules_standard -ne 31 -or -not $diagObj.sain) {
+        throw "diagnostic JSON invalide (version=$($diagObj.version), attendu=$hexalVer)"
     }
     $anObj = (& $hexal analyser (Join-Path $root "exemples\bonjour.hex") --format json) | ConvertFrom-Json
-    if ($anObj.schema_version -ne "3.1.0" -or -not $anObj.ast -or -not $anObj.types) {
-        throw "analyser JSON invalide"
+    if ($anObj.schema_version -ne $hexalVer -or -not $anObj.ast -or -not $anObj.types) {
+        throw "analyser JSON invalide (schema_version=$($anObj.schema_version), attendu=$hexalVer)"
     }
     $docObj = (& $hexal documentation --format json) | ConvertFrom-Json
     if ($docObj.nb_modules_standard -ne 31) { throw "documentation JSON nb_modules != 31" }
@@ -381,9 +382,9 @@ try {
 }
 
 # 10. Installateur & Désinstallateur Windows SANS droits admin (asInvoker + Install + Repair + Uninstall sûr)
-Write-Host "`n[10/12] Installateur Windows HEXAL-3.1.0-Setup.exe (asInvoker, Install, Réparation, Désinstallation)..." -ForegroundColor Cyan
+Write-Host "`n[10/12] Installateur Windows HEXAL-$hexalVer-Setup.exe (asInvoker, Install, Réparation, Désinstallation)..." -ForegroundColor Cyan
 if (Test-Path $setupExe) {
-    $instDir = Join-Path $env:TEMP "HEXAL_3_1_CI_INSTALL_TEST"
+    $instDir = Join-Path $env:TEMP "HEXAL_CI_INSTALL_TEST"
     if (Test-Path $instDir) { Remove-Item -Recurse -Force $instDir }
     try {
         $pInst = Start-Process -FilePath $setupExe -ArgumentList @("--silencieux", "--dossier", $instDir, "--sans-vscode") -Wait -PassThru
@@ -394,7 +395,7 @@ if (Test-Path $setupExe) {
             throw "PATH ou binaires invalides après install (count=$c1)"
         }
         $vOut = (& (Join-Path $instDir "hexal.exe") version 2>&1) -join ""
-        if (-not $vOut.Contains("3.1.0")) { throw "Version inattendue : $vOut" }
+        if (-not $vOut.Contains($hexalVer)) { throw "Version inattendue : $vOut (attendu $hexalVer)" }
 
         # Créer un projet utilisateur pour prouver qu'il survit à la désinstallation !
         New-Item -ItemType Directory -Force -Path (Join-Path $instDir "projet_perso") | Out-Null
@@ -413,7 +414,7 @@ if (Test-Path $setupExe) {
         if ($c3 -ne 0 -or (Test-Path (Join-Path $instDir "hexal.exe")) -or -not (Test-Path (Join-Path $instDir "projet_perso\main.hex"))) {
             throw "Nettoyage ou préservation projet invalide après désinstallation (path_count=$c3)"
         }
-        Write-Host "  [OK] Installateur Windows 3.1.0 (asInvoker + PATH unique + Réparation + Désinstallation sûre)" -ForegroundColor Green
+        Write-Host "  [OK] Installateur Windows $hexalVer (asInvoker + PATH unique + Réparation + Désinstallation sûre)" -ForegroundColor Green
         $passed++
     } catch {
         Fail "[ECHEC INSTALLATEUR] $_"
@@ -422,19 +423,19 @@ if (Test-Path $setupExe) {
     }
 }
 
-# 11. Vérification du VSIX VS Code 3.1.0
-Write-Host "`n[11/12] Vérification de l'extension VS Code 3.1.0..." -ForegroundColor Cyan
-$vsixPath = Join-Path $root "vscode-hexal\hexal-language-3.1.0.vsix"
+# 11. Vérification du VSIX VS Code
+Write-Host "`n[11/12] Vérification de l'extension VS Code $hexalVer..." -ForegroundColor Cyan
+$vsixPath = Join-Path $root "vscode-hexal\hexal-language-$hexalVer.vsix"
 if (Test-Path $vsixPath) {
-    Write-Host "  [OK] vscode-hexal\hexal-language-3.1.0.vsix ($([math]::Round((Get-Item $vsixPath).Length / 1KB, 1)) Ko)" -ForegroundColor Green
+    Write-Host "  [OK] vscode-hexal\hexal-language-$hexalVer.vsix ($([math]::Round((Get-Item $vsixPath).Length / 1KB, 1)) Ko)" -ForegroundColor Green
     $passed++
 } else {
-    Fail "hexal-language-3.1.0.vsix introuvable"
+    Fail "hexal-language-$hexalVer.vsix introuvable"
 }
 
 Write-Host "`n==============================================================" -ForegroundColor Magenta
 if ($failed -eq 0) {
-    Write-Host "  TOUS LES TESTS HEXAL 3.1.0 ONT REUSSI ! ($passed groupes valides, 0 echec)" -ForegroundColor Green
+    Write-Host "  TOUS LES TESTS HEXAL $hexalVer ONT REUSSI ! ($passed groupes valides, 0 echec)" -ForegroundColor Green
     exit 0
 } else {
     Write-Host "  ECHEC : $failed echec(s) sur $($passed + $failed) groupes." -ForegroundColor Red

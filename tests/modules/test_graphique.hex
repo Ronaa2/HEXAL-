@@ -1,0 +1,28 @@
+# Certification officielle du module standard : graphique (HEXAL 3.0.2)
+importer graphique
+importer graphique comme gfx_alias
+importer fichiers
+importer systeme
+importer tests
+
+# 1. Canvas 2D QPainter : dessin réel + export PNG
+variable cv = graphique.creer_canvas(320, 200)
+cv.effacer("#0f172a")
+cv.rectangle(20, 20, 120, 80, "#38bdf8")
+cv.cercle(220, 100, 45, "#22c55e")
+cv.ligne(10, 180, 310, 180, "#f59e0b", 3)
+cv.texte(30, 50, "HEXAL 3.0.2", "#ffffff", 14)
+
+variable tmp = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_cert_canvas_" + texte(systeme.pid()) + ".png")
+tests.affirmer(cv.exporter_png(tmp), "canvas.exporter_png PNG")
+tests.affirmer(fichiers.taille(tmp) > 500, "PNG canvas non vide")
+fichiers.supprimer(tmp)
+
+# 2. Widgets de graphiques de données (barres, ligne, camembert)
+variable donnees = [{"etiquette": "T1", "valeur": 40}, {"etiquette": "T2", "valeur": 75}, {"etiquette": "T3", "valeur": 95}]
+variable g_bar = gfx_alias.graphique_barres(donnees, "Ventes")
+variable g_lig = graphique.graphique_ligne(donnees, "Évolution")
+variable g_cam = graphique.graphique_camembert(donnees, "Répartition")
+tests.affirmer(g_bar != nul et g_lig != nul et g_cam != nul, "widgets graphiques créés")
+
+afficher("CERT_MODULE_OK: graphique")

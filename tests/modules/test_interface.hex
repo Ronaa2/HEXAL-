@@ -1,0 +1,92 @@
+# Certification officielle du module standard : interface (HEXAL 3.0.2)
+importer interface
+importer interface comme ui_alias
+importer tests
+
+variable vqt = interface.version_qt()
+tests.affirmer(longueur(vqt) >= 3, "interface.version_qt() disponible")
+
+variable fen = interface.creer_fenetre(titre = "Certification Qt 6", largeur = 640, hauteur = 420, theme = "sombre")
+interface.definir_theme("sombre")
+
+variable col = ui_alias.colonne(espacement = 8, marges = 10)
+variable lbl = interface.texte("Bonjour HEXAL 3.0.2", taille = 14, gras = vrai)
+tests.affirmer_egal(lbl.obtenir_texte(), "Bonjour HEXAL 3.0.2", "texte.obtenir_texte")
+lbl.definir_texte("Texte modifié")
+tests.affirmer_egal(lbl.obtenir_texte(), "Texte modifié", "texte.definir_texte")
+
+variable champ = interface.champ_texte("initial")
+champ.definir_texte("saisie_test")
+tests.affirmer_egal(champ.obtenir_texte(), "saisie_test", "champ_texte")
+
+variable zone = interface.zone_texte("ligne 1")
+tests.affirmer_egal(zone.obtenir_texte(), "ligne 1", "zone_texte")
+
+variable chk = interface.case_a_cocher("Actif", coche = vrai)
+tests.affirmer(chk.obtenir_valeur(), "case_a_cocher cochée")
+chk.definir_valeur(faux)
+tests.affirmer(non chk.obtenir_valeur(), "case_a_cocher décochée")
+
+variable combo = interface.liste_deroulante(["A", "B", "C"])
+combo.definir_selection(1)
+tests.affirmer_egal(combo.selection(), "B", "liste_deroulante")
+tests.affirmer_egal(combo.indice_selection(), 1, "liste_deroulante.indice_selection")
+
+variable prog = interface.barre_progression(valeur = 40, min = 0, max = 100)
+prog.definir_valeur(75)
+tests.affirmer_egal(prog.obtenir_valeur(), 75, "barre_progression")
+
+variable sld = interface.slider(valeur = 25, min = 0, max = 100)
+sld.definir_valeur(60)
+tests.affirmer_egal(sld.obtenir_valeur(), 60, "slider")
+
+variable spn = interface.compteur(valeur = 10, min = 0, max = 50)
+spn.definir_valeur(22)
+tests.affirmer_egal(spn.obtenir_valeur(), 22, "compteur")
+
+variable tab = interface.tableau(["Nom", "Valeur"])
+tab.ajouter_ligne(["HEXAL", "3.0.2"])
+tests.affirmer_egal(tab.nombre_lignes(), 1, "tableau.nombre_lignes")
+
+variable lst = interface.liste(["Un", "Deux"])
+lst.ajouter_element("Trois")
+tests.affirmer_egal(lst.nombre_elements(), 3, "liste.nombre_elements")
+
+variable clique = faux
+variable btn = interface.bouton("Tester")
+btn.quand_clique(fonction()
+    clique = vrai
+fin)
+
+# Layout imbriqué : onglets, grille, séparateur redimensionnable, carte
+variable ong = interface.onglets()
+variable gr = interface.grille()
+gr.ajouter(lbl, 0, 0)
+gr.ajouter(btn, 0, 1)
+ong.ajouter_onglet(gr, "Général")
+variable carte = interface.carte(titre = "Détails")
+carte.ajouter(champ)
+carte.ajouter(zone)
+carte.ajouter(chk)
+carte.ajouter(combo)
+carte.ajouter(prog)
+carte.ajouter(sld)
+carte.ajouter(spn)
+ong.ajouter_onglet(carte, "Contrôles")
+
+variable sep = interface.separateur_redimensionnable("horizontal")
+sep.ajouter(tab)
+sep.ajouter(lst)
+col.ajouter(ong)
+col.ajouter(sep)
+fen.ajouter(col)
+
+# Animation réelle (non bloquante) + différé + boucle d'événements courte
+btn.animer("opacite", 0.9, 40, "ease_out")
+interface.differe(30, fonction()
+    fen.fermer()
+    interface.quitter(0)
+fin)
+interface.lancer()
+
+afficher("CERT_MODULE_OK: interface")

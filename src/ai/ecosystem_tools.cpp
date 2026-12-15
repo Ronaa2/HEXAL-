@@ -1,5 +1,6 @@
 #include "ai/ecosystem_tools.hpp"
 #include "common/diagnostic.hpp"
+#include "common/hx_version.hpp"
 #include "lexer/lexer.hpp"
 #include "parser/ast.hpp"
 #include "parser/parser.hpp"
@@ -569,7 +570,7 @@ bool genererDocumentationProjet(const fs::path& sourcePath, const fs::path& sort
     // Write index.md & index.html
     {
         std::ofstream md(sortieDir / "index.md", std::ios::binary | std::ios::trunc);
-        md << "# Documentation générée automatiquement (HEXAL 3.1.0)\n\n"
+        md << "# Documentation générée automatiquement (HEXAL " HEXAL_VERSION_STR ")\n\n"
            << "Modules analysés : **" << modules.size() << "** | Symboles publics : **" << totalItems << "**\n\n"
            << "| Module | Fichier | Symboles | Description |\n|---|---|---|---|\n";
         for (const auto& m : modules) {
@@ -582,9 +583,9 @@ bool genererDocumentationProjet(const fs::path& sourcePath, const fs::path& sort
     {
         std::ofstream html(sortieDir / "index.html", std::ios::binary | std::ios::trunc);
         html << "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
-             << "<title>Documentation HEXAL 3.1.0</title><style>" << DOC_HTML_STYLE << "</style></head><body>"
+             << "<title>Documentation HEXAL " HEXAL_VERSION_STR "</title><style>" << DOC_HTML_STYLE << "</style></head><body>"
              << sidebar.str() << "<main><h1>Documentation du projet HEXAL</h1>"
-             << "<p class=\"muted\">Générée automatiquement par HEXAL 3.1.0 — "
+             << "<p class=\"muted\">Générée automatiquement par HEXAL " HEXAL_VERSION_STR " — "
              << modules.size() << " module(s), " << totalItems << " symbole(s) public(s).</p>";
         for (const auto& m : modules) {
             std::string safe = sanitizeIdent(m.nom);
@@ -620,7 +621,7 @@ bool genererDocumentationProjet(const fs::path& sourcePath, const fs::path& sort
         {
             std::ofstream html(sortieDir / (safe + ".html"), std::ios::binary | std::ios::trunc);
             html << "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
-                 << "<title>Module " << htmlEscape(m.nom) << " — HEXAL 3.1.0</title>"
+                 << "<title>Module " << htmlEscape(m.nom) << " — HEXAL " HEXAL_VERSION_STR "</title>"
                  << "<style>" << DOC_HTML_STYLE << "</style></head><body>"
                  << sidebar.str() << "<main><h1>Module <code>" << htmlEscape(m.nom) << "</code></h1>"
                  << "<p class=\"muted\">Source : <code>" << htmlEscape(m.cheminRel) << "</code></p>";
@@ -720,7 +721,7 @@ bool PluginManager::creerPlugin(const fs::path& dossierCible, const std::string&
         f << "[plugin]\n"
           << "nom = \"" << nom << "\"\n"
           << "version = \"1.0.0\"\n"
-          << "description = \"Plugin officiel HEXAL 3.1 : " << nom << "\"\n"
+          << "description = \"Plugin officiel HEXAL " HEXAL_VERSION_STR " : " << nom << "\"\n"
           << "auteur = \"Développeur HEXAL\"\n"
           << "abi_min = 200\n"
           << "entree = \"plugin.hex\"\n\n"
@@ -732,7 +733,7 @@ bool PluginManager::creerPlugin(const fs::path& dossierCible, const std::string&
     }
     {
         std::ofstream f(dossierCible / "plugin.hex", std::ios::binary | std::ios::trunc);
-        f << "## Plugin HEXAL 3.1.0 : " << nom << "\n\n"
+        f << "## Plugin HEXAL " HEXAL_VERSION_STR " : " << nom << "\n\n"
           << "## Renvoie les informations du plugin.\n"
           << "fonction infos_plugin() -> texte\n"
           << "    retourner \"Plugin " << nom << " v1.0.0 prêt\"\n"
@@ -748,7 +749,7 @@ bool PluginManager::installerPlugin(const fs::path& sourceDir, std::string& mess
     PluginManifest man;
     if (!PluginManifest::charger(tomlPath, man, message)) return false;
     if (man.abiMin > 200) {
-        message = "Plugin incompatible : requiert ABI >= " + std::to_string(man.abiMin) + " (HEXAL 3.1.0 fournit ABI 200).";
+        message = "Plugin incompatible : requiert ABI >= " + std::to_string(man.abiMin) + " (HEXAL " HEXAL_VERSION_STR " fournit ABI 200).";
         return false;
     }
     if (!fs::is_regular_file(sourceDir / fs::u8path(man.entree), ec)) {
@@ -810,7 +811,7 @@ std::string PluginManager::listerPlugins(bool asJson) {
     std::sort(list.begin(), list.end(), [](const PluginManifest& a, const PluginManifest& b) { return a.nom < b.nom; });
     std::ostringstream o;
     if (asJson) {
-        o << "{\"schema_version\":\"3.1.0\",\"dossier\":\"" << jsonEscape(store.string()) << "\",\"plugins\":[";
+        o << "{\"schema_version\":\"" HEXAL_VERSION_STR "\",\"dossier\":\"" << jsonEscape(store.string()) << "\",\"plugins\":[";
         for (size_t i = 0; i < list.size(); ++i) {
             if (i) o << ",";
             const auto& p = list[i];
@@ -823,7 +824,7 @@ std::string PluginManager::listerPlugins(bool asJson) {
         }
         o << "]}";
     } else {
-        o << "=== PLUGINS HEXAL 3.1.0 (" << list.size() << ") ===\n";
+        o << "=== PLUGINS HEXAL " HEXAL_VERSION_STR " (" << list.size() << ") ===\n";
         o << "Dossier utilisateur : " << store.string() << "\n";
         if (list.empty()) o << "  (Aucun plugin installé. Utilisez `hexal plugin installer <dossier>`.)\n";
         for (const auto& p : list) {

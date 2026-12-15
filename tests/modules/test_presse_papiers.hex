@@ -1,0 +1,20 @@
+# Certification officielle du module standard : presse_papiers (HEXAL 3.0.2)
+importer presse_papiers
+importer presse_papiers comme pp_alias
+importer tests
+
+# Sauvegarder le contenu existant pour ne pas perturber l'utilisateur
+variable ancien = presse_papiers.lire()
+
+tests.affirmer(presse_papiers.copier("HEXAL_CERT_302_CLIP"), "copier() retourne vrai")
+tests.affirmer(pp_alias.contient_texte(), "contient_texte() vrai après copier")
+tests.affirmer_egal(presse_papiers.lire(), "HEXAL_CERT_302_CLIP", "lire() retourne le texte copié")
+
+tests.affirmer(presse_papiers.vider(), "vider() retourne vrai")
+
+# Restaurer le presse-papiers initial si non vide
+si longueur(ancien) > 0 alors
+    presse_papiers.copier(ancien)
+fin
+
+afficher("CERT_MODULE_OK: presse_papiers")

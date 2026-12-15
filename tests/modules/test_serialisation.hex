@@ -1,0 +1,38 @@
+# Certification officielle du module standard : serialisation (HEXAL 3.0.2)
+importer serialisation
+importer serialisation comme ser_alias
+importer tests
+
+variable objet = {"nom": "HEXAL", "ver": 302, "tags": ["natif", "fr"], "ok": vrai}
+
+# 1. JSON & TOML
+variable js = serialisation.vers_json(objet, vrai)
+variable dj = ser_alias.depuis_json(js)
+tests.affirmer_egal(dj["nom"], "HEXAL", "vers_json / depuis_json")
+
+variable tm = serialisation.vers_toml({"nom": "HEXAL", "port": 8080})
+variable dt = serialisation.depuis_toml(tm)
+tests.affirmer_egal(dt["port"], 8080, "vers_toml / depuis_toml")
+
+# 2. Binaire versionné HXB1 avec CRC32
+variable bin = serialisation.encoder_binaire(objet, 2)
+tests.affirmer(longueur(bin) > 20, "encoder_binaire non vide")
+variable dec = serialisation.decoder_binaire(bin, 1, 5)
+tests.affirmer_egal(dec["version"], 2, "version binaire HXB1")
+tests.affirmer_egal(dec["valeur"]["tags"][0], "natif", "données HXB1 exactes")
+
+# 3. Validation de schéma
+variable schema = {"nom": {"type": "texte", "requis": vrai}, "ver": {"type": "entier", "requis": vrai}}
+tests.affirmer(serialisation.valider_schema(objet, schema)["valide"], "valider_schema OK")
+tests.affirmer(non serialisation.valider_schema({"nom": 999}, schema)["valide"], "valider_schema erreur détectée")
+
+# 4. Robustesse : CRC32 corrompu ou version hors plage
+variable err_corrompu = faux
+essayer
+    serialisation.decoder_binaire("00112233445566778899aabb")
+attraper e
+    err_corrompu = vrai
+fin
+tests.affirmer(err_corrompu, "flux HXB1 corrompu rejeté")
+
+afficher("CERT_MODULE_OK: serialisation")

@@ -1,0 +1,53 @@
+# Certification officielle du module standard : systeme (HEXAL 3.0.2)
+importer systeme
+importer systeme comme sys_alias
+importer tests
+
+# 1. Informations OS, architecture, matériel, utilisateur, PID
+variable os_nom = systeme.os()
+tests.affirmer(longueur(os_nom) > 0, "systeme.os() non vide")
+tests.affirmer(longueur(sys_alias.architecture()) > 0, "architecture() non vide")
+tests.affirmer(systeme.pid() > 0, "pid > 0")
+tests.affirmer(longueur(systeme.utilisateur()) > 0, "utilisateur non vide")
+tests.affirmer(longueur(systeme.dossier_courant()) > 0, "dossier_courant non vide")
+tests.affirmer(longueur(systeme.arguments()) >= 1, "arguments non vide")
+
+variable mat = systeme.infos_materiel()
+tests.affirmer(mat["coeurs_cpu"] >= 1, "coeurs_cpu >= 1")
+
+variable reps = systeme.repertoires()
+tests.affirmer(longueur(reps["temporaire"]) > 0, "repertoire temporaire valide")
+tests.affirmer(longueur(reps["accueil"]) > 0, "repertoire accueil valide")
+
+# 2. Variables d'environnement
+systeme.definir_env("HEXAL_CERT_ENV_302", "ok_302")
+tests.affirmer_egal(systeme.env("HEXAL_CERT_ENV_302"), "ok_302", "env définie et lue")
+tests.affirmer_egal(systeme.env("HEXAL_INEXISTANTE_999", "defaut"), "defaut", "env absente avec défaut")
+
+# 3. Horodatage, date/heure, pause courte
+variable t0 = systeme.horodatage_ms()
+systeme.dormir(10)
+variable t1 = systeme.horodatage_ms()
+tests.affirmer(t1 >= t0, "horodatage_ms monotone")
+tests.affirmer(systeme.horodatage() > 1700000000.0, "horodatage Unix réaliste")
+variable dh = systeme.date_heure()
+tests.affirmer(dh["annee"] >= 2024, "date_heure.annee valide")
+
+# 4. Permissions & Statistiques mémoire ARC + Collecteur de cycles
+variable perms = systeme.permissions(systeme.dossier_courant())
+tests.affirmer(perms["lecture"], "dossier courant lisible")
+
+variable stats = systeme.stats_memoire()
+tests.affirmer(stats["allocations"] > 0, "stats_memoire.allocations > 0")
+tests.affirmer(stats["objets_actifs"] >= 0, "stats_memoire.objets_actifs >= 0")
+
+# Création puis collecte d'un cycle isolé
+fonction creer_cycle_local()
+    variable a = []
+    a.ajouter(a)
+fin
+creer_cycle_local()
+variable liberes = systeme.collecter_cycles()
+tests.affirmer(liberes >= 1, "collecter_cycles() libère le cycle de liste")
+
+afficher("CERT_MODULE_OK: systeme")

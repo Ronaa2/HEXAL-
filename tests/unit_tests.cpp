@@ -1,6 +1,7 @@
 #include "ai/ai_export.hpp"
 #include "ai/ecosystem_tools.hpp"
 #include "ai/security_analyzer.hpp"
+#include "common/hx_version.hpp"
 #include "backend/elf_emitter.hpp"
 #include "backend/macho_emitter.hpp"
 #include "backend/pe_linker.hpp"
@@ -447,7 +448,7 @@ static void testHexal3Features() {
         std::string astJ = exporterAstJson(lm.ast);
         std::string typJ = exporterTypesJson(sr);
         std::string docJ = exporterDocumentationJson();
-        CHECK(astJ.find("\"schema_version\":\"3.1.0\"") != std::string::npos && astJ.find("double_n") != std::string::npos, "HEXAL 3.1 AI: exporterAstJson");
+        CHECK(astJ.find(std::string("\"schema_version\":\"") + HEXAL_VERSION_STR + "\"") != std::string::npos && astJ.find("double_n") != std::string::npos, "HEXAL AI: exporterAstJson");
         CHECK(typJ.find("double_n") != std::string::npos, "HEXAL 3.1 AI: exporterTypesJson");
         CHECK(docJ.find("\"nb_modules_standard\":31") != std::string::npos && docJ.find("evenements") != std::string::npos && docJ.find("serialisation") != std::string::npos, "HEXAL 3.1 AI: exporterDocumentationJson (31 modules)");
     }
@@ -632,6 +633,91 @@ static void testHexal31Features() {
     }
 }
 
+static void testHexal302Features() {
+    auto checkSemaHas = [](const std::string& code, const std::string& expectedCode) -> bool {
+        DiagnosticList pd;
+        Lexer lex(code, "t302.hex");
+        Parser p(lex.analyser(&pd), "t302.hex", &pd);
+        LoadedModule lm; lm.nom = "t302"; lm.chemin = "t302.hex"; lm.source = code; lm.ast = p.analyser();
+        SemanticAnalyzer sema;
+        auto sr = sema.analyserModules({lm});
+        for (const auto& d : sr.diags.tous()) {
+            if (d.code == expectedCode) return true;
+        }
+        return false;
+    };
+    auto checkSemaOk = [](const std::string& code) -> bool {
+        DiagnosticList pd;
+        Lexer lex(code, "t302_ok.hex");
+        Parser p(lex.analyser(&pd), "t302_ok.hex", &pd);
+        LoadedModule lm; lm.nom = "t302_ok"; lm.chemin = "t302_ok.hex"; lm.source = code; lm.ast = p.analyser();
+        SemanticAnalyzer sema;
+        auto sr = sema.analyserModules({lm});
+        return !pd.contientErreurs() && !sr.diags.contientErreurs();
+    };
+
+    // 1. texte module + texte(...) conversion + .vers_texte() coexist cleanly
+    CHECK(checkSemaOk("importer texte\nvariable a = texte.majuscules(\"ok\")\nvariable b = texte(42)\nvariable c = (99).vers_texte()\n"),
+          "HEXAL 3.0.2 Sema: coexistence module texte + texte(...) + .vers_texte()");
+
+    // 2. Calling a module or non-callable value rejected statically with E3037
+    CHECK(checkSemaHas("importer math\nvariable x = math(1)\n", "E3037"),
+          "HEXAL 3.0.2 Sema: E3037 appel d'un module");
+    CHECK(checkSemaHas("importer texte comme t\nvariable x = t(42)\n", "E3037"),
+          "HEXAL 3.0.2 Sema: E3037 appel d'un alias de module");
+    CHECK(checkSemaHas("variable n: entier = 5\nvariable r = n()\n", "E3037"),
+          "HEXAL 3.0.2 Sema: E3037 appel d'un entier non appelable");
+    CHECK(checkSemaHas("importer math\nvariable r = math.PI()\n", "E3037"),
+          "HEXAL 3.0.2 Sema: E3037 appel d'une constante de module");
+
+    // 3. Unknown method/member on known types rejected statically with E3038
+    CHECK(checkSemaHas("variable s: texte = \"abc\"\nvariable r = s.methode_inexistante()\n", "E3038"),
+          "HEXAL 3.0.2 Sema: E3038 méthode inexistante sur texte");
+    CHECK(checkSemaHas("variable l: liste = [1, 2]\nvariable r = l.methode_inexistante()\n", "E3038"),
+          "HEXAL 3.0.2 Sema: E3038 méthode inexistante sur liste");
+    CHECK(checkSemaHas("classe Point\n    champ x: entier = 0\nfin\nvariable p = Point()\nvariable z = p.inexistant\n", "E3038"),
+          "HEXAL 3.0.2 Sema: E3038 membre inexistant sur classe");
+
+    // 4. Stdlib module call wrong arity rejected statically with E3032
+    CHECK(checkSemaHas("importer math\nvariable r = math.racine()\n", "E3032"),
+          "HEXAL 3.0.2 Sema: E3032 mauvais nombre d'arguments sur module stdlib");
+
+    // 5. VM execution: dual-namespace texte + recursive local fn + ARC cycle collection = 0 leaks!
+    {
+        std::string code =
+            "importer texte\n"
+            "importer systeme\n"
+            "fonction outer() -> entier\n"
+            "    fonction fact(n: entier) -> entier\n"
+            "        si n <= 1 alors retourner 1 fin\n"
+            "        retourner n * fact(n - 1)\n"
+            "    fin\n"
+            "    variable cyc = []\n"
+            "    cyc.ajouter(cyc)\n"
+            "    retourner fact(5)\n"
+            "fin\n"
+            "variable res = outer()\n"
+            "affirmer(res == 120, \"fact(5) == 120\")\n"
+            "affirmer(texte(res) == \"120\", \"texte(120)\")\n"
+            "affirmer(texte.majuscules(\"ok\") == \"OK\", \"texte.majuscules\")\n"
+            "affirmer(res.vers_texte() == \"120\", \"vers_texte\")\n";
+        DiagnosticList pd;
+        Lexer lex(code, "arc302.hex");
+        Parser p(lex.analyser(&pd), "arc302.hex", &pd);
+        LoadedModule lm; lm.nom = "arc302"; lm.chemin = "arc302.hex"; lm.source = code; lm.ast = p.analyser();
+        SemanticAnalyzer sema;
+        auto sr = sema.analyserModules({lm});
+        CHECK(!pd.contientErreurs() && !sr.diags.contientErreurs(), "HEXAL 3.0.2 ARC+Rec: Sema OK");
+        IRBuilder b;
+        IRModule ir = b.construire({lm});
+        optimiserIR(ir, 2);
+        IRVirtualMachine vm(ir);
+        VMMemoryStats ms{};
+        int rc = vm.executer({"arc302.hex"}, nullptr, &ms);
+        CHECK(rc == 0 && ms.objetsActifs == 0, "HEXAL 3.0.2 ARC+Rec: 0 objet résiduel après cycle & récursion locale");
+    }
+}
+
 int main() {
     testLexer();
     testParserPrecedence();
@@ -642,7 +728,8 @@ int main() {
     testHexal2Features();
     testHexal3Features();
     testHexal31Features();
+    testHexal302Features();
 
-    std::cout << "Tests unitaires C++ HEXAL 3.1 : " << g_passed << " réussi(s), " << g_failed << " échec(s).\n";
+    std::cout << "Tests unitaires C++ HEXAL " << HEXAL_VERSION_STR << " : " << g_passed << " réussi(s), " << g_failed << " échec(s).\n";
     return g_failed == 0 ? 0 : 1;
 }

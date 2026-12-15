@@ -134,5 +134,7 @@ jobs:
             release-assets/HEXAL-*-macos-*.dmg
             release-assets/SHA256SUMS.txt
             HEXAL_AI_CONTEXT.md
+            HEXAL_MODULES_AUDIT.md
+            HEXAL_MODULES_REPORT.json
             AGENTS.md
           generate_release_notes: true

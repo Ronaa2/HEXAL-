@@ -1,0 +1,31 @@
+# Certification officielle du module standard : configuration (HEXAL 3.0.2)
+importer configuration
+importer configuration comme cfg_alias
+importer fichiers
+importer systeme
+importer tests
+
+variable toml_src = "[app]\nnom = \"HEXAL\"\nport = 8080\ndebug = vrai\n[profils.production]\nport = 443\ndebug = faux\n"
+variable parsed = configuration.analyser_toml(toml_src)
+tests.affirmer_egal(parsed["app"]["nom"], "HEXAL", "analyser_toml app.nom")
+tests.affirmer_egal(parsed["app"]["port"], 8080, "analyser_toml app.port")
+
+variable dumped = cfg_alias.serialiser_toml({"nom": "HEXAL", "version": 3})
+tests.affirmer(dumped.contient("nom") et dumped.contient("HEXAL"), "serialiser_toml")
+
+# Chargement depuis fichier + profil + surcharge ENV + validation de schéma
+variable tmp = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_cert_cfg_" + texte(systeme.pid()) + ".toml")
+fichiers.ecrire(tmp, "nom = \"demo\"\nport = 8080\n[profils.prod]\nport = 9090\n")
+systeme.definir_env("HXCERT_PORT", "9999")
+variable schema = {"nom": {"type": "texte", "requis": vrai}, "port": {"type": "entier", "requis": vrai}}
+variable cfg = configuration.charger(tmp, {"profil": "prod", "prefixe_env": "HXCERT_", "schema": schema})
+tests.affirmer_egal(cfg["nom"], "demo", "charger nom")
+tests.affirmer_egal(cfg["port"], 9999, "surcharge ENV prioritaire")
+
+variable val_ok = configuration.valider({"nom": "ok", "port": 80}, schema)
+tests.affirmer(val_ok["valide"], "valider conforme")
+variable val_ko = configuration.valider({"nom": 123}, schema)
+tests.affirmer(non val_ko["valide"], "valider détecte erreurs de type/requis")
+
+fichiers.supprimer(tmp)
+afficher("CERT_MODULE_OK: configuration")

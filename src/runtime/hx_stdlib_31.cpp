@@ -964,14 +964,25 @@ static bool fromHexStr(const std::string& hex, std::vector<uint8_t>& out) {
 
 HxVal hx_build_mod_evenements(HxRuntimeAPI*) {
     auto* m = new HxObject("evenements", true);
-    HxVal globalBus = make_event_bus_handle();
-    m->fields["__bus_global"] = globalBus; // kept alive for module lifetime
+    auto sharedBus = std::make_shared<HxEventBus>();
+    auto makeSharedHandle = [](std::shared_ptr<HxEventBus> sp) -> HxVal {
+        auto* holder = new std::shared_ptr<HxEventBus>(std::move(sp));
+        auto* h = new HxHandleObj(
+            "BusEvenements", holder,
+            [](void* p) { delete static_cast<std::shared_ptr<HxEventBus>*>(p); },
+            [](HxRuntimeAPI* rt, void* p, const char* tag, const char* meth,
+               const HxVal* args, int64_t argc, HxVal* out) -> int {
+                auto* sp = static_cast<std::shared_ptr<HxEventBus>*>(p);
+                return (sp && *sp) ? event_bus_method(rt, sp->get(), tag, meth, args, argc, out) : 0;
+            },
+            nullptr, nullptr);
+        return hx_make_obj_val(h);
+    };
     add_fn(m, "creer_bus", [](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
         hx_assign_out(out, make_event_bus_handle());
     });
-    add_fn(m, "bus_global", [globalBus](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
-        HxVal v = globalBus; hx_retain_val(v);
-        hx_assign_out(out, v);
+    add_fn(m, "bus_global", [sharedBus, makeSharedHandle](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
+        hx_assign_out(out, makeSharedHandle(sharedBus));
     });
     return hx_make_obj_val(m);
 }

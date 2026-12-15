@@ -46,6 +46,270 @@ void hx_mem_get_stats(int64_t* allocs, int64_t* frees, int64_t* active, int64_t*
     if (peak)   *peak   = g_hx_mem_peak.load(std::memory_order_relaxed);
 }
 
+// ============================================================================
+// Deterministic ARC Cycle Collector (Bacon-Rajan Trial-Deletion on Containers)
+// ============================================================================
+
+static std::mutex g_gc_mtx;
+static HxObjHeader* g_gc_head = nullptr;
+static HxObjHeader* g_gc_tail = nullptr;
+
+void hx_gc_track(HxObjHeader* o) {
+    if (!o) return;
+    std::lock_guard<std::mutex> lk(g_gc_mtx);
+    o->gc_prev = g_gc_tail;
+    o->gc_next = nullptr;
+    if (g_gc_tail) g_gc_tail->gc_next = o;
+    else g_gc_head = o;
+    g_gc_tail = o;
+    o->gc_tracked = true;
+}
+
+void hx_gc_untrack(HxObjHeader* o) {
+    if (!o) return;
+    std::lock_guard<std::mutex> lk(g_gc_mtx);
+    if (!o->gc_tracked) return;
+    if (o->gc_prev) o->gc_prev->gc_next = o->gc_next;
+    else g_gc_head = o->gc_next;
+    if (o->gc_next) o->gc_next->gc_prev = o->gc_prev;
+    else g_gc_tail = o->gc_prev;
+    o->gc_prev = nullptr;
+    o->gc_next = nullptr;
+    o->gc_tracked = false;
+}
+
+template <typename Fn>
+static void hx_gc_visit_children(HxObjHeader* o, Fn&& fn) {
+    if (!o) return;
+    switch (o->kind) {
+        case HX_LISTE: {
+            auto* l = static_cast<HxList*>(o);
+            for (const auto& v : l->items) fn(v);
+            break;
+        }
+        case HX_DICO: {
+            auto* d = static_cast<HxDict*>(o);
+            for (const auto& kv : d->entries) { fn(kv.first); fn(kv.second); }
+            break;
+        }
+        case HX_TUPLE: {
+            auto* t = static_cast<HxTuple*>(o);
+            for (const auto& v : t->items) fn(v);
+            break;
+        }
+        case HX_ENSEMBLE: {
+            auto* s = static_cast<HxSet*>(o);
+            for (const auto& v : s->items) fn(v);
+            break;
+        }
+        case HX_FONCTION: {
+            auto* cl = static_cast<HxClosure*>(o);
+            for (const auto& v : cl->captures) fn(v);
+            fn(cl->bound_self);
+            break;
+        }
+        case HX_OBJET: {
+            auto* ob = static_cast<HxObject*>(o);
+            for (const auto& kv : ob->fields) fn(kv.second);
+            break;
+        }
+        case HX_ENUM: {
+            auto* e = static_cast<HxEnumVal*>(o);
+            for (const auto& v : e->payload) fn(v);
+            break;
+        }
+        case HX_CELL: {
+            auto* c = static_cast<HxCell*>(o);
+            fn(c->val);
+            break;
+        }
+        case HX_CANAL: {
+            auto* ch = static_cast<HxChannelObj*>(o);
+            std::lock_guard<std::mutex> lk(ch->mtx);
+            for (const auto& v : ch->queue) fn(v);
+            break;
+        }
+        case HX_TACHE: {
+            auto* t = static_cast<HxTask*>(o);
+            std::lock_guard<std::mutex> lk(t->mtx);
+            fn(t->result);
+            fn(t->error);
+            for (const auto& v : t->callbacks) fn(v);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+static void hx_gc_clear_children(HxObjHeader* o) {
+    if (!o) return;
+    switch (o->kind) {
+        case HX_LISTE: {
+            auto* l = static_cast<HxList*>(o);
+            auto items = std::move(l->items);
+            l->items.clear();
+            for (auto& v : items) hx_release_val(v);
+            break;
+        }
+        case HX_DICO: {
+            auto* d = static_cast<HxDict*>(o);
+            auto entries = std::move(d->entries);
+            d->entries.clear();
+            for (auto& kv : entries) { hx_release_val(kv.first); hx_release_val(kv.second); }
+            break;
+        }
+        case HX_TUPLE: {
+            auto* t = static_cast<HxTuple*>(o);
+            auto items = std::move(t->items);
+            t->items.clear();
+            for (auto& v : items) hx_release_val(v);
+            break;
+        }
+        case HX_ENSEMBLE: {
+            auto* s = static_cast<HxSet*>(o);
+            auto items = std::move(s->items);
+            s->items.clear();
+            for (auto& v : items) hx_release_val(v);
+            break;
+        }
+        case HX_FONCTION: {
+            auto* cl = static_cast<HxClosure*>(o);
+            auto caps = std::move(cl->captures);
+            cl->captures.clear();
+            HxVal bs = cl->bound_self;
+            cl->bound_self = hx_nul();
+            cl->native_fn = nullptr;
+            for (auto& v : caps) hx_release_val(v);
+            hx_release_val(bs);
+            break;
+        }
+        case HX_OBJET: {
+            auto* ob = static_cast<HxObject*>(o);
+            auto fields = std::move(ob->fields);
+            ob->fields.clear();
+            ob->field_order.clear();
+            for (auto& kv : fields) hx_release_val(kv.second);
+            break;
+        }
+        case HX_ENUM: {
+            auto* e = static_cast<HxEnumVal*>(o);
+            auto pay = std::move(e->payload);
+            e->payload.clear();
+            for (auto& v : pay) hx_release_val(v);
+            break;
+        }
+        case HX_CELL: {
+            auto* c = static_cast<HxCell*>(o);
+            HxVal old = c->val;
+            c->val = hx_nul();
+            hx_release_val(old);
+            break;
+        }
+        case HX_CANAL: {
+            auto* ch = static_cast<HxChannelObj*>(o);
+            std::deque<HxVal> q;
+            {
+                std::lock_guard<std::mutex> lk(ch->mtx);
+                q = std::move(ch->queue);
+                ch->queue.clear();
+            }
+            for (auto& v : q) hx_release_val(v);
+            break;
+        }
+        case HX_TACHE: {
+            auto* t = static_cast<HxTask*>(o);
+            HxVal r = hx_nul(), e = hx_nul();
+            std::vector<HxVal> cbs;
+            {
+                std::lock_guard<std::mutex> lk(t->mtx);
+                r = t->result; t->result = hx_nul();
+                e = t->error; t->error = hx_nul();
+                cbs = std::move(t->callbacks); t->callbacks.clear();
+            }
+            hx_release_val(r);
+            hx_release_val(e);
+            for (auto& v : cbs) hx_release_val(v);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+int64_t hx_collect_cycles() {
+    std::vector<HxObjHeader*> garbage;
+    {
+        std::lock_guard<std::mutex> lk(g_gc_mtx);
+        std::vector<HxObjHeader*> nodes;
+        for (HxObjHeader* cur = g_gc_head; cur != nullptr; cur = cur->gc_next) {
+            int64_t rc = cur->refcount.load(std::memory_order_acquire);
+            if (rc > 0) {
+                cur->gc_refs = rc;
+                cur->gc_state = 1; // 1 = candidate in this pass
+                if (cur->kind == HX_TACHE) {
+                    auto* t = static_cast<HxTask*>(cur);
+                    std::lock_guard<std::mutex> tlk(t->mtx);
+                    if (!t->finished) cur->gc_refs += 1; // never collect an active running task
+                }
+                nodes.push_back(cur);
+            }
+        }
+        if (nodes.empty()) return 0;
+
+        // Phase 1: trial-subtract internal container-to-container references
+        for (HxObjHeader* u : nodes) {
+            hx_gc_visit_children(u, [](const HxVal& c) {
+                if (c.flags && c.as.obj && c.as.obj->gc_tracked && c.as.obj->gc_state == 1) {
+                    c.as.obj->gc_refs -= 1;
+                }
+            });
+        }
+
+        // Phase 2: BFS mark all nodes reachable from external roots (gc_refs > 0)
+        std::vector<HxObjHeader*> worklist;
+        worklist.reserve(nodes.size());
+        for (HxObjHeader* u : nodes) {
+            if (u->gc_refs > 0) {
+                u->gc_state = 2; // 2 = live
+                worklist.push_back(u);
+            }
+        }
+        for (size_t i = 0; i < worklist.size(); ++i) {
+            hx_gc_visit_children(worklist[i], [&](const HxVal& c) {
+                if (c.flags && c.as.obj && c.as.obj->gc_tracked && c.as.obj->gc_state == 1) {
+                    c.as.obj->gc_state = 2;
+                    worklist.push_back(c.as.obj);
+                }
+            });
+        }
+
+        // Phase 3: collect unreachable cyclic garbage and pin refcount before releasing lock
+        for (HxObjHeader* u : nodes) {
+            if (u->gc_state == 1) {
+                u->refcount.fetch_add(1, std::memory_order_acq_rel);
+                garbage.push_back(u);
+            }
+            u->gc_state = 0;
+        }
+    }
+
+    if (garbage.empty()) return 0;
+
+    // Clear all outgoing edges from cyclic garbage (breaks every cycle cleanly!)
+    for (HxObjHeader* u : garbage) {
+        hx_gc_clear_children(u);
+    }
+    // Unpin each garbage node; when its refcount hits 0 it deletes cleanly
+    int64_t freed = static_cast<int64_t>(garbage.size());
+    for (HxObjHeader* u : garbage) {
+        if (u->refcount.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            delete u;
+        }
+    }
+    return freed;
+}
+
 HxGuard::~HxGuard() { hx_release_val(v); }
 
 void hx_retain_val(const HxVal& v) {
@@ -1327,18 +1591,22 @@ static void rt_attr_set(HxRuntimeAPI* rt, const HxVal* obj, const char* name, co
 
 static void rt_method_call(HxRuntimeAPI* rt, const HxVal* obj, const char* name,
                            const HxVal* args, int64_t argc, HxVal* out) {
+    std::string mname = name ? name : "";
     if (obj->kind == HX_HANDLE && obj->as.obj) {
         auto* h = static_cast<HxHandleObj*>(obj->as.obj);
-        if (h->on_method && h->on_method(rt, h->native_ptr, h->type_tag.c_str(), name ? name : "", args, argc, out)) {
+        if (h->on_method && h->on_method(rt, h->native_ptr, h->type_tag.c_str(), mname.c_str(), args, argc, out)) {
             return;
         }
-        hx_raise(rt, "ErreurAttribut", "Méthode '" + std::string(name ? name : "") + "' introuvable sur '" + h->type_tag + "'.");
+        if (mname == "vers_texte" && argc == 0) {
+            hx_assign_out(out, hx_str_new(hx_val_to_string(*obj, false)));
+            return;
+        }
+        hx_raise(rt, "ErreurAttribut", "Méthode '" + mname + "' introuvable sur '" + h->type_tag + "'.");
         return;
     }
-    if (hx_dispatch_builtin_method(rt, obj, name, args, argc, out)) {
+    if (obj->kind != HX_OBJET && hx_dispatch_builtin_method(rt, obj, name, args, argc, out)) {
         return;
     }
-    std::string mname = name ? name : "";
     if (obj->kind == HX_DICO && obj->as.obj) {
         auto* d = static_cast<HxDict*>(obj->as.obj);
         if (mname == "json") {
@@ -1405,6 +1673,10 @@ static void rt_method_call(HxRuntimeAPI* rt, const HxVal* obj, const char* name,
                 hx_release_val(mfn);
                 return;
             }
+        }
+        if (mname == "vers_texte" && argc == 0) {
+            hx_assign_out(out, hx_str_new(hx_val_to_string(*obj, false)));
+            return;
         }
     }
     hx_raise(rt, "ErreurAttribut", "Méthode '" + mname + "' introuvable sur le type '" + hx_type_name(*obj) + "'.");
@@ -2204,6 +2476,16 @@ bool hx_dispatch_builtin_method(HxRuntimeAPI* rt, const HxVal* obj, const char* 
                                 const HxVal* args, int64_t argc, HxVal* out) {
     std::string m = name ? name : "";
 
+    // Méthode universelle .vers_texte() disponible sur tous les types HEXAL (3.0.2)
+    if (m == "vers_texte") {
+        if (argc != 0) {
+            hx_raise(rt, "ErreurValeur", "vers_texte() ne prend aucun argument.");
+            return true;
+        }
+        hx_assign_out(out, hx_str_new(hx_val_to_string(*obj, false)));
+        return true;
+    }
+
     if (obj->kind == HX_TEXTE) {
         const std::string& s = static_cast<HxString*>(obj->as.obj)->data;
         if (m == "longueur") { hx_assign_out(out, hx_int(static_cast<int64_t>(hexal::utf8Length(s)))); return true; }
@@ -2995,14 +3277,26 @@ extern "C" void hx_runtime_init(HxRuntimeAPI* rt, int argc, char** argv, uint64_
 
 extern "C" void hx_runtime_shutdown(HxRuntimeAPI* rt) {
     if (!rt) return;
-    // Release user globals & handles BEFORE shutting down Qt 6 / native extension plugins
+    // 1. Release active exception & call frames first (ensures uncaught exceptions drop all references)
+    if (auto* tc = hx_tc(rt)) {
+        hx_release_val(tc->active_exception);
+        tc->frames.clear();
+        rt->has_exception = 0;
+    }
+    // 2. Release user globals, stdlib modules & class definitions BEFORE shutting down native plugins
     if (auto* gs = hx_gs(rt)) {
         for (auto& g : gs->globals) hx_release_val(g);
         gs->globals.clear();
         for (auto& kv : gs->stdlib_modules) hx_release_val(kv.second);
         gs->stdlib_modules.clear();
+        gs->classes.clear();
     }
+    // 3. Shut down native extensions (Qt 6 widgets/callbacks, 3D engine) so external ARC holds are dropped
     hx_extensions_shutdown();
+    // 4. Reclaim any cyclic reference graphs (lists/dicts/objects/recursive closures) deterministically
+    for (int pass = 0; pass < 4; ++pass) {
+        if (hx_collect_cycles() == 0) break;
+    }
     delete hx_tc(rt);
     delete hx_gs(rt);
     rt->thread_ctx = nullptr;

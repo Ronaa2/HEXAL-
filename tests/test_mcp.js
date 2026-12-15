@@ -43,9 +43,10 @@ function runMcpSession(extraArgs, requests) {
     { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'hexal_get_diagnostics', arguments: { fichier: '../../Windows/System32/drivers/etc/hosts' } } }
   ]);
 
+  const expectedVer = require('fs').readFileSync(path.join(repoRoot, 'VERSION'), 'utf8').trim();
   const byId = Object.fromEntries(r1.msgs.filter(m => m.id !== undefined).map(m => [m.id, m]));
   assert.strictEqual(byId[1].result.serverInfo.name, 'hexal-mcp');
-  assert.strictEqual(byId[1].result.serverInfo.version, '3.1.0');
+  assert.strictEqual(byId[1].result.serverInfo.version, expectedVer);
   assert.strictEqual(byId[2].result.tools.length, 10, '10 outils MCP attendus');
   assert.strictEqual(byId[3].result.resources.length, 3, '3 ressources MCP attendues');
 
@@ -57,7 +58,7 @@ function runMcpSession(extraArgs, requests) {
   assert.ok(JSON.stringify(diagPayload).includes('résultat'), 'Expected smart accent suggestion résultat');
 
   const analyzePayload = JSON.parse(byId[6].result.content[0].text);
-  assert.strictEqual(analyzePayload.schema_version, '3.1.0');
+  assert.strictEqual(analyzePayload.schema_version, expectedVer);
   assert.ok(analyzePayload.ast && analyzePayload.types && analyzePayload.securite, 'Charge utile complète attendue');
 
   const fnPayload = JSON.parse(byId[7].result.content[0].text);

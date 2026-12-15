@@ -1,0 +1,23 @@
+# Certification officielle du module standard : fenetres (HEXAL 3.0.2)
+importer fenetres
+importer fenetres comme win_alias
+importer interface
+importer tests
+
+variable fen = interface.creer_fenetre(titre = "Test Fenêtres", largeur = 480, hauteur = 320)
+fenetres.definir_titre(fen, "Titre Modifié 3.0.2")
+win_alias.definir_opacite(fen, 0.95)
+fenetres.centrer(fen)
+fenetres.minimiser(fen)
+fenetres.maximiser(fen)
+fenetres.restaurer(fen)
+fenetres.normal(fen)
+fenetres.focus(fen)
+
+variable ecran = fenetres.taille_ecran()
+tests.affirmer(ecran["largeur"] > 0 et ecran["hauteur"] > 0, "taille_ecran valide")
+variable ecrans = fenetres.liste_ecrans()
+tests.affirmer(longueur(ecrans) >= 1, "liste_ecrans >= 1")
+
+fen.fermer()
+afficher("CERT_MODULE_OK: fenetres")

@@ -1,0 +1,46 @@
+# Certification officielle du module standard : texte (HEXAL 3.0.2)
+# Vérifie également la séparation d'espaces de noms entre le module `texte` et la conversion `texte(...)`!
+importer texte
+importer texte comme mod_txt
+importer tests
+
+# 1. Coexistence sans collision : module `texte` + conversion native `texte(...)` + `.vers_texte()`
+tests.affirmer_egal(texte(42), "42", "conversion native texte(42) après `importer texte`")
+tests.affirmer_egal(texte(vrai), "vrai", "conversion native texte(vrai)")
+tests.affirmer_egal((123).vers_texte(), "123", "méthode universelle .vers_texte() sur entier")
+tests.affirmer_egal(vrai.vers_texte(), "vrai", "méthode universelle .vers_texte() sur booléen")
+tests.affirmer_egal([1, 2].vers_texte(), "[1, 2]", "méthode universelle .vers_texte() sur liste")
+
+# 2. Fonctions du module `texte` et de son alias
+tests.affirmer_egal(texte.majuscules("bonjour été"), "BONJOUR ÉTÉ", "texte.majuscules Unicode")
+tests.affirmer_egal(mod_txt.minuscules("HEXAL ÉTÉ"), "hexal été", "alias minuscules Unicode")
+tests.affirmer_egal(texte.titre("bonjour le monde"), "Bonjour Le Monde", "texte.titre")
+tests.affirmer_egal(texte.nettoyer("  salut  \n"), "salut", "texte.nettoyer")
+tests.affirmer_egal(texte.rechercher("abcdef", "cd"), 2, "texte.rechercher")
+tests.affirmer_egal(texte.rechercher("abcdef", "zz"), -1, "texte.rechercher absent")
+tests.affirmer_egal(texte.remplacer("a-b-c", "-", "_"), "a_b_c", "texte.remplacer")
+tests.affirmer_egal(texte.decouper("un,deux,trois", ","), ["un", "deux", "trois"], "texte.decouper")
+tests.affirmer_egal(texte.joindre(["a", "b", "c"], "-"), "a-b-c", "texte.joindre")
+tests.affirmer(texte.commence_par("HEXAL 3.0.2", "HEXAL"), "texte.commence_par")
+tests.affirmer(texte.finit_par("programme.hex", ".hex"), "texte.finit_par")
+tests.affirmer(texte.contient("écosystème", "système"), "texte.contient")
+tests.affirmer_egal(texte.repeter("ab", 3), "ababab", "texte.repeter")
+tests.affirmer_egal(texte.code_unicode("A"), 65, "texte.code_unicode")
+tests.affirmer_egal(texte.depuis_unicode(65), "A", "texte.depuis_unicode")
+tests.affirmer_egal(texte.formater("Bonjour {} ({})", "HEXAL", "3.0.2"), "Bonjour HEXAL (3.0.2)", "texte.formater")
+tests.affirmer_egal(texte.inverser("abc"), "cba", "texte.inverser")
+tests.affirmer_egal(texte.remplir_gauche("7", 3, "0"), "007", "texte.remplir_gauche")
+tests.affirmer_egal(texte.remplir_droite("a", 3, "."), "a..", "texte.remplir_droite")
+
+# 3. Méthodes d'instance sur le type `texte`
+variable s: texte = "  Bonjour HEXAL  "
+tests.affirmer_egal(s.nettoyer().majuscules(), "BONJOUR HEXAL", "chaînage de méthodes texte")
+tests.affirmer_egal("x={} y={}".formater(1, 2), "x=1 y=2", "texte.formater")
+tests.affirmer("12345".est_numerique(), "est_numerique vrai")
+tests.affirmer(non "12a".est_numerique(), "est_numerique faux")
+
+# 4. Cas limites : chaînes vides
+tests.affirmer_egal(texte.majuscules(""), "", "majuscules chaîne vide")
+tests.affirmer_egal(longueur(""), 0, "longueur vide")
+
+afficher("CERT_MODULE_OK: texte")

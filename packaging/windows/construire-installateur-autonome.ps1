@@ -10,7 +10,7 @@
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $Ver = (Get-Content (Join-Path $RepoRoot "VERSION") -Raw).Trim()
-if (-not $Ver) { $Ver = "3.1.0" }
+if (-not $Ver) { throw "Fichier VERSION introuvable ou vide." }
 if (-not $OutputExe) {
     $OutputExe = Join-Path $RepoRoot "distribution\windows\HEXAL-$Ver-Setup.exe"
 }
@@ -102,7 +102,13 @@ try {
         $vp = Join-Path $RepoRoot "vscode-hexal\$vf"
         if (Test-Path $vp) { Copy-Item $vp $VsDst -Force }
     }
-    foreach ($rf in @("README.md", "INSTALLATION.md", "CHANGELOG.md", "MIGRATION_2_VERS_3.md", "CONTRIBUER.md", "VERSION", "HEXAL_AI_CONTEXT.md", "AGENTS.md")) {
+    $ModTestsSrc = Join-Path $RepoRoot "tests\modules"
+    if (Test-Path $ModTestsSrc) {
+        $ModTestsDst = Join-Path $StageRoot "tests\modules"
+        New-Item -ItemType Directory -Path (Split-Path $ModTestsDst -Parent) -Force | Out-Null
+        Copy-Item $ModTestsSrc $ModTestsDst -Recurse -Force
+    }
+    foreach ($rf in @("README.md", "INSTALLATION.md", "CHANGELOG.md", "MIGRATION_2_VERS_3.md", "CONTRIBUER.md", "VERSION", "HEXAL_AI_CONTEXT.md", "HEXAL_MODULES_AUDIT.md", "HEXAL_MODULES_REPORT.json", "AGENTS.md")) {
         $rp = Join-Path $RepoRoot $rf
         if (Test-Path $rp) { Copy-Item $rp $StageRoot -Force }
     }

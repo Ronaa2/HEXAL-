@@ -1,0 +1,62 @@
+# Certification officielle du module standard : math (HEXAL 3.0.2)
+importer math
+importer math comme m_alias
+importer tests
+
+# 1. Constantes
+tests.affirmer(math.PI > 3.14 et math.PI < 3.15, "math.PI valide")
+tests.affirmer(math.E > 2.71 et math.E < 2.72, "math.E valide")
+tests.affirmer(math.TAU > 6.28 et math.TAU < 6.29, "math.TAU valide")
+tests.affirmer(math.est_infini(math.INFINI), "math.INFINI est infini")
+
+# 2. Fonctions arithmétiques et trigonométriques
+tests.affirmer(math.abs(math.racine(16.0) - 4.0) < 0.0001, "racine(16)")
+tests.affirmer(math.abs(m_alias.puissance(2.0, 10.0) - 1024.0) < 0.0001, "puissance(2, 10)")
+tests.affirmer_egal(math.abs(-42), 42, "abs(-42)")
+tests.affirmer(math.abs(math.arrondi(3.14159, 2) - 3.14) < 0.0001, "arrondi(pi, 2)")
+tests.affirmer_egal(math.plancher(3.9), 3, "plancher(3.9)")
+tests.affirmer_egal(math.plafond(3.1), 4, "plafond(3.1)")
+tests.affirmer_egal(math.tronquer(-3.9), -3, "tronquer(-3.9)")
+tests.affirmer(math.abs(math.sin(0.0)) < 0.0001, "sin(0)")
+tests.affirmer(math.abs(math.cos(0.0) - 1.0) < 0.0001, "cos(0)")
+tests.affirmer(math.abs(math.tan(0.0)) < 0.0001, "tan(0)")
+tests.affirmer(math.abs(math.asin(0.0)) < 0.0001, "asin(0)")
+tests.affirmer(math.abs(math.acos(1.0)) < 0.0001, "acos(1)")
+tests.affirmer(math.abs(math.atan(0.0)) < 0.0001, "atan(0)")
+tests.affirmer(math.abs(math.atan2(0.0, 1.0)) < 0.0001, "atan2(0, 1)")
+tests.affirmer(math.abs(math.log(math.E) - 1.0) < 0.0001, "log(E)")
+tests.affirmer(math.abs(math.log10(1000.0) - 3.0) < 0.0001, "log10(1000)")
+tests.affirmer(math.abs(math.log2(8.0) - 3.0) < 0.0001, "log2(8)")
+tests.affirmer(math.abs(math.exp(0.0) - 1.0) < 0.0001, "exp(0)")
+tests.affirmer_egal(math.min(7, 3), 3, "min")
+tests.affirmer_egal(math.max(7, 3), 7, "max")
+tests.affirmer(math.abs(math.borner(15.0, 0.0, 10.0) - 10.0) < 0.0001, "borner")
+tests.affirmer_egal(math.pgcd(48, 18), 6, "pgcd")
+tests.affirmer_egal(math.ppcm(4, 6), 12, "ppcm")
+tests.affirmer(math.abs(math.degres(math.PI) - 180.0) < 0.001, "degres(PI)")
+tests.affirmer(math.abs(math.radians(180.0) - math.PI) < 0.001, "radians(180)")
+tests.affirmer(non math.est_nan(1.0), "est_nan(1.0)")
+
+# 3. Aléatoire reproductible
+math.graine(12345)
+variable r = math.aleatoire()
+tests.affirmer(r >= 0.0 et r < 1.0, "aleatoire dans [0, 1)")
+variable ri = math.aleatoire_entier(10, 20)
+tests.affirmer(ri >= 10 et ri <= 20, "aleatoire_entier dans [10, 20]")
+variable lst = [1, 2, 3, 4]
+variable ch = math.aleatoire_choix(lst)
+tests.affirmer(ch dans lst, "aleatoire_choix dans liste")
+math.melanger(lst)
+tests.affirmer_egal(longueur(lst), 4, "melanger préserve la taille")
+
+# 4. Gestion des erreurs & cas limites
+variable err_racine = faux
+essayer
+    variable bad = math.racine(-1.0)
+    si math.est_nan(bad) alors err_racine = vrai fin
+attraper e
+    err_racine = vrai
+fin
+tests.affirmer(err_racine, "racine(-1) lève erreur ou renvoie NaN")
+
+afficher("CERT_MODULE_OK: math")

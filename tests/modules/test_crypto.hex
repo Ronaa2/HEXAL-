@@ -1,0 +1,30 @@
+# Certification officielle du module standard : crypto (HEXAL 3.0.2)
+importer crypto
+importer crypto comme c_alias
+importer tests
+
+variable h256 = crypto.sha256("HEXAL 3.0.2")
+tests.affirmer_egal(longueur(h256), 64, "sha256 fait 64 caractères hex")
+tests.affirmer_egal(c_alias.sha256("HEXAL 3.0.2"), h256, "sha256 déterministe")
+tests.affirmer_egal(longueur(crypto.sha512("HEXAL")), 128, "sha512 fait 128 caractères hex")
+
+variable mac = crypto.hmac_sha256("cle_secrete", "message")
+tests.affirmer_egal(longueur(mac), 64, "hmac_sha256 fait 64 caractères hex")
+tests.affirmer(crypto.comparer_constant(mac, crypto.hmac_sha256("cle_secrete", "message")), "comparer_constant égal")
+tests.affirmer(non crypto.comparer_constant(mac, "0000"), "comparer_constant différent")
+
+variable tok1 = crypto.jeton_aleatoire(16)
+variable tok2 = crypto.jeton_aleatoire(16)
+tests.affirmer_egal(longueur(tok1), 32, "jeton_aleatoire(16) -> 32 hex")
+tests.affirmer_different(tok1, tok2, "deux jetons aléatoires distincts")
+
+variable u = crypto.uuid4()
+tests.affirmer_egal(longueur(u), 36, "uuid4 fait 36 caractères")
+
+variable b64 = crypto.base64_encoder("Bonjour HEXAL éàü")
+tests.affirmer_egal(crypto.base64_decoder(b64), "Bonjour HEXAL éàü", "round-trip base64 UTF-8")
+variable hx = crypto.hex_encoder("ABC")
+tests.affirmer_egal(hx, "414243", "hex_encoder")
+tests.affirmer_egal(crypto.hex_decoder(hx), "ABC", "hex_decoder")
+
+afficher("CERT_MODULE_OK: crypto")

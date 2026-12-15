@@ -1,0 +1,62 @@
+# Certification officielle du module standard : serveur (HEXAL 3.0.2)
+importer serveur
+importer serveur comme srv_alias
+importer reseau
+importer concurrence
+importer tests
+
+variable app = serveur.creer()
+
+# Middleware (retourne nul pour laisser passer vers la route, ou un dictionnaire pour court-circuiter)
+variable nb_mw = 0
+app.utiliser(fonction(req)
+    nb_mw += 1
+    retourner nul
+fin)
+
+app.get("/api/sante", fonction(req)
+    retourner serveur.reponse_json({"statut": "ok", "version": "3.0.2"})
+fin)
+
+app.get("/api/utilisateurs/:id", fonction(req)
+    retourner serveur.reponse_json({"id": req["params"]["id"]})
+fin)
+
+app.post("/api/items", fonction(req)
+    retourner srv_alias.reponse_json({"recu": req["corps"]}, 201)
+fin)
+
+variable err_rep = serveur.reponse_erreur("non autorisé", 401)
+tests.affirmer_egal(err_rep["statut"], 401, "reponse_erreur statut 401")
+variable txt_rep = serveur.reponse_texte("bonjour", 200)
+tests.affirmer_egal(txt_rep["corps"], "bonjour", "reponse_texte")
+
+# Liaison synchrone sur port dynamique (0), puis service réel de 3 requêtes dans un fil dédié
+variable port = app.ecouter(0)
+tests.affirmer(port > 0, "serveur.creer() écoute sur port dynamique")
+tests.affirmer_egal(app.port(), port, "app.port() cohérent")
+
+variable t = concurrence.lancer(fonction()
+    repeter 3 fois
+        app.servir_une()
+    fin
+    retourner vrai
+fin)
+
+variable base = "http://127.0.0.1:" + texte(port)
+variable r1 = reseau.get(base + "/api/sante")
+tests.affirmer_egal(r1["statut"], 200, "GET /api/sante -> 200")
+tests.affirmer_egal(r1.json()["version"], "3.0.2", "JSON version 3.0.2")
+
+variable r2 = reseau.get(base + "/api/utilisateurs/42")
+tests.affirmer_egal(r2["statut"], 200, "GET /api/utilisateurs/:id -> 200")
+tests.affirmer_egal(r2.json()["id"], "42", "paramètre dynamique :id")
+
+variable r3 = reseau.post(base + "/api/items", "donnee_test")
+tests.affirmer_egal(r3["statut"], 201, "POST /api/items -> 201")
+tests.affirmer_egal(r3.json()["recu"], "donnee_test", "corps POST reçu")
+
+concurrence.attendre(t)
+app.arreter()
+
+afficher("CERT_MODULE_OK: serveur")

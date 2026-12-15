@@ -1,0 +1,21 @@
+# Certification officielle du module standard : audio (HEXAL 3.0.2)
+importer audio
+importer audio comme aud_alias
+importer tests
+
+# Créer un lecteur multimédia Qt (QMediaPlayer) et vérifier ses contrôles de base
+variable lecteur = audio.creer_lecteur()
+tests.affirmer(lecteur != nul, "creer_lecteur() non nul")
+lecteur.definir_volume(50)
+lecteur.arreter()
+
+# Vérifier le comportement propre de jouer_son sur fichier inexistant (retourne faux ou erreur propre)
+variable ok_absent = faux
+essayer
+    ok_absent = aud_alias.jouer_son("son_inexistant_hexal_999.wav")
+attraper e
+    ok_absent = faux
+fin
+tests.affirmer(non ok_absent, "jouer_son absent retourne faux ou lève erreur")
+
+afficher("CERT_MODULE_OK: audio")

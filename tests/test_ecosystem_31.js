@@ -213,7 +213,8 @@ function runHexalAsync(args, envExtra = {}) {
     const envRes = runHexal(['environnement', '--format', 'json']);
     assert.strictEqual(envRes.status, 0);
     const envJson = JSON.parse(envRes.stdout);
-    assert.strictEqual(envJson.version, '3.1.0');
+    const expectedVer = fs.readFileSync(path.join(repoRoot, 'VERSION'), 'utf8').trim();
+    assert.strictEqual(envJson.version, expectedVer);
     assert.ok(envJson.executable, 'executable attendu');
 
     // 9. Memory diagnostic flag (`hexal lancer --diagnostic-memoire`)

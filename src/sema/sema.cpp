@@ -148,6 +148,7 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
             v.push_back(makeBuiltinSym("permissions", dic, 1, 1, "Permissions d'un fichier ou dossier (lecture, ecriture, execution)."));
             v.push_back(makeBuiltinSym("definir_permissions", bln, 2, 2, "Modifie les permissions (lecture_seule ou masque)."));
             v.push_back(makeBuiltinSym("stats_memoire", dic, 0, 0, "Statistiques mémoire ARC en temps réel {allocations, liberations, objets_actifs, pic_objets}."));
+            v.push_back(makeBuiltinSym("collecter_cycles", i64, 0, 0, "Exécute le collecteur de cycles ARC et renvoie le nombre d'objets cycliques libérés."));
         }
         // reseau
         {
@@ -322,6 +323,7 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
             v.push_back(makeBuiltinSym("animer_parallele", any, 1, 4, "Exécute une liste d'animations en parallèle."));
             v.push_back(makeBuiltinSym("creer_vue_qml", any, 1, 8, "Crée une fenêtre Qt Quick / QML interactive liée à HEXAL."));
             v.push_back(makeBuiltinSym("widget_qml", any, 1, 8, "Crée un composant QQuickWidget embarquable dans une fenêtre Qt Widgets."));
+            v.push_back(makeBuiltinSym("viewport_3d", any, 1, 4, "Intègre une scène 3D (graphique3d) directement dans un layout Qt 6 (colonne, ligne, grille, séparateur, onglets)."));
         }
         // fenetres
         {
@@ -393,19 +395,23 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
         // temps
         {
             auto& v = m["temps"];
-            v.push_back(makeBuiltinSym("maintenant", dic, 0, 0, "Date et heure locales actuelles."));
-            v.push_back(makeBuiltinSym("utc", dic, 0, 0, "Date et heure UTC actuelles."));
+            v.push_back(makeBuiltinSym("maintenant", str, 0, 0, "Date et heure locales actuelles au format ISO-8601."));
+            v.push_back(makeBuiltinSym("utc", dic, 0, 0, "Date et heure UTC actuelles {annee, mois, jour, heure, minute, seconde, iso}."));
+            v.push_back(makeBuiltinSym("composants", dic, 0, 1, "Décompose un horodatage (ou l'instant courant) en {annee, mois, jour, heure, minute, seconde}."));
             v.push_back(makeBuiltinSym("horodatage", flt, 0, 0, "Horodatage Unix en secondes."));
             v.push_back(makeBuiltinSym("horodatage_ms", i64, 0, 0, "Horodatage Unix en millisecondes."));
             v.push_back(makeBuiltinSym("monotone_ms", i64, 0, 0, "Horloge monotone haute précision en millisecondes."));
             v.push_back(makeBuiltinSym("formater", str, 1, 2, "Formate une date selon un motif strftime (ex: '%Y-%m-%d %H:%M:%S')."));
+            v.push_back(makeBuiltinSym("ajouter_jours", flt, 2, 2, "Ajoute N jours à un horodatage Unix en secondes."));
+            v.push_back(makeBuiltinSym("difference_secondes", flt, 2, 2, "Calcule la différence en secondes entre deux horodatages."));
             v.push_back(makeBuiltinSym("dormir", nul, 1, 1, "Met en pause le thread courant pendant N millisecondes."));
             v.push_back(makeBuiltinSym("chronometre", any, 0, 0, "Crée un chronomètre haute résolution."));
         }
         // processus
         {
             auto& v = m["processus"];
-            v.push_back(makeBuiltinSym("executer", dic, 1, 3, "Exécute une commande et renvoie {code, sortie}."));
+            v.push_back(makeBuiltinSym("executer", dic, 1, 3, "Exécute une commande via le shell système et renvoie {code, sortie}."));
+            v.push_back(makeBuiltinSym("executer_args", dic, 1, 6, "Exécute un programme directement sans shell avec arguments séparés (executable, args, [options|dossier|env|timeout_ms|jeton]) -> {code, sortie, erreur, succes, expire, annule}."));
             v.push_back(makeBuiltinSym("lancer", any, 1, 3, "Démarre un processus fils en arrière-plan."));
             v.push_back(makeBuiltinSym("pid_courant", i64, 0, 0, "PID du processus courant."));
             v.push_back(makeBuiltinSym("terminer", bln, 1, 1, "Termine un processus par son PID."));
@@ -464,6 +470,7 @@ const std::unordered_map<std::string, std::vector<SymbolEntry>>& getStdlibSignat
             auto& v = m["graphique3d"];
             v.push_back(makeBuiltinSym("version_moteur", str, 0, 0, "Renvoie les informations du moteur graphique 3D (OpenGL/Qt6)."));
             v.push_back(makeBuiltinSym("creer_scene", any, 0, 6, "Crée une scène 3D interactive (titre, largeur, hauteur, fond)."));
+            v.push_back(makeBuiltinSym("creer_scene_reference", any, 0, 4, "Crée une scène 3D de référence prête à l'emploi (fond identifiable, cube texturé, sol, lumière, grille, axes XYZ, caméra)."));
             v.push_back(makeBuiltinSym("vecteur3", lst, 3, 3, "Crée un vecteur 3D [x, y, z]."));
         }
         // evenements (bus d'événements natif typé, console et graphique Qt 6)
@@ -604,6 +611,63 @@ SymbolEntry* SemanticAnalyzer::chercher(const std::string& nom) {
         }
     }
     return nullptr;
+}
+
+bool SemanticAnalyzer::estConversionNative(const std::string& nom) {
+    return nom == "texte" || nom == "entier" || nom == "decimal" || nom == "nombre" ||
+           nom == "booleen" || nom == "liste" || nom == "tuple" || nom == "ensemble";
+}
+
+SymbolEntry* SemanticAnalyzer::chercherModule(const std::string& nom) {
+    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+        auto vf = it->vars.find(nom);
+        if (vf != it->vars.end() && vf->second.kind != SymbolKind::Module && !vf->second.defLoc.fichier.empty()) {
+            // Une variable/paramètre/fonction utilisateur masque le nom du module dans cette portée
+            return nullptr;
+        }
+        auto mf = it->modules.find(nom);
+        if (mf != it->modules.end()) {
+            mf->second.estUtilise = true;
+            return &mf->second;
+        }
+    }
+    return nullptr;
+}
+
+void SemanticAnalyzer::collecterChampsMoi(const std::vector<StmtPtr>& stmts, ClassMeta& cm) {
+    for (const auto& st : stmts) {
+        if (!st) continue;
+        if (auto as = std::dynamic_pointer_cast<AssignStmt>(st)) {
+            if (auto mem = std::dynamic_pointer_cast<MembreExpr>(as->cible)) {
+                if (auto oid = std::dynamic_pointer_cast<IdentExpr>(mem->objet)) {
+                    if (oid->nom == "moi" && !cm.champs.count(mem->membre)) {
+                        SymbolEntry fe;
+                        fe.nom = mem->membre;
+                        fe.kind = SymbolKind::Champ;
+                        fe.type = makeType(TypeKind::Inconnu);
+                        fe.defLoc = as->loc;
+                        fe.doc = "Attribut dynamique " + cm.nom + "." + mem->membre;
+                        cm.champs[mem->membre] = fe;
+                    }
+                }
+            }
+        } else if (auto si = std::dynamic_pointer_cast<SiStmt>(st)) {
+            for (const auto& br : si->branches) collecterChampsMoi(br.corps, cm);
+            collecterChampsMoi(si->sinonCorps, cm);
+        } else if (auto tq = std::dynamic_pointer_cast<TantQueStmt>(st)) {
+            collecterChampsMoi(tq->corps, cm);
+        } else if (auto rep = std::dynamic_pointer_cast<RepeterStmt>(st)) {
+            collecterChampsMoi(rep->corps, cm);
+        } else if (auto pd = std::dynamic_pointer_cast<PourDansStmt>(st)) {
+            collecterChampsMoi(pd->corps, cm);
+        } else if (auto pc = std::dynamic_pointer_cast<PourCompteurStmt>(st)) {
+            collecterChampsMoi(pc->corps, cm);
+        } else if (auto es = std::dynamic_pointer_cast<EssayerStmt>(st)) {
+            collecterChampsMoi(es->corps, cm);
+            for (const auto& a : es->attrapers) collecterChampsMoi(a.corps, cm);
+            collecterChampsMoi(es->enfinCorps, cm);
+        }
+    }
 }
 
 std::vector<std::string> SemanticAnalyzer::nomsVisibles() const {
@@ -964,6 +1028,8 @@ void SemanticAnalyzer::preEnregistrerDeclarations(const std::vector<StmtPtr>& st
                 me.doc = (m->estAsynchrone ? "Méthode asynchrone " : "Méthode ") + cl->nom + "." + m->nom + " : " + me.type->toString();
                 cm.methodes[m->nom] = me;
             }
+            if (cl->constructeur) collecterChampsMoi(cl->constructeur->corps, cm);
+            for (const auto& m : cl->methodes) collecterChampsMoi(m->corps, cm);
             genericParamsActifs_ = savedGens;
         } else if (auto st = std::dynamic_pointer_cast<StructureStmt>(s)) {
             auto savedGens = genericParamsActifs_;
@@ -998,6 +1064,7 @@ void SemanticAnalyzer::preEnregistrerDeclarations(const std::vector<StmtPtr>& st
                 me.type = makeFonctionType(ptypes, retT);
                 cm.methodes[m->nom] = me;
             }
+            for (const auto& m : st->methodes) collecterChampsMoi(m->corps, cm);
             genericParamsActifs_ = savedGens;
         } else if (auto fn = std::dynamic_pointer_cast<FonctionStmt>(s)) {
             auto savedGens = genericParamsActifs_;
@@ -1034,19 +1101,24 @@ SemaResult SemanticAnalyzer::analyserProgramme(const Programme& prog) {
 
 void SemanticAnalyzer::verifierImportsInutilisesScope() {
     if (scopes_.empty()) return;
-    for (const auto& kv : scopes_.front().vars) {
-        const auto& sym = kv.second;
-        if (sym.kind == SymbolKind::Module && !sym.estUtilise && !sym.defLoc.fichier.empty() &&
-            !sym.nom.empty() && sym.nom[0] != '_') {
-            Diagnostic d;
-            d.severite = DiagSeverite::Avertissement;
-            d.code = "W3107";
-            d.message = "Le module importé « " + sym.nom + " » n'est jamais utilisé dans ce fichier.";
-            d.loc = sym.defLoc;
-            d.conseil = "Supprime l'instruction « importer " + sym.nom + " » si ce module n'est plus nécessaire.";
-            res_.diags.ajouter(std::move(d));
+    std::unordered_set<std::string> dejaSignales;
+    auto checkMap = [&](const std::unordered_map<std::string, SymbolEntry>& tbl) {
+        for (const auto& kv : tbl) {
+            const auto& sym = kv.second;
+            if (sym.kind == SymbolKind::Module && !sym.estUtilise && !sym.defLoc.fichier.empty() &&
+                !sym.nom.empty() && sym.nom[0] != '_' && dejaSignales.insert(sym.nom).second) {
+                Diagnostic d;
+                d.severite = DiagSeverite::Avertissement;
+                d.code = "W3107";
+                d.message = "Le module importé « " + sym.nom + " » n'est jamais utilisé dans ce fichier.";
+                d.loc = sym.defLoc;
+                d.conseil = "Supprime l'instruction « importer " + sym.nom + " » si ce module n'est plus nécessaire.";
+                res_.diags.ajouter(std::move(d));
+            }
         }
-    }
+    };
+    checkMap(scopes_.front().modules);
+    checkMap(scopes_.front().vars);
 }
 
 void SemanticAnalyzer::verifierRessourcesNonLiberees() {
@@ -1213,7 +1285,10 @@ void SemanticAnalyzer::verifierStmt(const StmtPtr& stmt) {
             res_.diags.erreur("E3003", "La variable '" + vd->nom + "' est déclarée en " + declared->toString() +
                               " mais reçoit une valeur de type " + valType->toString() + ".", vd->loc);
         }
-        TypePtr finalType = (declared->kind == TypeKind::Inconnu) ? valType : declared;
+        bool estAutoExplicite = (vd->type.nom == "auto");
+        TypePtr finalType = (declared->kind == TypeKind::Inconnu)
+            ? ((estAutoExplicite || valType->kind == TypeKind::Nul) ? makeType(TypeKind::Inconnu) : valType)
+            : declared;
         SymbolEntry se{vd->nom, vd->estConstante ? SymbolKind::Constante : SymbolKind::Variable,
                        finalType, vd->estConstante, false, vd->loc,
                        (vd->estConstante ? "Constante " : "Variable ") + vd->nom + " : " + finalType->toString()};
@@ -1634,7 +1709,14 @@ void SemanticAnalyzer::verifierStmt(const StmtPtr& stmt) {
             size_t dot = bindName.rfind('.');
             if (imp->alias.empty() && dot != std::string::npos) bindName = bindName.substr(dot + 1);
             SymbolEntry ms{bindName, SymbolKind::Module, makeType(TypeKind::Module, imp->module), true, false, imp->loc, "Module " + imp->module};
-            definir(ms);
+            if (scopes_.empty()) pushScope();
+            scopes_.back().modules[bindName] = ms;
+            // Préserver les fonctions natives de conversion (ex. texte(...)) quand un module porte le même nom
+            if (!estConversionNative(bindName)) {
+                definir(ms);
+            } else if (!ms.defLoc.fichier.empty()) {
+                res_.symboles.push_back(ms);
+            }
         } else {
             auto mit = res_.modulesExports.find(imp->module);
             for (const auto& sym : imp->symboles) {
@@ -1843,7 +1925,21 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
     }
 
     if (auto mem = std::dynamic_pointer_cast<MembreExpr>(expr)) {
-        TypePtr ot = verifierExpr(mem->objet);
+        TypePtr ot;
+        if (auto oid = std::dynamic_pointer_cast<IdentExpr>(mem->objet)) {
+            if (SymbolEntry* msym = chercherModule(oid->nom)) {
+                msym->estUtilise = true;
+                if (SymbolEntry* vsym = chercher(oid->nom)) {
+                    if (vsym->kind == SymbolKind::Module) vsym->estUtilise = true;
+                }
+                enregistrerRef(oid->nom, oid->loc, *msym);
+                ot = msym->type;
+            }
+        }
+        if (!ot) ot = verifierExpr(mem->objet);
+        if (mem->membre == "vers_texte" && ot->kind != TypeKind::Module) {
+            return makeFonctionType({}, makeType(TypeKind::Texte));
+        }
         if (ot->kind == TypeKind::Module) {
             auto mit = res_.modulesExports.find(ot->nom);
             if (mit != res_.modulesExports.end()) {
@@ -1896,6 +1992,25 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
                 auto& im = res_.interfaces[ot->nom];
                 auto mit = im.methodes.find(mem->membre);
                 if (mit != im.methodes.end()) return makeFonctionType({}, resoudreType(mit->second.typeRetour));
+                std::vector<std::string> cands{"vers_texte"};
+                for (const auto& kv : im.methodes) cands.push_back(kv.first);
+                ajouterErreurAvecSuggestion("E3038", "L'interface '" + ot->nom + "' ne déclare pas la méthode '" + mem->membre + "'.",
+                                            mem->loc, mem->membre, cands);
+                return makeType(TypeKind::Inconnu);
+            }
+            if (res_.classes.count(ot->nom)) {
+                std::vector<std::string> cands{"vers_texte"};
+                std::string cur = ot->nom;
+                int guard = 0;
+                while (!cur.empty() && guard++ < 64 && res_.classes.count(cur)) {
+                    const auto& cm = res_.classes[cur];
+                    for (const auto& kv : cm.champs) cands.push_back(kv.first);
+                    for (const auto& kv : cm.methodes) cands.push_back(kv.first);
+                    cur = cm.parent;
+                }
+                ajouterErreurAvecSuggestion("E3038", "La classe ou structure '" + ot->nom + "' ne possède pas de membre '" + mem->membre + "'.",
+                                            mem->loc, mem->membre, cands);
+                return makeType(TypeKind::Inconnu);
             }
         }
         if (ot->kind == TypeKind::Resultat || ot->kind == TypeKind::Option) {
@@ -1915,11 +2030,23 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
             }
             if (mem->membre == "nom" || mem->membre == "variante") return makeType(TypeKind::Texte);
             if (mem->membre == "valeur" || mem->membre == "valeurs") return makeType(TypeKind::Inconnu);
+            static const std::vector<std::string> cands{
+                "est_succes", "est_echec", "est_erreur", "est_quelque", "est_aucun",
+                "deballer", "attendre_valeur", "deballer_ou", "deballer_ou_calculer",
+                "deballer_erreur", "transformer", "transformer_erreur", "et_puis", "vers_texte"
+            };
+            ajouterErreurAvecSuggestion("E3038", "Le type '" + ot->toString() + "' ne possède pas de membre '" + mem->membre + "'.",
+                                        mem->loc, mem->membre, cands);
+            return makeType(TypeKind::Inconnu);
         }
         if (ot->kind == TypeKind::Erreur) {
             if (mem->membre == "type" || mem->membre == "message" || mem->membre == "fichier" || mem->membre == "trace")
                 return makeType(TypeKind::Texte);
             if (mem->membre == "ligne") return makeType(TypeKind::Entier);
+            static const std::vector<std::string> cands{"type", "message", "fichier", "trace", "ligne", "vers_texte"};
+            ajouterErreurAvecSuggestion("E3038", "Une erreur ne possède pas de membre '" + mem->membre + "'.",
+                                        mem->loc, mem->membre, cands);
+            return makeType(TypeKind::Inconnu);
         }
         if (ot->kind == TypeKind::Liste) {
             if (mem->membre == "filtrer" || mem->membre == "copier") return makeFonctionType({}, ot);
@@ -1927,24 +2054,69 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
             if (mem->membre == "joindre") return makeFonctionType({}, makeType(TypeKind::Texte));
             if (mem->membre == "longueur" || mem->membre == "indice") return makeFonctionType({}, makeType(TypeKind::Entier));
             if (mem->membre == "contient" || mem->membre == "supprimer") return makeFonctionType({}, makeType(TypeKind::Booleen));
+            if (mem->membre == "ajouter" || mem->membre == "inserer" || mem->membre == "vider" ||
+                mem->membre == "inverser" || mem->membre == "trier") return makeFonctionType({}, makeType(TypeKind::Nul));
+            if (mem->membre == "retirer" || mem->membre == "depiler" || mem->membre == "reduire")
+                return makeFonctionType({}, makeType(TypeKind::Inconnu));
+            static const std::vector<std::string> cands{
+                "longueur", "ajouter", "inserer", "retirer", "depiler", "supprimer", "contient",
+                "indice", "vider", "copier", "inverser", "trier", "joindre", "filtrer", "transformer", "reduire", "vers_texte"
+            };
+            ajouterErreurAvecSuggestion("E3038", "Le type 'liste' ne possède pas de méthode '" + mem->membre + "'.",
+                                        mem->loc, mem->membre, cands);
+            return makeType(TypeKind::Inconnu);
         }
         if (ot->kind == TypeKind::Texte) {
             if (mem->membre == "decouper" || mem->membre == "caracteres") return makeFonctionType({}, makeListeType(makeType(TypeKind::Texte)));
             if (mem->membre == "contient" || mem->membre == "commence_par" || mem->membre == "finit_par" || mem->membre == "est_numerique")
                 return makeFonctionType({}, makeType(TypeKind::Booleen));
             if (mem->membre == "longueur" || mem->membre == "trouver") return makeFonctionType({}, makeType(TypeKind::Entier));
-            return makeFonctionType({}, makeType(TypeKind::Texte));
+            if (mem->membre == "majuscules" || mem->membre == "minuscules" || mem->membre == "nettoyer" ||
+                mem->membre == "nettoyer_gauche" || mem->membre == "nettoyer_droite" || mem->membre == "remplacer" ||
+                mem->membre == "joindre" || mem->membre == "inverser" || mem->membre == "formater")
+                return makeFonctionType({}, makeType(TypeKind::Texte));
+            static const std::vector<std::string> cands{
+                "longueur", "majuscules", "minuscules", "nettoyer", "nettoyer_gauche", "nettoyer_droite",
+                "contient", "commence_par", "finit_par", "trouver", "remplacer", "decouper", "joindre",
+                "caracteres", "inverser", "est_numerique", "formater", "vers_texte"
+            };
+            ajouterErreurAvecSuggestion("E3038", "Le type 'texte' ne possède pas de méthode '" + mem->membre + "'.",
+                                        mem->loc, mem->membre, cands);
+            return makeType(TypeKind::Inconnu);
         }
         if (ot->kind == TypeKind::Dictionnaire) {
             if (mem->membre == "cles" || mem->membre == "valeurs" || mem->membre == "paires") return makeFonctionType({}, makeListeType());
             if (mem->membre == "contient" || mem->membre == "supprimer") return makeFonctionType({}, makeType(TypeKind::Booleen));
             if (mem->membre == "longueur") return makeFonctionType({}, makeType(TypeKind::Entier));
             if (mem->membre == "copier") return makeFonctionType({}, ot);
+            // Note: les dictionnaires autorisent aussi l'accès par attribut aux clés (ex. reponse.succes, reponse.json())
         }
         if (ot->kind == TypeKind::Ensemble) {
             if (mem->membre == "union" || mem->membre == "intersection" || mem->membre == "difference") return makeFonctionType({}, ot);
             if (mem->membre == "contient" || mem->membre == "supprimer") return makeFonctionType({}, makeType(TypeKind::Booleen));
             if (mem->membre == "longueur") return makeFonctionType({}, makeType(TypeKind::Entier));
+            if (mem->membre == "ajouter" || mem->membre == "vider") return makeFonctionType({}, makeType(TypeKind::Nul));
+            static const std::vector<std::string> cands{
+                "longueur", "ajouter", "supprimer", "contient", "union", "intersection", "difference", "vider", "vers_texte"
+            };
+            ajouterErreurAvecSuggestion("E3038", "Le type 'ensemble' ne possède pas de méthode '" + mem->membre + "'.",
+                                        mem->loc, mem->membre, cands);
+            return makeType(TypeKind::Inconnu);
+        }
+        if (ot->kind == TypeKind::Tuple) {
+            if (mem->membre == "longueur") return makeFonctionType({}, makeType(TypeKind::Entier));
+            if (mem->membre == "contient") return makeFonctionType({}, makeType(TypeKind::Booleen));
+            static const std::vector<std::string> cands{"longueur", "contient", "vers_texte"};
+            ajouterErreurAvecSuggestion("E3038", "Le type 'tuple' ne possède pas de méthode '" + mem->membre + "'.",
+                                        mem->loc, mem->membre, cands);
+            return makeType(TypeKind::Inconnu);
+        }
+        if (ot->kind == TypeKind::Entier || ot->kind == TypeKind::Decimal || ot->kind == TypeKind::Nombre ||
+            ot->kind == TypeKind::Booleen || ot->kind == TypeKind::Nul) {
+            static const std::vector<std::string> cands{"vers_texte"};
+            ajouterErreurAvecSuggestion("E3038", "Le type '" + ot->toString() + "' ne possède pas de membre '" + mem->membre + "'.",
+                                        mem->loc, mem->membre, cands);
+            return makeType(TypeKind::Inconnu);
         }
         return makeType(TypeKind::Inconnu);
     }
@@ -1953,7 +2125,30 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
         std::vector<TypePtr> argTypes;
         for (const auto& a : app->args) argTypes.push_back(verifierExpr(a.valeur));
 
-        // Track resource closing calls & concurrency risks
+        auto estTypeNonAppelable = [](const TypePtr& t) -> bool {
+            if (!t) return false;
+            switch (t->kind) {
+                case TypeKind::Module:
+                case TypeKind::Entier:
+                case TypeKind::Decimal:
+                case TypeKind::Nombre:
+                case TypeKind::Texte:
+                case TypeKind::Booleen:
+                case TypeKind::Liste:
+                case TypeKind::Dictionnaire:
+                case TypeKind::Tuple:
+                case TypeKind::Ensemble:
+                case TypeKind::Nul:
+                case TypeKind::Resultat:
+                case TypeKind::Option:
+                case TypeKind::Erreur:
+                    return true;
+                default:
+                    return false;
+            }
+        };
+
+        // Track resource closing calls & concurrency risks + validate stdlib module member arity
         if (auto mem = std::dynamic_pointer_cast<MembreExpr>(app->cible)) {
             if (auto oid = std::dynamic_pointer_cast<IdentExpr>(mem->objet)) {
                 if (mem->membre == "fermer") {
@@ -1968,10 +2163,29 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
                         verifierRisqueConcurrence(lam, app->loc);
                     }
                 }
+                // Check stdlib module member arity & non-callable constant calls (e.g. math.PI())
+                if (SymbolEntry* msym = chercherModule(oid->nom)) {
+                    auto mit = res_.modulesExports.find(msym->type->nom);
+                    if (mit != res_.modulesExports.end()) {
+                        auto sit = mit->second.find(mem->membre);
+                        if (sit != mit->second.end()) {
+                            const auto& expSym = sit->second;
+                            if (expSym.kind == SymbolKind::Constante) {
+                                res_.diags.erreur("E3037", "Impossible d'appeler la constante '" + oid->nom + "." + mem->membre +
+                                                  "' comme une fonction.", app->loc);
+                            } else if (expSym.kind == SymbolKind::Fonction &&
+                                       (app->args.size() < expSym.minArgs || app->args.size() > expSym.maxArgs)) {
+                                res_.diags.erreur("E3032", "Nombre d'arguments incorrect pour '" + oid->nom + "." + mem->membre +
+                                                  "' : reçu " + std::to_string(app->args.size()) + ", attendu entre " +
+                                                  std::to_string(expSym.minArgs) + " et " + std::to_string(expSym.maxArgs) + ".", app->loc);
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // Direct call to known identifier: validate arity & special builtins
+        // Direct call to known identifier: validate callability, arity & special builtins
         if (auto id = std::dynamic_pointer_cast<IdentExpr>(app->cible)) {
             if (id->nom == "Succes" && argTypes.size() == 1) {
                 return makeResultatType(argTypes[0], makeType(TypeKind::Inconnu));
@@ -1992,6 +2206,11 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
                 return makeType(TypeKind::Inconnu);
             }
             enregistrerRef(id->nom, id->loc, *sym);
+            if (sym->kind == SymbolKind::Module) {
+                res_.diags.erreur("E3037", "Impossible d'appeler le module '" + id->nom +
+                                  "' comme une fonction. Utilisez '" + id->nom + ".<fonction>(...)' ou une conversion explicite.", app->loc);
+                return makeType(TypeKind::Inconnu);
+            }
             if (sym->kind == SymbolKind::Fonction || sym->kind == SymbolKind::Classe || sym->kind == SymbolKind::Structure) {
                 if (sym->maxArgs > 0 || sym->minArgs > 0) {
                     if (app->args.size() < sym->minArgs || app->args.size() > sym->maxArgs) {
@@ -2024,11 +2243,21 @@ TypePtr SemanticAnalyzer::verifierExpr(const ExprPtr& expr) {
             if (sym->type && sym->type->kind == TypeKind::Fonction && sym->type->retour) {
                 return sym->type->retour;
             }
+            if (sym->kind == SymbolKind::Variable || sym->kind == SymbolKind::Constante || sym->kind == SymbolKind::Parametre) {
+                if (sym->type && (estTypeNonAppelable(sym->type) || sym->type->kind == TypeKind::Classe)) {
+                    res_.diags.erreur("E3037", "Impossible d'appeler '" + id->nom + "' de type '" +
+                                      sym->type->toString() + "' : cette valeur n'est pas appelable.", app->loc);
+                    return makeType(TypeKind::Inconnu);
+                }
+            }
             return makeType(TypeKind::Inconnu);
         }
 
         TypePtr ct = verifierExpr(app->cible);
         if (ct->kind == TypeKind::Fonction && ct->retour) return ct->retour;
+        if (estTypeNonAppelable(ct)) {
+            res_.diags.erreur("E3037", "Impossible d'appeler une expression de type '" + ct->toString() + "' : valeur non appelable.", app->loc);
+        }
         return makeType(TypeKind::Inconnu);
     }
 

@@ -1,0 +1,25 @@
+# Certification officielle du module standard : journal (HEXAL 3.0.2)
+importer journal
+importer journal comme log_alias
+importer fichiers
+importer systeme
+importer tests
+
+variable tmp_log = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_cert_journal_" + texte(systeme.pid()) + ".log")
+si fichiers.existe(tmp_log) alors fichiers.supprimer(tmp_log) fin
+
+journal.configurer("DEBOGUER", tmp_log)
+journal.deboguer("Message debug")
+journal.info("Message info HEXAL")
+log_alias.avertir("Message avertissement")
+journal.erreur("Message erreur")
+journal.critique("Message critique")
+
+tests.affirmer(fichiers.existe(tmp_log), "fichier journal créé")
+variable contenu = fichiers.lire(tmp_log)
+tests.affirmer(contenu.contient("Message info HEXAL"), "info écrit dans fichier")
+tests.affirmer(contenu.contient("Message critique"), "critique écrit dans fichier")
+
+journal.configurer("INFO")
+fichiers.supprimer(tmp_log)
+afficher("CERT_MODULE_OK: journal")

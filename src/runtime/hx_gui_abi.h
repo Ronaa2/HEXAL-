@@ -13,6 +13,15 @@ extern "C" {
 // ============================================================================
 
 #define HX_EXT_ABI_VERSION 200
+#define HX_EXT_WIDGET_MAGIC 0x48583344u
+
+// Shared C-ABI header placed at offset 0 of external Qt widget handle payloads
+// (e.g. `Scene3D` / `Viewport3D` in hexal_3d.dll) so `interface` layouts in
+// hexal_qt6.dll can embed them natively without cross-DLL RTTI coupling.
+typedef struct HxExternalWidgetHeader {
+    uint32_t magic;
+    void* qwidget_ptr;
+} HxExternalWidgetHeader;
 
 typedef struct HxHandleObj HxHandleObj;
 

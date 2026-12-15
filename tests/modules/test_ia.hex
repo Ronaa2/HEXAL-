@@ -1,0 +1,42 @@
+# Certification officielle du module standard : ia (HEXAL 3.0.2)
+importer ia
+importer ia comme ai_alias
+importer systeme
+importer tests
+
+# 1. Messages, conversation et schémas d'outils
+variable msg = ia.message("utilisateur", "Bonjour HEXAL")
+tests.affirmer_egal(msg["role"], "utilisateur", "ia.message role")
+tests.affirmer_egal(msg["contenu"], "Bonjour HEXAL", "ia.message contenu")
+
+variable conv = ai_alias.conversation("Tu es un assistant HEXAL.")
+conv.ajouter("utilisateur", "Quelle version ?")
+conv.ajouter("assistant", "HEXAL 3.0.2")
+tests.affirmer(longueur(conv.messages()) >= 3, "conversation stocke les messages")
+
+variable tool = ia.outil("calculer_carre", "Calcule le carré d'un nombre", {"x": {"type": "number"}})
+tests.affirmer_egal(tool["type"], "function", "ia.outil type == function")
+tests.affirmer_egal(tool["function"]["name"], "calculer_carre", "ia.outil function.name")
+
+# 2. Constructeurs de requêtes multi-fournisseurs (OpenAI, Gemini, Anthropic)
+variable p_openai = ia.construire_requete_openai("gpt-4o-mini", conv.messages())
+tests.affirmer_egal(p_openai["model"], "gpt-4o-mini", "payload OpenAI")
+variable p_gemini = ia.construire_requete_gemini("gemini-2.0-flash", conv.messages())
+tests.affirmer(p_gemini.contient("contents"), "payload Gemini")
+variable p_anth = ia.construire_requete_anthropic("claude-3-7-sonnet", conv.messages())
+tests.affirmer_egal(p_anth["model"], "claude-3-7-sonnet", "payload Anthropic")
+
+# 3. Analyseur de flux SSE (Server-Sent Events)
+variable sse_brut = "data: {\"delta\":\"Bon\"}\n\ndata: {\"delta\":\"jour\"}\n\ndata: [DONE]\n\n"
+variable evs = ia.analyser_flux_sse(sse_brut)
+tests.affirmer(longueur(evs) >= 2, "analyser_flux_sse extrait les morceaux")
+
+# 4. Appel réel au serveur MCP HEXAL local
+variable exe_cmd = "build/Release/hexal.exe mcp --lecture-seule"
+si systeme.os() != "windows" alors
+    exe_cmd = "build/hexal mcp --lecture-seule"
+fin
+variable r_mcp = ia.mcp_appeler(exe_cmd, "hexal_list_modules", {})
+tests.affirmer(r_mcp != nul, "ia.mcp_appeler répond depuis hexal mcp")
+
+afficher("CERT_MODULE_OK: ia")

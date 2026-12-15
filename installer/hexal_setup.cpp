@@ -24,6 +24,8 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 
+#include "common/hx_version.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -41,7 +43,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr wchar_t HEXAL_VER_W[] = L"3.1.0";
+constexpr wchar_t HEXAL_VER_W[] = HEXAL_VERSION_WIDE;
 constexpr wchar_t UNINSTALL_REG_SUBKEY[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\HEXAL";
 constexpr char PAYLOAD_MAGIC[8] = {'H', 'X', '3', 'Z', 'I', 'P', '0', '0'};
 
@@ -326,7 +328,7 @@ std::wstring u8ToW(const std::string& s) {
 
 void saveInstallManifest(const fs::path& dir, const SetupConfig& cfg, const std::wstring& addedPathEntry, bool addedNow) {
     std::ofstream f(dir / L"hexal_install.ini", std::ios::binary | std::ios::trunc);
-    f << "version=3.1.0\n";
+    f << "version=" HEXAL_VERSION_STR "\n";
     f << "scope=" << (cfg.systemScope ? "system" : "user") << "\n";
     f << "path_added=" << (addedNow ? "1" : "0") << "\n";
     f << "path_entry=" << wToU8(addedPathEntry) << "\n";
@@ -387,10 +389,69 @@ bool runCommandHidden(const std::wstring& cmdLine, DWORD timeoutMs = 180000) {
     return code == 0;
 }
 
+void stageAwayLockedBinaries(const fs::path& dstDir) {
+    std::error_code ec;
+    static const wchar_t* CORE_BINS[] = {L"hexal.exe", L"hexal_qt6.dll", L"hexal_3d.dll"};
+    for (const wchar_t* name : CORE_BINS) {
+        fs::path target = dstDir / name;
+        fs::path oldPath = dstDir / (std::wstring(name) + L".ancien");
+        // Try cleaning up any leftover .ancien binary from a prior locked upgrade
+        DeleteFileW(oldPath.c_str());
+        if (fs::is_regular_file(target, ec)) {
+            if (!DeleteFileW(target.c_str())) {
+                // Binary is currently in use (e.g. VS Code running `hexal lsp`).
+                // On Windows NTFS, renaming a running executable/DLL succeeds without admin!
+                if (!MoveFileExW(target.c_str(), oldPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+                    fs::path uniqOld = dstDir / (std::wstring(name) + L".ancien." + std::to_wstring(GetCurrentProcessId()));
+                    MoveFileExW(target.c_str(), uniqOld.c_str(), MOVEFILE_REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+}
+
+bool verifyInstalledVersion(const fs::path& hexalExe, std::wstring& observedOut) {
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+    HANDLE rd = nullptr, wr = nullptr;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) return false;
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = wr;
+    si.hStdError = wr;
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + hexalExe.wstring() + L"\" version";
+    BOOL started = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    CloseHandle(wr);
+    if (!started) {
+        CloseHandle(rd);
+        return false;
+    }
+    std::string out;
+    char buf[512];
+    DWORD got = 0;
+    while (ReadFile(rd, buf, sizeof(buf), &got, nullptr) && got > 0) {
+        out.append(buf, got);
+    }
+    WaitForSingleObject(pi.hProcess, 10000);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    CloseHandle(rd);
+    observedOut = std::wstring(out.begin(), out.end());
+    return code == 0 && out.find(HEXAL_VERSION_STR) != std::string::npos;
+}
+
 bool extractEmbeddedPayload(const fs::path& exePath, uint64_t off, uint64_t sz, const fs::path& dstDir) {
+    stageAwayLockedBinaries(dstDir);
     wchar_t tmpDir[MAX_PATH]{};
     GetTempPathW(MAX_PATH, tmpDir);
-    fs::path tmpZip = fs::path(tmpDir) / L"hexal_3_1_payload.zip";
+    fs::path tmpZip = fs::path(tmpDir) / L"hexal_payload.zip";
     {
         std::ifstream in(exePath, std::ios::binary);
         std::ofstream out(tmpZip, std::ios::binary | std::ios::trunc);
@@ -453,9 +514,9 @@ void registerHexFileAssociation(const fs::path& installDir) {
     writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\.hex", L"", L"HEXAL.SourceFile", REG_SZ);
     writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\.hex", L"Content Type", L"text/plain", REG_SZ);
     writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\.hex", L"PerceivedType", L"text", REG_SZ);
-    writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\HEXAL.SourceFile", L"", L"Programme source HEXAL 3.1", REG_SZ);
+    writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\HEXAL.SourceFile", L"", L"Programme source HEXAL " HEXAL_VERSION_WIDE, REG_SZ);
     writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\HEXAL.SourceFile\\DefaultIcon", L"", hexalExe + L",0", REG_SZ);
-    writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\HEXAL.SourceFile\\shell\\open", L"", L"Exécuter avec HEXAL 3.1.0", REG_SZ);
+    writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\HEXAL.SourceFile\\shell\\open", L"", L"Exécuter avec HEXAL " HEXAL_VERSION_WIDE, REG_SZ);
     writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\HEXAL.SourceFile\\shell\\open\\command", L"",
                    L"\"" + hexalExe + L"\" \"%1\" %*", REG_SZ);
     writeRegString(HKEY_CURRENT_USER, L"Software\\Classes\\HEXAL.SourceFile\\shell\\verifier", L"", L"Vérifier la syntaxe et les types HEXAL", REG_SZ);
@@ -478,7 +539,7 @@ void unregisterHexFileAssociation() {
 fs::path getStartMenuFolder() {
     wchar_t buf[MAX_PATH]{};
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAMS, nullptr, 0, buf))) {
-        return fs::path(buf) / L"HEXAL 3.1.0";
+        return fs::path(buf) / (L"HEXAL " HEXAL_VERSION_WIDE);
     }
     return {};
 }
@@ -492,14 +553,14 @@ void createStartMenuShortcut(const fs::path& installDir) {
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void**>(&psl)))) {
         psl->SetPath(L"powershell.exe");
         std::wstring args = L"-NoExit -Command \"$env:PATH = '" + installDir.wstring() +
-                            L";' + $env:PATH; Write-Host 'HEXAL 3.1.0 pret ! Tapez hexal diagnostic ou hexal aide.' -ForegroundColor Cyan\"";
+                            L";' + $env:PATH; Write-Host 'HEXAL " HEXAL_VERSION_WIDE L" pret ! Tapez hexal diagnostic ou hexal aide.' -ForegroundColor Cyan\"";
         psl->SetArguments(args.c_str());
         psl->SetWorkingDirectory(installDir.wstring().c_str());
         psl->SetIconLocation((installDir / L"hexal.exe").wstring().c_str(), 0);
-        psl->SetDescription(L"Terminal PowerShell développeur HEXAL 3.1.0");
+        psl->SetDescription(L"Terminal PowerShell développeur HEXAL " HEXAL_VERSION_WIDE);
         IPersistFile* ppf = nullptr;
         if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&ppf)))) {
-            ppf->Save((smDir / L"Terminal HEXAL 3.1.0.lnk").wstring().c_str(), TRUE);
+            ppf->Save((smDir / (L"Terminal HEXAL " HEXAL_VERSION_WIDE L".lnk")).wstring().c_str(), TRUE);
             ppf->Release();
         }
         psl->Release();
@@ -547,9 +608,15 @@ bool performInstall(const SetupConfig& cfg, std::wstring& report, const Progress
     }
 
     if (hasEmbedded) {
-        step(25, L"Extraction autonome de HEXAL 3.1.0...");
+        step(25, L"Extraction autonome de HEXAL " HEXAL_VERSION_WIDE L"...");
         if (!extractEmbeddedPayload(selfExe, payOff, paySz, dst) || !fs::is_regular_file(dst / L"hexal.exe", ec)) {
-            report = L"Échec de l'extraction de l'archive embarquée HEXAL 3.1.0.";
+            report = L"Échec de l'extraction de l'archive embarquée HEXAL " HEXAL_VERSION_WIDE L".";
+            return false;
+        }
+        std::wstring verObs;
+        if (!verifyInstalledVersion(dst / L"hexal.exe", verObs)) {
+            report = L"Le fichier hexal.exe installé ne correspond pas à la version " HEXAL_VERSION_WIDE
+                     L" (reçu : " + verObs + L"). Fermez les processus HEXAL actifs et relancez l'installateur.";
             return false;
         }
         // Honor optional component deselections cleanly!
@@ -567,6 +634,7 @@ bool performInstall(const SetupConfig& cfg, std::wstring& report, const Progress
         }
         if (!cfg.compVsCode) fs::remove_all(dst / L"vscode-hexal", ec);
     } else {
+        stageAwayLockedBinaries(dst);
         step(20, L"Installation du compilateur natif, du runtime et de la CLI...");
         fs::copy_file(src / L"hexal.exe", dst / L"hexal.exe", fs::copy_options::overwrite_existing, ec);
         if (ec) { report = L"Échec de copie de hexal.exe."; return false; }
@@ -637,7 +705,7 @@ bool performInstall(const SetupConfig& cfg, std::wstring& report, const Progress
     if (!cfg.skipRegistry) {
         step(88, L"Enregistrement dans Windows (.hex, Applications installées)...");
         HKEY regRoot = cfg.systemScope ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
-        writeRegString(regRoot, UNINSTALL_REG_SUBKEY, L"DisplayName", L"HEXAL 3.1.0 — Écosystème de développement français");
+        writeRegString(regRoot, UNINSTALL_REG_SUBKEY, L"DisplayName", L"HEXAL " HEXAL_VERSION_WIDE L" — Écosystème de développement français");
         writeRegString(regRoot, UNINSTALL_REG_SUBKEY, L"DisplayVersion", HEXAL_VER_W);
         writeRegString(regRoot, UNINSTALL_REG_SUBKEY, L"Publisher", L"Projet HEXAL");
         writeRegString(regRoot, UNINSTALL_REG_SUBKEY, L"InstallLocation", dst.wstring());
@@ -649,7 +717,7 @@ bool performInstall(const SetupConfig& cfg, std::wstring& report, const Progress
     }
 
     if (cfg.compVsCode && !cfg.skipRegistry) {
-        fs::path vsix = dst / L"vscode-hexal" / L"hexal-language-3.1.0.vsix";
+        fs::path vsix = dst / L"vscode-hexal" / (L"hexal-language-" HEXAL_VERSION_WIDE L".vsix");
         if (!fs::is_regular_file(vsix, ec)) vsix = dst / L"vscode-hexal" / L"hexal-language-3.0.0.vsix";
         if (fs::is_regular_file(vsix, ec)) {
             step(94, L"Installation de l'extension Visual Studio Code...");
@@ -657,8 +725,8 @@ bool performInstall(const SetupConfig& cfg, std::wstring& report, const Progress
         }
     }
 
-    step(100, L"HEXAL 3.1.0 a été installé avec succès !");
-    report = L"HEXAL 3.1.0 installé dans : " + dst.wstring();
+    step(100, L"HEXAL " HEXAL_VERSION_WIDE L" a été installé avec succès !");
+    report = L"HEXAL " HEXAL_VERSION_WIDE L" installé dans : " + dst.wstring();
     return true;
 }
 
@@ -715,12 +783,13 @@ bool performUninstall(const SetupConfig& cfg, std::wstring& report, const Progre
         // Strictly remove ONLY known HEXAL-owned files/dirs so user projects are NEVER deleted!
         static const wchar_t* KNOWN_FILES[] = {
             L"hexal.exe", L"hexal_qt6.dll", L"hexal_3d.dll", L"desinstaller.exe",
+            L"hexal.exe.ancien", L"hexal_qt6.dll.ancien", L"hexal_3d.dll.ancien",
             L"hexal_install.ini", L"README.md", L"INSTALLATION.md", L"CHANGELOG.md",
             L"MIGRATION_2_VERS_3.md", L"CONTRIBUER.md", L"VERSION",
-            L"HEXAL_AI_CONTEXT.md", L"AGENTS.md"
+            L"HEXAL_AI_CONTEXT.md", L"HEXAL_MODULES_AUDIT.md", L"HEXAL_MODULES_REPORT.json", L"AGENTS.md"
         };
         static const wchar_t* KNOWN_DIRS[] = {
-            L"qt", L"docs", L"exemples", L"applications", L"benchmarks", L"vscode-hexal"
+            L"qt", L"docs", L"exemples", L"applications", L"benchmarks", L"vscode-hexal", L"tests"
         };
         for (const wchar_t* f : KNOWN_FILES) {
             fs::path p = dst / f;
@@ -747,8 +816,8 @@ bool performUninstall(const SetupConfig& cfg, std::wstring& report, const Progre
         }
     }
 
-    step(100, L"HEXAL 3.1.0 a été désinstallé proprement. Vos projets personnels ont été conservés.");
-    report = L"HEXAL 3.1.0 désinstallé depuis : " + dst.wstring();
+    step(100, L"HEXAL " HEXAL_VERSION_WIDE L" a été désinstallé proprement. Vos projets personnels ont été conservés.");
+    report = L"HEXAL " HEXAL_VERSION_WIDE L" désinstallé depuis : " + dst.wstring();
     return true;
 }
 
@@ -899,7 +968,7 @@ void startBackgroundOperation(HWND hwnd, WizardState* st) {
     st->isWorking = true;
     st->progressPct.store(5);
     st->logLines.clear();
-    st->statusMsg = st->cfg.uninstall ? L"Désinstallation de HEXAL 3.1.0..." : L"Initialisation de l'installation...";
+    st->statusMsg = st->cfg.uninstall ? L"Désinstallation de HEXAL " HEXAL_VERSION_WIDE L"..." : L"Initialisation de l'installation...";
     st->page = 5;
     updatePageVisibility(hwnd, st);
 
@@ -944,7 +1013,7 @@ void paintWizard(HWND hwnd, HDC hdc, WizardState* st) {
     SelectObject(hdc, st->fBold);
     SetTextColor(hdc, COL_TEXT);
     RECT brandRc{76, 24, sideW - 12, 46};
-    DrawTextW(hdc, L"HEXAL 3.1.0", -1, &brandRc, DT_LEFT | DT_SINGLELINE);
+    DrawTextW(hdc, L"HEXAL " HEXAL_VERSION_WIDE, -1, &brandRc, DT_LEFT | DT_SINGLELINE);
     SelectObject(hdc, st->fSmall);
     SetTextColor(hdc, COL_CYAN);
     RECT subBrandRc{76, 46, sideW - 12, 64};
@@ -969,14 +1038,14 @@ void paintWizard(HWND hwnd, HDC hdc, WizardState* st) {
     int cx = sideW + 32;
     int cw = W - cx - 32;
     const wchar_t* titles[8] = {
-        L"Bienvenue dans HEXAL 3.1.0",
-        L"Découvrir l'écosystème HEXAL 3.1.0",
+        L"Bienvenue dans HEXAL " HEXAL_VERSION_WIDE,
+        L"Découvrir l'écosystème HEXAL " HEXAL_VERSION_WIDE,
         L"Choisir le type d'installation",
         L"Dossier d'installation",
         L"Sélection des composants",
         st->cfg.uninstall ? L"Désinstallation en cours..." : L"Installation en cours...",
         L"Résumé de l'installation",
-        st->cfg.uninstall ? L"Désinstallation terminée" : L"HEXAL 3.1.0 est prêt !"
+        st->cfg.uninstall ? L"Désinstallation terminée" : L"HEXAL " HEXAL_VERSION_WIDE L" est prêt !"
     };
     SelectObject(hdc, st->fTitle);
     SetTextColor(hdc, COL_TEXT);
@@ -991,7 +1060,7 @@ void paintWizard(HWND hwnd, HDC hdc, WizardState* st) {
         SetTextColor(hdc, COL_TEXT);
         RECT t1{cx + 22, 102, cx + cw - 22, 270};
         std::wstring intro =
-            L"Cet assistant va installer HEXAL 3.1.0 sur votre ordinateur Windows.\n\n"
+            L"Cet assistant va installer HEXAL " HEXAL_VERSION_WIDE L" sur votre ordinateur Windows.\n\n"
             L"• Installation utilisateur par défaut : AUCUN droit administrateur requis.\n"
             L"• Compilateur natif x86-64 autonome (aucune dépendance MSVC, GCC ou Python).\n"
             L"• Configuration automatique du PATH utilisateur sans doublons.\n"
@@ -1046,7 +1115,7 @@ void paintWizard(HWND hwnd, HDC hdc, WizardState* st) {
         drawRoundedRect(hdc, card, 12, COL_CARD, COL_BORDER);
         SelectObject(hdc, st->fBold); SetTextColor(hdc, COL_TEXT);
         RECT l1{cx + 20, 108, cx + cw - 20, 132};
-        DrawTextW(hdc, L"Emplacement d'installation de HEXAL 3.1.0 :", -1, &l1, DT_LEFT | DT_SINGLELINE);
+        DrawTextW(hdc, L"Emplacement d'installation de HEXAL " HEXAL_VERSION_WIDE L" :", -1, &l1, DT_LEFT | DT_SINGLELINE);
         SelectObject(hdc, st->fSmall); SetTextColor(hdc, COL_MUTED);
         RECT l2{cx + 20, 194, cx + cw - 20, 264};
         std::wstring info = L"Dossier des données utilisateur (plugins, paquets, cache) :\n" +
@@ -1098,7 +1167,7 @@ void paintWizard(HWND hwnd, HDC hdc, WizardState* st) {
 
         SelectObject(hdc, st->fBody); SetTextColor(hdc, COL_TEXT);
         std::wostringstream ss;
-        ss << L"Version : HEXAL 3.1.0\n"
+        ss << L"Version : HEXAL " HEXAL_VERSION_WIDE L"\n"
            << L"Dossier : " << st->cfg.installDir.wstring() << L"\n"
            << L"Portée  : " << (st->cfg.systemScope ? L"Système (administrateur)" : L"Utilisateur courant (sans administrateur)") << L"\n";
         if (!st->cfg.uninstall) {
@@ -1125,9 +1194,9 @@ void paintWizard(HWND hwnd, HDC hdc, WizardState* st) {
         drawRoundedRect(hdc, card, 12, COL_CARD, COL_BORDER);
         SelectObject(hdc, st->fBody); SetTextColor(hdc, COL_TEXT);
         std::wstring finTxt = st->cfg.uninstall
-            ? L"HEXAL 3.1.0 a été désinstallé proprement de votre système.\n\n"
+            ? L"HEXAL " HEXAL_VERSION_WIDE L" a été désinstallé proprement de votre système.\n\n"
               L"L'entrée PATH créée par HEXAL a été retirée et vos projets personnels ont été intégralement conservés."
-            : L"Félicitations ! HEXAL 3.1.0 est installé et configuré.\n\n"
+            : L"Félicitations ! HEXAL " HEXAL_VERSION_WIDE L" est installé et configuré.\n\n"
               L"IMPORTANT — OUVREZ UN NOUVEAU TERMINAL :\n"
               L"Les fenêtres PowerShell déjà ouvertes conservent leur ancien PATH. "
               L"Ouvrez un nouveau terminal Windows normal (sans administrateur), puis tapez :\n\n"
@@ -1194,22 +1263,22 @@ LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             st->hBtnBrowse = mk(L"BUTTON", L"Parcourir...", BS_OWNERDRAW, cx + 450, 143, 104, 32, IDC_BTN_BROWSE, st->fBold);
 
             // Page 4 component checkboxes
-            st->hChkCore     = mk(L"BUTTON", L"Compilateur natif HEXAL 3.1.0, Runtime, Bibliothèque standard & CLI (requis)", BS_AUTOCHECKBOX | WS_DISABLED, cx + 20, 94, 540, 24, IDC_CHK_CORE, st->fBold);
+            st->hChkCore     = mk(L"BUTTON", L"Compilateur natif HEXAL " HEXAL_VERSION_WIDE L", Runtime, Bibliothèque standard & CLI (requis)", BS_AUTOCHECKBOX | WS_DISABLED, cx + 20, 94, 540, 24, IDC_CHK_CORE, st->fBold);
             st->hChkQt       = mk(L"BUTTON", L"Extensions graphiques Qt 6 (Widgets, Qt Quick/QML, SQLite, Images)", BS_AUTOCHECKBOX, cx + 20, 128, 540, 24, IDC_CHK_QT);
             st->hChk3D       = mk(L"BUTTON", L"Moteur graphique 3D OpenGL modulaire (hexal_3d.dll)", BS_AUTOCHECKBOX, cx + 20, 160, 540, 24, IDC_CHK_3D);
             st->hChkDocs     = mk(L"BUTTON", L"Documentation complète (FR/EN) + HEXAL_AI_CONTEXT.md + AGENTS.md", BS_AUTOCHECKBOX, cx + 20, 192, 540, 24, IDC_CHK_DOCS);
             st->hChkExamples = mk(L"BUTTON", L"Exemples, 35 tutoriels et applications de démonstration", BS_AUTOCHECKBOX, cx + 20, 224, 540, 24, IDC_CHK_EXAMPLES);
-            st->hChkVsCode   = mk(L"BUTTON", L"Extension Visual Studio Code officielle (hexal-language-3.1.0.vsix)", BS_AUTOCHECKBOX, cx + 20, 256, 540, 24, IDC_CHK_VSCODE);
+            st->hChkVsCode   = mk(L"BUTTON", L"Extension Visual Studio Code officielle (hexal-language-" HEXAL_VERSION_WIDE L".vsix)", BS_AUTOCHECKBOX, cx + 20, 256, 540, 24, IDC_CHK_VSCODE);
             st->hChkPath     = mk(L"BUTTON", L"Ajouter HEXAL automatiquement au PATH utilisateur (sans doublon)", BS_AUTOCHECKBOX, cx + 20, 298, 540, 24, IDC_CHK_PATH);
             st->hChkAssoc    = mk(L"BUTTON", L"Associer les fichiers .hex et les projets hexal.toml avec l'icône HEXAL", BS_AUTOCHECKBOX, cx + 20, 330, 540, 24, IDC_CHK_ASSOC);
-            st->hChkShortcut = mk(L"BUTTON", L"Créer un raccourci « Terminal HEXAL 3.1.0 » dans le Menu Démarrer", BS_AUTOCHECKBOX, cx + 20, 362, 540, 24, IDC_CHK_SHORTCUT);
+            st->hChkShortcut = mk(L"BUTTON", L"Créer un raccourci « Terminal HEXAL " HEXAL_VERSION_WIDE L" » dans le Menu Démarrer", BS_AUTOCHECKBOX, cx + 20, 362, 540, 24, IDC_CHK_SHORTCUT);
 
             for (HWND chk : {st->hChkCore, st->hChkQt, st->hChk3D, st->hChkDocs, st->hChkExamples, st->hChkVsCode, st->hChkPath, st->hChkAssoc, st->hChkShortcut}) {
                 SendMessageW(chk, BM_SETCHECK, BST_CHECKED, 0);
             }
 
             // Page 7 finish checkbox
-            st->hChkOpenTerm = mk(L"BUTTON", L"Ouvrir un nouveau terminal PowerShell configuré pour HEXAL 3.1.0", BS_AUTOCHECKBOX, cx + 20, 332, 520, 26, IDC_CHK_OPEN_TERM);
+            st->hChkOpenTerm = mk(L"BUTTON", L"Ouvrir un nouveau terminal PowerShell configuré pour HEXAL " HEXAL_VERSION_WIDE, BS_AUTOCHECKBOX, cx + 20, 332, 520, 26, IDC_CHK_OPEN_TERM);
             SendMessageW(st->hChkOpenTerm, BM_SETCHECK, BST_UNCHECKED, 0);
 
             updatePageVisibility(hwnd, st);
@@ -1294,7 +1363,7 @@ LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             } else if (id == IDC_BTN_BROWSE) {
                 BROWSEINFOW bi{};
                 bi.hwndOwner = hwnd;
-                bi.lpszTitle = L"Choisissez le dossier d'installation de HEXAL 3.1.0";
+                bi.lpszTitle = L"Choisissez le dossier d'installation de HEXAL " HEXAL_VERSION_WIDE;
                 bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
                 PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
                 if (pidl) {
@@ -1311,8 +1380,8 @@ LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 startBackgroundOperation(hwnd, st);
             } else if (id == IDC_BTN_MAINT_UNINST) {
                 if (MessageBoxW(hwnd,
-                    L"Voulez-vous désinstaller HEXAL 3.1.0 ?\n\nL'entrée PATH créée par HEXAL sera retirée et vos projets personnels seront préservés.",
-                    L"HEXAL 3.1.0 — Confirmation de désinstallation", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                    L"Voulez-vous désinstaller HEXAL " HEXAL_VERSION_WIDE L" ?\n\nL'entrée PATH créée par HEXAL sera retirée et vos projets personnels seront préservés.",
+                    L"HEXAL " HEXAL_VERSION_WIDE L" — Confirmation de désinstallation", MB_YESNO | MB_ICONQUESTION) == IDYES) {
                     st->cfg.uninstall = true;
                     if (!st->existingPath.empty()) st->cfg.installDir = fs::path(st->existingPath);
                     startBackgroundOperation(hwnd, st);
@@ -1334,7 +1403,7 @@ LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 } else if (st->page == 7) {
                     if (st->cfg.openTerminalOnFinish && !st->cfg.uninstall) {
                         std::wstring args = L"-NoExit -Command \"$env:PATH = '" + st->cfg.installDir.wstring() +
-                                            L";' + $env:PATH; hexal version; Write-Host 'HEXAL 3.1.0 pret !' -ForegroundColor Cyan\"";
+                                            L";' + $env:PATH; hexal version; Write-Host 'HEXAL " HEXAL_VERSION_WIDE L" pret !' -ForegroundColor Cyan\"";
                         ShellExecuteW(nullptr, L"open", L"powershell.exe", args.c_str(), st->cfg.installDir.wstring().c_str(), SW_SHOW);
                     }
                     DestroyWindow(hwnd);
@@ -1412,15 +1481,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     int sx = (GetSystemMetrics(SM_CXSCREEN) - winW) / 2;
     int sy = (GetSystemMetrics(SM_CYSCREEN) - winH) / 2;
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Installateur HEXAL 3.1.0 — Écosystème de développement français",
+        0, wc.lpszClassName, L"Installateur HEXAL " HEXAL_VERSION_WIDE L" — Écosystème de développement français",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         sx, sy, winW, winH, nullptr, nullptr, hInst, &st);
 
     if (cfg.uninstall) {
         st.cfg.uninstall = true;
         if (MessageBoxW(hwnd,
-            L"Voulez-vous désinstaller HEXAL 3.1.0 et nettoyer son entrée PATH ?\nVos projets personnels seront préservés.",
-            L"HEXAL 3.1.0 — Désinstallation", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+            L"Voulez-vous désinstaller HEXAL " HEXAL_VERSION_WIDE L" et nettoyer son entrée PATH ?\nVos projets personnels seront préservés.",
+            L"HEXAL " HEXAL_VERSION_WIDE L" — Désinstallation", MB_YESNO | MB_ICONQUESTION) == IDYES) {
             ShowWindow(hwnd, nCmdShow);
             UpdateWindow(hwnd);
             startBackgroundOperation(hwnd, &st);

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Construit un bundle macOS .app et une image disque .dmg pour HEXAL 3.1.0
+# Construit un bundle macOS .app et une image disque .dmg pour HEXAL
 # Signe et notarise uniquement si HEXAL_APPLE_SIGN_ID est défini.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-VER="3.1.0"
+VER="$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION")"
 ARCH="$(uname -m)"
 STAGE="${ROOT_DIR}/build/dmg_stage"
 APP="${STAGE}/HEXAL.app"

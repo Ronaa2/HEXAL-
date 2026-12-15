@@ -1,5 +1,36 @@
 # Journal des modifications — HEXAL
 
+## 3.0.2 — 15 décembre 2026 — Fiabilisation intégrale du langage et de son écosystème
+
+### Source unique de versionnement (`VERSION = 3.0.2`)
+- Injection automatique de `VERSION` via CMake (`src/common/hx_version.hpp.in`, `installer/hexal_cli.rc.in`, `installer/hexal_setup.rc.in`) dans l'intégralité du compilateur, runtime, bibliothèque standard, extensions `hexal_qt6` / `hexal_3d`, CLI, LSP, DAP, MCP, exports JSON IA, scripts de packaging (`.deb`, `.rpm`, `.dmg`, Windows Setup) et extension VS Code `3.0.2`.
+
+### Certification automatisée des 31 modules standard
+- Nouvelle commande **`hexal modules verifier [--rapport-md ...] [--rapport-json ...]`** et `hexal modules rapport`.
+- Ajout de **31 suites de tests réels** (`tests/modules/test_<module>.hex`) validant chargement, fonctions, méthodes d'instance, cas limites, exceptions et absence de fuite mémoire ARC pour chacun des 31 modules, avec génération automatique de la matrice de fiabilité [`HEXAL_MODULES_AUDIT.md`](HEXAL_MODULES_AUDIT.md) + `HEXAL_MODULES_REPORT.json`.
+
+### Résolution d'espaces de noms, Analyse sémantique renforcée & Processus sécurisés
+- **Résolution définitive de la collision `importer texte` vs `texte(...)`** : séparation architecturale de l'espace de noms des modules dans `Sema` et `IRBuilder` (VM et backend natif x86-64) + ajout de la méthode universelle **`.vers_texte()`** sur toutes les valeurs HEXAL.
+- **Analyse sémantique statique étendue (50 diagnostics officiels)** : détection avant exécution des appels sur valeurs/modules non appelables (**`E3037`**), des membres/méthodes inexistants sur classes, structures, interfaces, collections, `Resultat`/`Option`, `Erreur` et primitifs (**`E3038`**), de l'arité des fonctions de modules (**`E3032`**), prise en charge de `: auto = nul`, des champs initialisés via `moi.champ` et des fonctions locales récursives auto-capturées.
+- **Exécution sécurisée sans shell** : ajout de **`processus.executer_args(executable, args, [options])`** (`CreateProcessW` avec échappement argv Windows / `fork`+`execvp`+`poll` POSIX, séparation stdout/stderr, `dossier`, `env`, `timeout_ms`, `jeton` d'annulation, tests anti-injection shell).
+- Harmonisation du module `temps` (11 fonctions alignées runtime/sema, support de `temps.formater(fmt)` et `temps.formater(ts, fmt)`).
+
+### Mémoire ARC, Déroulement d'exceptions & Collecteur de cycles
+- Implémentation d'un **collecteur de cycles Bacon-Rajan** (`hx_collect_cycles`, exposé via `systeme.collecter_cycles()`) et suivi intrusif des conteneurs ARC.
+- Registre thread-safe des callbacks Qt 6 et 3D libérés automatiquement à l'arrêt du runtime, brisant tous les cycles widget ↔ fermeture même après une exception non interceptée avant `interface.lancer()`.
+- Validation automatisée (`tests/test_memoire_arc.js`) : **0 objet ARC résiduel** sur 8 scénarios (exceptions interceptées et non interceptées, pile profonde, fermetures récursives, cycles multi-types, charge de 4 500 objets, Qt + exception, bus d'événements).
+
+### Refonte du moteur 3D OpenGL & Viewport 3D intégré Qt 6
+- Refonte de `src/qt3d/hexal_3d.cpp` : VAO/VBO/EBO GPU réels, sélection de shaders à 3 niveaux (`330 core` / `300 es` / `1.20`), textures GPU (`QOpenGLTexture`), éclairage Blinn-Phong, grille + axes XYZ, support HiDPI et repli logiciel Z-buffer garanti dans `paintGL()` (**zéro écran noir**).
+- Nouveau **Viewport 3D intégré directement dans les layouts Qt 6** (`interface.viewport_3d(scene)` / `scene.widget()`) via le pont C-ABI `HX_EXT_WIDGET_MAGIC`, et scène de référence prête à l'emploi `graphique3d.creer_scene_reference()`.
+- Validation automatisée (`tests/test_3d_rendu.js`) en mode headless (`offscreen`) **et** sur GPU OpenGL matériel réel (pixels non noirs vérifiés, 0 objet ARC résiduel).
+
+### HEXAL Explorer 3D, Francisation CI & Documentation zéro dérive
+- Fusion de la PR #1 (`feature/hexal-explorer-3d`) et mise à niveau de **`applications/hexal_file_explorer`** : copie récursive de dossiers, recherche récursive (noms + contenu), corbeille réversible avec restauration, Viewport 3D intégré dans un onglet central Qt 6 et `--auto-test` 100 % isolé en dossier temporaire.
+- Ajout du test CI de francisation intégrale (`tests/test_francisation_ci.js`) et complétion du catalogue exhaustif des méthodes d'instance vérifiées dans `HEXAL_AI_CONTEXT.md`.
+
+---
+
 ## 3.1.0 — 14 décembre 2026 — The French Intelligent Programming Ecosystem
 
 ### Installateur Windows moderne sans droits administrateur & Confiance Windows

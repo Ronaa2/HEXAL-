@@ -1,0 +1,25 @@
+# Certification officielle du module standard : regex (HEXAL 3.0.2)
+importer regex
+importer regex comme re_alias
+importer tests
+
+tests.affirmer(regex.correspond("^[a-z]+-[0-9]+$", "hexal-302"), "correspond vrai")
+tests.affirmer(non re_alias.correspond("^[0-9]+$", "abc"), "correspond faux")
+tests.affirmer_egal(regex.chercher("[0-9]+", "version 302 stable"), "302", "chercher trouvé")
+tests.affirmer_egal(regex.chercher("[0-9]+", "aucun chiffre"), nul, "chercher absent -> nul")
+tests.affirmer_egal(regex.trouver_tout("[0-9]+", "a1 b22 c333"), ["1", "22", "333"], "trouver_tout")
+variable grps = regex.groupes("([a-z]+)=([0-9]+)", "port=8080")
+tests.affirmer(longueur(grps) >= 2, "groupes capturés")
+tests.affirmer_egal(regex.remplacer("[0-9]+", "id=42 et id=99", "X"), "id=X et id=X", "remplacer")
+tests.affirmer_egal(regex.decouper("[,; ]+", "a, b; c d"), ["a", "b", "c", "d"], "decouper")
+
+# Robustesse : regex invalide
+variable err_ok = faux
+essayer
+    regex.correspond("[non_ferme", "abc")
+attraper e
+    err_ok = vrai
+fin
+tests.affirmer(err_ok, "motif regex invalide lève une erreur")
+
+afficher("CERT_MODULE_OK: regex")

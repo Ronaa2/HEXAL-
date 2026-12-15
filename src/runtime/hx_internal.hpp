@@ -22,12 +22,45 @@ void hx_mem_on_alloc();
 void hx_mem_on_free();
 void hx_mem_reset_stats();
 void hx_mem_get_stats(int64_t* allocs, int64_t* frees, int64_t* active, int64_t* peak);
+struct HxObjHeader;
+void hx_gc_track(HxObjHeader* o);
+void hx_gc_untrack(HxObjHeader* o);
+int64_t hx_collect_cycles();
+
+inline bool hx_is_gc_container_kind(HxKind k) {
+    switch (k) {
+        case HX_LISTE:
+        case HX_DICO:
+        case HX_TUPLE:
+        case HX_ENSEMBLE:
+        case HX_FONCTION:
+        case HX_OBJET:
+        case HX_ENUM:
+        case HX_CELL:
+        case HX_CANAL:
+        case HX_TACHE:
+            return true;
+        default:
+            return false;
+    }
+}
 
 struct HxObjHeader {
     std::atomic<int64_t> refcount{1};
     HxKind kind;
-    explicit HxObjHeader(HxKind k) : kind(k) { hx_mem_on_alloc(); }
-    virtual ~HxObjHeader() { hx_mem_on_free(); }
+    HxObjHeader* gc_prev = nullptr;
+    HxObjHeader* gc_next = nullptr;
+    int64_t gc_refs = 0;
+    uint8_t gc_state = 0;
+    bool gc_tracked = false;
+    explicit HxObjHeader(HxKind k) : kind(k) {
+        hx_mem_on_alloc();
+        if (hx_is_gc_container_kind(k)) hx_gc_track(this);
+    }
+    virtual ~HxObjHeader() {
+        if (gc_tracked) hx_gc_untrack(this);
+        hx_mem_on_free();
+    }
 };
 
 // RAII guard for HxVal inside runtime C++ functions

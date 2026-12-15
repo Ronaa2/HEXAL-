@@ -1,4 +1,5 @@
 #include "lsp/lsp_server.hpp"
+#include "common/hx_version.hpp"
 #include "lexer/lexer.hpp"
 #include "parser/formatter.hpp"
 #include "parser/parser.hpp"
@@ -439,7 +440,7 @@ int runLspServer() {
             res.obj["capabilities"] = std::move(caps);
             JVal info = JVal::makeObj();
             info.obj["name"] = JVal::makeStr("hexal-lsp");
-            info.obj["version"] = JVal::makeStr("3.0.0");
+            info.obj["version"] = JVal::makeStr(HEXAL_VERSION_STR);
             res.obj["serverInfo"] = std::move(info);
             reply(std::move(res));
         } else if (method == "shutdown") {

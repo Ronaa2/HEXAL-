@@ -123,7 +123,8 @@ try {
     // 2. Machine-readable JSON output via `hexal diagnostics <file> --format json`
     const jr = runHexal(['diagnostics', filePath, '--format', 'json']);
     const parsed = JSON.parse(jr.stdout);
-    assert.strictEqual(parsed.schema_version, '3.1.0', `[Cas ${c.id}] schema_version 3.1.0 attendu`);
+    const expectedVer = fs.readFileSync(path.join(repoRoot, 'VERSION'), 'utf8').trim();
+    assert.strictEqual(parsed.schema_version, expectedVer, `[Cas ${c.id}] schema_version ${expectedVer} attendu`);
     const found = (parsed.diagnostics || []).find(d => d.code === c.code);
     assert.ok(found, `[Cas ${c.id}: ${c.name}] Diagnostic JSON ${c.code} introuvable dans:\n${jr.stdout}`);
     assert.ok(found.message && found.message.length > 5, `[Cas ${c.id}] message vide`);

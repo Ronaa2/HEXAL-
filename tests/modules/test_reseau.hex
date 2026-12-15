@@ -1,0 +1,71 @@
+# Certification officielle du module standard : reseau (HEXAL 3.0.2)
+# Teste un véritable serveur HTTP local + client HTTP + TCP/UDP/DNS en boucle locale (100% hors-ligne!)
+importer reseau
+importer reseau comme net_alias
+importer concurrence
+importer tests
+
+# 1. Serveur HTTP sur port dynamique (0) + requêtes GET/POST/PUT/DELETE réelles depuis un thread client
+variable srv = reseau.creer_serveur_http(0)
+variable port = reseau.port_serveur(srv)
+tests.affirmer(port > 0, "port dynamique assigné")
+
+variable t_srv = concurrence.lancer(fonction()
+    repeter 3 fois
+        reseau.servir_une_requete(srv, fonction(req)
+            si req["chemin"] == "/ping" alors
+                retourner {"statut": 200, "corps": "{\"pong\":true}", "entetes": {"Content-Type": "application/json"}}
+            fin
+            si req["methode"] == "POST" et req["chemin"] == "/echo" alors
+                retourner {"statut": 201, "corps": req["corps"]}
+            fin
+            retourner {"statut": 404, "corps": "introuvable"}
+        fin)
+    fin
+    retourner vrai
+fin)
+
+variable base = "http://127.0.0.1:" + texte(port)
+variable r1 = reseau.get(base + "/ping")
+tests.affirmer(r1["succes"], "GET /ping succes")
+tests.affirmer_egal(r1["statut"], 200, "GET /ping statut 200")
+tests.affirmer(r1.json()["pong"], "r1.json() analyse le corps JSON")
+
+variable r2 = net_alias.post(base + "/echo", "bonjour_post")
+tests.affirmer_egal(r2["statut"], 201, "POST /echo statut 201")
+tests.affirmer_egal(r2["corps"], "bonjour_post", "POST /echo corps exact")
+
+variable r3 = reseau.get(base + "/absent")
+tests.affirmer_egal(r3["statut"], 404, "GET /absent statut 404")
+
+concurrence.attendre(t_srv)
+reseau.fermer_serveur(srv)
+
+# 2. Résolution DNS locale & socket UDP natif
+variable ips = reseau.resoudre_dns("localhost")
+tests.affirmer(longueur(ips) >= 1, "resoudre_dns(localhost)")
+variable udp = reseau.udp_creer(0)
+tests.affirmer(udp != nul, "socket UDP créé")
+udp.fermer()
+
+# 3. TCP loopback natif
+variable tcp_srv = reseau.tcp_ecouter(0)
+variable tcp_port = tcp_srv.port()
+variable t_tcp = concurrence.lancer(fonction()
+    variable cli = tcp_srv.accepter(2000)
+    si cli != nul alors
+        variable recu = cli.recevoir(64)
+        cli.envoyer("ECHO:" + recu)
+        cli.fermer()
+    fin
+    retourner vrai
+fin)
+variable cli_tcp = reseau.tcp_connecter("127.0.0.1", tcp_port, 2000)
+cli_tcp.envoyer("HEXAL")
+variable rep_tcp = cli_tcp.recevoir(64)
+cli_tcp.fermer()
+concurrence.attendre(t_tcp)
+tcp_srv.fermer()
+tests.affirmer_egal(rep_tcp, "ECHO:HEXAL", "échange TCP natif exact")
+
+afficher("CERT_MODULE_OK: reseau")

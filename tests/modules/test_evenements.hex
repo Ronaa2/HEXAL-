@@ -1,0 +1,48 @@
+# Certification officielle du module standard : evenements (HEXAL 3.0.2)
+importer evenements
+importer evenements comme ev_alias
+importer tests
+
+variable bus = evenements.creer_bus()
+bus.declarer("utilisateur_cree", {"nom": "texte", "age": "entier"})
+
+variable recus = []
+variable id1 = bus.abonner("utilisateur_cree", fonction(d)
+    recus.ajouter(d["nom"])
+fin)
+variable fois = 0
+bus.abonner_une_fois("utilisateur_cree", fonction(d)
+    fois += 1
+fin)
+tests.affirmer_egal(bus.nombre_abonnes("utilisateur_cree"), 2, "nombre_abonnes == 2")
+
+variable r1 = bus.emettre("utilisateur_cree", {"nom": "Alice", "age": 30})
+variable r2 = bus.emettre("utilisateur_cree", {"nom": "Bob", "age": 25})
+tests.affirmer_egal(recus, ["Alice", "Bob"], "écouteur appelé 2 fois")
+tests.affirmer_egal(fois, 1, "ecouter_une_fois appelé 1 seule fois")
+tests.affirmer(r1["emis"] >= 2 et r2["emis"] >= 1, "rapport emettre")
+
+tests.affirmer(bus.desabonner(id1), "desabonner retourne vrai")
+bus.emettre("utilisateur_cree", {"nom": "Charlie", "age": 20})
+tests.affirmer_egal(longueur(recus), 2, "plus appelé après désabonnement")
+tests.affirmer(longueur(bus.historique()) >= 3, "historique enregistré")
+
+# Robustesse : données non conformes au schéma typé -> ErreurType / ErreurValeur
+variable err_schema = faux
+essayer
+    bus.emettre("utilisateur_cree", {"nom": "Erreur", "age": "pas_un_entier"})
+attraper e
+    err_schema = vrai
+fin
+tests.affirmer(err_schema, "schéma événement typé appliqué")
+
+# Bus global partagé
+variable g = ev_alias.bus_global()
+variable ping = faux
+variable gid = g.abonner("ping_cert", fonction(d) ping = vrai fin)
+g.emettre("ping_cert", nul)
+tests.affirmer(ping, "bus_global fonctionnel")
+g.desabonner(gid)
+bus.vider()
+
+afficher("CERT_MODULE_OK: evenements")

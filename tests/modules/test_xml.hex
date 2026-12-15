@@ -1,0 +1,30 @@
+# Certification officielle du module standard : xml (HEXAL 3.0.2)
+importer xml
+importer xml comme x_alias
+importer tests
+
+variable doc = "<projet nom=\"HEXAL\" version=\"3.0.2\"><module>math</module><module>texte</module></projet>"
+variable arbre = xml.analyser(doc)
+tests.affirmer_egal(arbre["balise"], "projet", "balise racine")
+tests.affirmer_egal(arbre["attributs"]["nom"], "HEXAL", "attribut XML")
+
+variable premier = x_alias.chercher(arbre, "module")
+tests.affirmer_egal(premier["texte"], "math", "xml.chercher")
+
+variable tous = xml.chercher_tout(arbre, "module")
+tests.affirmer_egal(longueur(tous), 2, "xml.chercher_tout == 2")
+tests.affirmer_egal(tous[1]["texte"], "texte", "second enfant XML")
+
+variable ser = xml.serialiser(arbre)
+tests.affirmer(ser.contient("<projet") et ser.contient("texte</module>"), "xml.serialiser")
+
+# Robustesse : XML malformé
+variable err_ok = faux
+essayer
+    xml.analyser("<ouvert><ferme></autre>")
+attraper e
+    err_ok = vrai
+fin
+tests.affirmer(err_ok, "XML malformé rejeté")
+
+afficher("CERT_MODULE_OK: xml")

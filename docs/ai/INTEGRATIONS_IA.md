@@ -1,6 +1,6 @@
-# Intégrer HEXAL 3.0 avec les Assistants IA
+# Intégrer HEXAL 3.0.2 avec les Assistants IA
 
-HEXAL 3.0.0 est indépendant de tout fournisseur IA. Il fonctionne avec tout assistant compatible **MCP** ou **CLI JSON**.
+HEXAL 3.0.2 est indépendant de tout fournisseur IA. Il fonctionne avec tout assistant compatible **MCP** ou **CLI JSON**.
 
 ---
 

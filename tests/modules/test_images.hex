@@ -1,0 +1,45 @@
+# Certification officielle du module standard : images (HEXAL 3.0.2)
+importer images
+importer images comme img_alias
+importer fichiers
+importer systeme
+importer tests
+
+variable im = images.creer(64, 48, "#38bdf8")
+tests.affirmer_egal(images.largeur(im), 64, "largeur == 64")
+tests.affirmer_egal(img_alias.hauteur(im), 48, "hauteur == 48")
+
+variable redim = images.redimensionner(im, 32, 24)
+tests.affirmer_egal(images.largeur(redim), 32, "redimensionner largeur")
+tests.affirmer_egal(images.hauteur(redim), 24, "redimensionner hauteur")
+
+variable rognee = images.rogner(im, 10, 10, 20, 20)
+tests.affirmer_egal(images.largeur(rognee), 20, "rogner largeur")
+
+variable piv = images.pivoter(im, 90.0)
+tests.affirmer(images.largeur(piv) > 0, "pivoter 90°")
+
+variable gris = images.niveaux_gris(im)
+tests.affirmer_egal(images.largeur(gris), 64, "niveaux_gris")
+
+variable inv = images.inverser_couleurs(im)
+tests.affirmer_egal(images.hauteur(inv), 48, "inverser_couleurs")
+
+# Sauvegarde & rechargement PNG réel
+variable tmp = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_cert_img_" + texte(systeme.pid()) + ".png")
+tests.affirmer(images.sauvegarder(im, tmp), "sauvegarder PNG")
+tests.affirmer(fichiers.taille(tmp) > 50, "fichier PNG non vide")
+variable relue = images.charger(tmp)
+tests.affirmer_egal(images.largeur(relue), 64, "charger PNG largeur")
+fichiers.supprimer(tmp)
+
+# Robustesse : fichier inexistant
+variable err_ok = faux
+essayer
+    images.charger("image_absente_hexal_999.png")
+attraper e
+    err_ok = vrai
+fin
+tests.affirmer(err_ok, "images.charger inexistant lève erreur")
+
+afficher("CERT_MODULE_OK: images")

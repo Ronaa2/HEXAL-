@@ -98,6 +98,7 @@ public:
 private:
     struct Scope {
         std::unordered_map<std::string, SymbolEntry> vars;
+        std::unordered_map<std::string, SymbolEntry> modules;
     };
 
     SemaResult res_;
@@ -127,6 +128,9 @@ private:
                                      const std::string& fallbackConseil = "");
     void definir(const SymbolEntry& sym);
     SymbolEntry* chercher(const std::string& nom);
+    SymbolEntry* chercherModule(const std::string& nom);
+    static bool estConversionNative(const std::string& nom);
+    void collecterChampsMoi(const std::vector<StmtPtr>& stmts, ClassMeta& cm);
     void enregistrerRef(const std::string& nom, const SourceLoc& loc, const SymbolEntry& sym);
 
     TypePtr resoudreType(const TypeAnnotation& ta);

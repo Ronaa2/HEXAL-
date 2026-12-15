@@ -1,1 +1,1 @@
-﻿90bee932218ac01a90c223cc20dd295ff44cb8d944fa82d59bc2a74aa504fb8f  HEXAL-3.1.0-Setup.exe
+﻿dbaebdab368ac1ea02233875c84cf20355b1190157a531d13fea0f3a94cee25d  HEXAL-3.0.2-Setup.exe

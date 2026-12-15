@@ -1352,22 +1352,31 @@ void IRBuilder::emitStmt(const StmtPtr& stmt) {
     }
 
     if (auto fn = std::dynamic_pointer_cast<FonctionStmt>(stmt)) {
-        // Nested function inside a block/function
+        // Nested function inside a block/function — boxed in HxCell so self-recursion works cleanly!
+        int nulR = curFn().newReg();
+        IRInst cn; cn.op = IROp::CONST_NUL; cn.dst = nulR;
+        curFn().emit(cn);
+        int cellReg = curFn().newReg();
+        IRInst mcell; mcell.op = IROp::MAKE_CELL; mcell.dst = cellReg; mcell.a = nulR;
+        curFn().emit(mcell);
+        curCtx().scopes.back()[fn->nom] = {false, false, true, cellReg};
+
         std::vector<int> caps;
         std::string iname = "nested_" + fn->nom + "_" + std::to_string(lambdaCounter_++);
-        // Pre-bind slot in current scope for recursion
-        int slotReg = curFn().newReg();
-        curCtx().scopes.back()[fn->nom] = {false, false, false, slotReg};
         int fidx = compileFunctionBody(iname, fn->nom, curCtx().fichier, fn->loc.ligne,
                                        fn->params, fn->corps, nullptr, false, curCtx().classeCourante, caps, fn->estAsynchrone);
+        int fnReg = curFn().newReg();
         IRInst mc;
         mc.op = IROp::MAKE_CLOSURE;
-        mc.dst = slotReg;
+        mc.dst = fnReg;
         mc.funcIdx = fidx;
         mc.strIdx = mod_.internString(fn->nom);
         mc.immI = static_cast<int64_t>(fn->params.size());
         mc.regs = std::move(caps);
         curFn().emit(mc);
+
+        IRInst cs; cs.op = IROp::CELL_SET; cs.a = cellReg; cs.b = fnReg;
+        curFn().emit(cs);
         return;
     }
 
@@ -1677,7 +1686,12 @@ void IRBuilder::emitStmt(const StmtPtr& stmt) {
             std::string bindName = imp->alias.empty() ? imp->module : imp->alias;
             size_t dot = bindName.rfind('.');
             if (imp->alias.empty() && dot != std::string::npos) bindName = bindName.substr(dot + 1);
-            bindSym(bindName, modR);
+            // Séparer l'espace de noms des modules partageant le nom d'une conversion native (ex. texte / texte(...))
+            if (estConversionNative(bindName)) {
+                bindSym("__hx_modns::" + bindName, modR);
+            } else {
+                bindSym(bindName, modR);
+            }
         } else {
             for (const auto& sym : imp->symboles) {
                 std::string localName = sym.alias.empty() ? sym.nom : sym.alias;
@@ -1694,6 +1708,23 @@ void IRBuilder::emitStmt(const StmtPtr& stmt) {
 // ============================================================================
 // Expression Lowering
 // ============================================================================
+
+bool IRBuilder::estConversionNative(const std::string& name) {
+    return name == "texte" || name == "entier" || name == "decimal" || name == "nombre" ||
+           name == "booleen" || name == "liste" || name == "tuple" || name == "ensemble";
+}
+
+int IRBuilder::emitMemberTarget(const ExprPtr& objExpr) {
+    if (auto oid = std::dynamic_pointer_cast<IdentExpr>(objExpr)) {
+        if (estConversionNative(oid->nom) && !resolveVar(oid->nom)) {
+            std::string nsKey = "__hx_modns::" + oid->nom;
+            if (resolveVar(nsKey)) {
+                return emitLoadVar(nsKey);
+            }
+        }
+    }
+    return emitExpr(objExpr);
+}
 
 std::vector<int> IRBuilder::emitCallArgsWithKwargs(const std::vector<AppelArg>& args) {
     std::vector<int> posRegs;
@@ -1923,7 +1954,7 @@ int IRBuilder::emitExpr(const ExprPtr& expr) {
         return r;
     }
     if (auto mem = std::dynamic_pointer_cast<MembreExpr>(expr)) {
-        int oR = emitExpr(mem->objet);
+        int oR = emitMemberTarget(mem->objet);
         int r = curFn().newReg();
         IRInst ag; ag.op = IROp::ATTR_GET; ag.dst = r; ag.a = oR; ag.strIdx = mod_.internString(mem->membre);
         curFn().emit(ag);
@@ -1932,7 +1963,7 @@ int IRBuilder::emitExpr(const ExprPtr& expr) {
     if (auto app = std::dynamic_pointer_cast<AppelExpr>(expr)) {
         // Method call: obj.methode(args...) — supports named arguments via trailing HX_KWARGS!
         if (auto mem = std::dynamic_pointer_cast<MembreExpr>(app->cible)) {
-            int oR = emitExpr(mem->objet);
+            int oR = emitMemberTarget(mem->objet);
             std::vector<int> argRegs = emitCallArgsWithKwargs(app->args);
             int r = curFn().newReg();
             IRInst cm; cm.op = IROp::CALL_METHOD; cm.dst = r; cm.a = oR;

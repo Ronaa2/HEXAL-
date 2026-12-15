@@ -1,0 +1,71 @@
+# Certification officielle du module standard : fichiers (HEXAL 3.0.2)
+importer fichiers
+importer fichiers comme fs_alias
+importer systeme
+importer tests
+
+variable tmp_base = fichiers.joindre_chemin(systeme.repertoires()["temporaire"], "hexal_cert_fichiers_" + texte(systeme.pid()))
+si fichiers.existe(tmp_base) alors fichiers.supprimer_dossier(tmp_base) fin
+fichiers.creer_dossier(tmp_base)
+
+# 1. Écriture, lecture, ajout, lignes
+variable f1 = fichiers.joindre_chemin(tmp_base, "note.txt")
+fichiers.ecrire(f1, "Ligne 1\n")
+fichiers.ajouter(f1, "Ligne 2\n")
+tests.affirmer(fichiers.existe(f1), "fichier existe")
+tests.affirmer(fichiers.est_fichier(f1), "est_fichier")
+tests.affirmer(non fichiers.est_dossier(f1), "pas un dossier")
+variable contenu = fs_alias.lire(f1)
+tests.affirmer(contenu.contient("Ligne 1") et contenu.contient("Ligne 2"), "contenu lu conforme")
+variable lignes = fichiers.lire_lignes(f1)
+tests.affirmer(longueur(lignes) >= 2, "lire_lignes >= 2")
+tests.affirmer(fichiers.taille(f1) > 10, "taille > 10")
+
+# 2. Copie, déplacement, chemins, métadonnées
+variable f2 = fichiers.joindre_chemin(tmp_base, "copie.txt")
+variable f3 = fichiers.joindre_chemin(tmp_base, "deplace.txt")
+fichiers.copier(f1, f2)
+tests.affirmer(fichiers.existe(f2), "copie créée")
+fichiers.deplacer(f2, f3)
+tests.affirmer(non fichiers.existe(f2), "source déplacée")
+tests.affirmer(fichiers.existe(f3), "destination présente")
+tests.affirmer_egal(fichiers.extension(f3), ".txt", "extension .txt")
+tests.affirmer_egal(fichiers.nom_fichier(f3), "deplace.txt", "nom_fichier")
+tests.affirmer(longueur(fichiers.chemin_absolu(f3)) > 5, "chemin_absolu")
+tests.affirmer(fichiers.est_dossier(fichiers.dossier_parent(f3)), "dossier_parent")
+variable meta = fichiers.metadonnees(f3)
+tests.affirmer_egal(meta["nom"], "deplace.txt", "metadonnees.nom")
+
+# 3. Parcours de dossiers, octets & accès asynchrone
+variable sous = fichiers.joindre_chemin(tmp_base, "sous_dir")
+fichiers.creer_dossier(sous)
+variable f_hex = fichiers.joindre_chemin(sous, "data.hex")
+fichiers.ecrire(f_hex, "variable x = 1")
+variable liste_dir = fichiers.lister(tmp_base)
+tests.affirmer(longueur(liste_dir) >= 3, "lister >= 3 entrées")
+variable f_bin = fichiers.joindre_chemin(tmp_base, "octets.bin")
+fichiers.ecrire_octets(f_bin, [72, 69, 88, 65, 76])
+variable octets = fichiers.lire_octets(f_bin)
+tests.affirmer_egal(octets, [72, 69, 88, 65, 76], "ecrire_octets / lire_octets")
+variable t_ec = fichiers.ecrire_async(fichiers.joindre_chemin(tmp_base, "async.txt"), "bonjour_async")
+attendre t_ec
+variable t_lu = fichiers.lire_async(fichiers.joindre_chemin(tmp_base, "async.txt"))
+tests.affirmer_egal(attendre t_lu, "bonjour_async", "ecrire_async / lire_async")
+
+# 4. Robustesse : lecture d'un fichier inexistant -> ErreurFichier
+variable err_attrapee = faux
+essayer
+    fichiers.lire(fichiers.joindre_chemin(tmp_base, "introuvable_xyz_999.txt"))
+attraper e
+    err_attrapee = vrai
+    tests.affirmer(e.type == "ErreurFichier" et longueur(e.message) > 0, "ErreurFichier + message détaillé")
+fin
+tests.affirmer(err_attrapee, "ErreurFichier levée sur fichier absent")
+
+# 5. Nettoyage complet
+fichiers.supprimer(f1)
+tests.affirmer(non fichiers.existe(f1), "fichier supprimé")
+fichiers.supprimer_dossier(tmp_base)
+tests.affirmer(non fichiers.existe(tmp_base), "dossier temporaire nettoyé")
+
+afficher("CERT_MODULE_OK: fichiers")

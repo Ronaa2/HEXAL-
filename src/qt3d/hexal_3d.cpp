@@ -1,11 +1,13 @@
 // ============================================================================
-// HEXAL 3.0.0 — Modular Optional 3D Graphics Engine (`hexal_3d.dll`)
-// Real GPU OpenGL 3.3 Core (via Qt6::OpenGLWidgets) + Depth-Buffered Software
-// Rasterizer for guaranteed headless/offscreen PNG capture + OBJ & glTF/GLB!
-// Zero dependencies imposed on console or 2D GUI HEXAL applications.
+// HEXAL 3.0.2 — Modular Optional 3D Graphics Engine (`hexal_3d.dll`)
+// Real GPU OpenGL 3.3 Core (VAO/VBO/EBO + GPU Textures + Blinn-Phong + Grid/Axes)
+// + Automatic Software Rasterizer Fallback (zero black-screen guarantee!)
+// + Native Qt 6 Embedded Viewport (`scene.widget()` / `interface.viewport_3d()`)
+// + OBJ & glTF/GLB Model Loaders
 // ============================================================================
 
 #include "runtime/hx_gui_abi.h"
+#include "common/hx_version.hpp"
 
 #include <QApplication>
 #include <QByteArray>
@@ -21,12 +23,17 @@
 #include <QKeySequence>
 #include <QMatrix4x4>
 #include <QMouseEvent>
+#include <QOpenGLBuffer>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLTexture>
+#include <QOpenGLVertexArrayObject>
 #include <QOpenGLWidget>
+#include <QPainter>
 #include <QPointer>
+#include <QSizePolicy>
+#include <QSurfaceFormat>
 #include <QTimer>
 #include <QVector2D>
 #include <QVector3D>
@@ -40,8 +47,11 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace hx3d {
@@ -52,11 +62,25 @@ static int g_argc = 1;
 static char g_arg0[] = "hexal3d";
 static char* g_argv[] = { g_arg0, nullptr };
 
+static QSurfaceFormat makeDefault3DFormat() {
+    QSurfaceFormat fmt = QSurfaceFormat::defaultFormat();
+    fmt.setDepthBufferSize(24);
+    fmt.setStencilBufferSize(8);
+    fmt.setSamples(4);
+#ifdef __APPLE__
+    fmt.setVersion(3, 3);
+    fmt.setProfile(QSurfaceFormat::CoreProfile);
+#endif
+    return fmt;
+}
+
 static QApplication* ensureApp() {
     if (auto* ex = qobject_cast<QApplication*>(QCoreApplication::instance())) return ex;
     if (!g_ownedApp) {
+        QSurfaceFormat::setDefaultFormat(makeDefault3DFormat());
         g_ownedApp = new QApplication(g_argc, g_argv);
         g_ownedApp->setApplicationName("HEXAL 3D");
+        g_ownedApp->setApplicationVersion(HEXAL_VERSION_STR);
     }
     return g_ownedApp;
 }
@@ -127,11 +151,29 @@ static QVector3D argVec3(const HxVal* a, int64_t n, int64_t pos, const char* kw,
     return res;
 }
 
+struct HxCb3D;
+static std::mutex g_cb3dMtx;
+static std::unordered_set<HxCb3D*> g_liveCb3D;
+
 struct HxCb3D {
     HxRuntimeAPI* rt = nullptr;
     HxVal fn = hx_nul();
-    HxCb3D(HxRuntimeAPI* r, HxVal f) : rt(r), fn(f) { if (g_host) g_host->retain(&fn); }
-    ~HxCb3D() { if (g_host) g_host->release(&fn); }
+    HxCb3D(HxRuntimeAPI* r, HxVal f) : rt(r), fn(f) {
+        if (g_host) g_host->retain(&fn);
+        std::lock_guard<std::mutex> lk(g_cb3dMtx);
+        g_liveCb3D.insert(this);
+    }
+    ~HxCb3D() {
+        {
+            std::lock_guard<std::mutex> lk(g_cb3dMtx);
+            g_liveCb3D.erase(this);
+        }
+        releaseNow();
+    }
+    void releaseNow() {
+        if (g_host && fn.kind != HX_NUL) g_host->release(&fn);
+        fn = hx_nul();
+    }
     void call(const HxVal* args, int64_t argc) {
         if (!g_host || !rt || fn.kind != HX_FONCTION) return;
         HxVal out = hx_nul();
@@ -139,6 +181,15 @@ struct HxCb3D {
         g_host->release(&out);
     }
 };
+
+static void releaseAllCb3D() {
+    std::vector<HxCb3D*> cbs;
+    {
+        std::lock_guard<std::mutex> lk(g_cb3dMtx);
+        cbs.assign(g_liveCb3D.begin(), g_liveCb3D.end());
+    }
+    for (HxCb3D* cb : cbs) if (cb) cb->releaseNow();
+}
 
 // ============================================================================
 // 3D Geometry, Meshes, Materials, OBJ & glTF/GLB Loaders
@@ -166,6 +217,7 @@ struct Object3D {
     float shininess = 32.0f;
     float metallic = 0.1f;
     QImage textureImg;
+    uint64_t textureGen = 0;
     bool visible = true;
 
     QMatrix4x4 modelMatrix() const {
@@ -197,6 +249,14 @@ struct Camera3D {
             distance * std::cos(pr) * std::sin(yr),
             distance * std::sin(pr),
             distance * std::cos(pr) * std::cos(yr));
+    }
+    void syncOrbitFromPosition() {
+        QVector3D d = position - target;
+        float len = d.length();
+        if (len < 0.001f) return;
+        distance = std::clamp(len, 0.5f, 200.0f);
+        pitch = std::clamp(std::asin(std::clamp(d.y() / len, -1.0f, 1.0f)) * 180.0f / 3.14159265f, -85.0f, 85.0f);
+        yaw = std::atan2(d.x(), d.z()) * 180.0f / 3.14159265f;
     }
     QMatrix4x4 viewMatrix() const {
         QMatrix4x4 v;
@@ -538,10 +598,53 @@ static bool loadGltfOrGlbMesh(const QString& path, Mesh3D& out, std::string& err
 // Software Depth-Buffered 3D Rasterizer (for guaranteed offscreen PNG capture!)
 // ============================================================================
 
+static QImage makeCheckerboardTexture(int sz = 128, const QColor& c1 = QColor("#38bdf8"), const QColor& c2 = QColor("#1e3a8a")) {
+    QImage img(sz, sz, QImage::Format_ARGB32);
+    int tile = std::max(8, sz / 8);
+    for (int y = 0; y < sz; ++y) {
+        for (int x = 0; x < sz; ++x) {
+            bool odd = (((x / tile) + (y / tile)) & 1) != 0;
+            img.setPixelColor(x, y, odd ? c1 : c2);
+        }
+    }
+    return img;
+}
+
+struct LineVertex3D {
+    QVector3D pos;
+    QVector3D color;
+};
+
+static void buildGridAndAxesLines(bool showGrid, bool showAxes, std::vector<LineVertex3D>& out) {
+    out.clear();
+    if (showGrid) {
+        QVector3D majorCol(0.32f, 0.40f, 0.54f);
+        QVector3D minorCol(0.20f, 0.26f, 0.38f);
+        for (int i = -6; i <= 6; ++i) {
+            QVector3D col = (i == 0) ? majorCol : minorCol;
+            float fi = static_cast<float>(i);
+            out.push_back({QVector3D(fi, 0.002f, -6.0f), col});
+            out.push_back({QVector3D(fi, 0.002f,  6.0f), col});
+            out.push_back({QVector3D(-6.0f, 0.002f, fi), col});
+            out.push_back({QVector3D( 6.0f, 0.002f, fi), col});
+        }
+    }
+    if (showAxes) {
+        // +X Rouge, +Y Vert, +Z Bleu
+        out.push_back({QVector3D(0.0f, 0.01f, 0.0f), QVector3D(0.96f, 0.28f, 0.28f)});
+        out.push_back({QVector3D(2.5f, 0.01f, 0.0f), QVector3D(0.96f, 0.28f, 0.28f)});
+        out.push_back({QVector3D(0.0f, 0.01f, 0.0f), QVector3D(0.22f, 0.88f, 0.42f)});
+        out.push_back({QVector3D(0.0f, 2.51f, 0.0f), QVector3D(0.22f, 0.88f, 0.42f)});
+        out.push_back({QVector3D(0.0f, 0.01f, 0.0f), QVector3D(0.28f, 0.58f, 0.98f)});
+        out.push_back({QVector3D(0.0f, 0.01f, 2.5f), QVector3D(0.28f, 0.58f, 0.98f)});
+    }
+}
+
 static QImage renderSoftwareFrame(int W, int H, const QColor& bg, const Camera3D& cam,
                                   const std::vector<std::shared_ptr<Object3D>>& objects,
                                   const std::vector<std::shared_ptr<Light3D>>& lights,
-                                  const std::vector<std::shared_ptr<ParticleSystem3D>>& particles) {
+                                  const std::vector<std::shared_ptr<ParticleSystem3D>>& particles,
+                                  bool showGrid = true, bool showAxes = true) {
     W = std::max(32, W); H = std::max(32, H);
     QImage img(W, H, QImage::Format_ARGB32);
     img.fill(bg);
@@ -566,6 +669,26 @@ static QImage renderSoftwareFrame(int W, int H, const QColor& bg, const Camera3D
         if (z < zbuf[idx]) {
             zbuf[idx] = z;
             img.setPixel(x, y, col);
+        }
+    };
+
+    auto drawLine3D = [&](const QVector3D& p0, const QVector3D& p1, const QVector3D& rgb) {
+        QVector4D c0 = vp * QVector4D(p0, 1.0f);
+        QVector4D c1 = vp * QVector4D(p1, 1.0f);
+        if (c0.w() <= 0.05f || c1.w() <= 0.05f) return;
+        QVector3D s0((c0.x() / c0.w() * 0.5f + 0.5f) * W, (0.5f - c0.y() / c0.w() * 0.5f) * H, c0.z() / c0.w());
+        QVector3D s1((c1.x() / c1.w() * 0.5f + 0.5f) * W, (0.5f - c1.y() / c1.w() * 0.5f) * H, c1.z() / c1.w());
+        int steps = std::max(1, static_cast<int>(std::ceil(std::max(std::fabs(s1.x() - s0.x()), std::fabs(s1.y() - s0.y())))));
+        steps = std::min(steps, std::max(W, H) * 2);
+        QRgb col = qRgb(std::clamp(int(rgb.x() * 255.0f), 0, 255),
+                        std::clamp(int(rgb.y() * 255.0f), 0, 255),
+                        std::clamp(int(rgb.z() * 255.0f), 0, 255));
+        for (int i = 0; i <= steps; ++i) {
+            float t = static_cast<float>(i) / static_cast<float>(steps);
+            int x = static_cast<int>(s0.x() + (s1.x() - s0.x()) * t);
+            int y = static_cast<int>(s0.y() + (s1.y() - s0.y()) * t);
+            float z = s0.z() + (s1.z() - s0.z()) * t - 0.0005f;
+            if (z >= -1.0f && z <= 1.0f) setPixel(x, y, z, col);
         }
     };
 
@@ -598,7 +721,7 @@ static QImage renderSoftwareFrame(int W, int H, const QColor& bg, const Camera3D
             float area = (s1.x() - s0.x()) * (s2.y() - s0.y()) - (s2.x() - s0.x()) * (s1.y() - s0.y());
             if (std::fabs(area) < 0.001f) continue;
 
-            // Compute Blinn-Phong shading for triangle
+            // Compute Blinn-Phong diffuse + specular shading for triangle
             auto mulN = [&](const QVector3D& n) {
                 return QVector3D(
                     normMat(0, 0) * n.x() + normMat(0, 1) * n.y() + normMat(0, 2) * n.z(),
@@ -606,8 +729,12 @@ static QImage renderSoftwareFrame(int W, int H, const QColor& bg, const Camera3D
                     normMat(2, 0) * n.x() + normMat(2, 1) * n.y() + normMat(2, 2) * n.z()).normalized();
             };
             QVector3D wn = (mulN(v0.normal) + mulN(v1.normal) + mulN(v2.normal)).normalized();
+            QVector3D wPos = (model * QVector4D((v0.pos + v1.pos + v2.pos) / 3.0f, 1.0f)).toVector3D();
+            QVector3D viewDir = (cam.position - wPos).normalized();
+            QVector3D halfDir = (lightDir + viewDir).normalized();
             float diff = std::max(0.0f, QVector3D::dotProduct(wn, lightDir)) * lightInt;
-            float shade = std::clamp(0.24f + 0.76f * diff, 0.0f, 1.0f);
+            float spec = std::pow(std::max(0.0f, QVector3D::dotProduct(wn, halfDir)), std::max(4.0f, obj->shininess)) * (0.20f + 0.35f * obj->metallic) * lightInt;
+            float shade = std::clamp(0.28f + 0.72f * diff, 0.0f, 1.0f);
 
             int minX = std::max(0, static_cast<int>(std::floor(std::min({s0.x(), s1.x(), s2.x()}))));
             int maxX = std::min(W - 1, static_cast<int>(std::ceil(std::max({s0.x(), s1.x(), s2.x()}))));
@@ -633,13 +760,20 @@ static QImage renderSoftwareFrame(int W, int H, const QColor& bg, const Camera3D
                             std::min(obj->textureImg.width() - 1, static_cast<int>(u * obj->textureImg.width())),
                             std::min(obj->textureImg.height() - 1, static_cast<int>(v * obj->textureImg.height())));
                     }
-                    int r = std::clamp(static_cast<int>(base.red() * shade * (lightCol.red() / 255.0f)), 0, 255);
-                    int g = std::clamp(static_cast<int>(base.green() * shade * (lightCol.green() / 255.0f)), 0, 255);
-                    int b = std::clamp(static_cast<int>(base.blue() * shade * (lightCol.blue() / 255.0f)), 0, 255);
+                    int r = std::clamp(static_cast<int>((base.red() * shade + spec * 255.0f) * (lightCol.red() / 255.0f)), 0, 255);
+                    int g = std::clamp(static_cast<int>((base.green() * shade + spec * 255.0f) * (lightCol.green() / 255.0f)), 0, 255);
+                    int b = std::clamp(static_cast<int>((base.blue() * shade + spec * 255.0f) * (lightCol.blue() / 255.0f)), 0, 255);
                     setPixel(x, y, z, qRgb(r, g, b));
                 }
             }
         }
+    }
+
+    // Draw reference ground grid & XYZ axes (depth-tested)
+    std::vector<LineVertex3D> lines;
+    buildGridAndAxesLines(showGrid, showAxes, lines);
+    for (size_t i = 0; i + 1 < lines.size(); i += 2) {
+        drawLine3D(lines[i].pos, lines[i + 1].pos, lines[i].color);
     }
 
     // Render particles as bright depth-tested sprites
@@ -661,12 +795,23 @@ static QImage renderSoftwareFrame(int W, int H, const QColor& bg, const Camera3D
 }
 
 // ============================================================================
-// GPU OpenGL 3.3 Core Interactive QOpenGLWidget
+// GPU OpenGL 3.3 Core Interactive QOpenGLWidget (VAO/VBO/EBO + Software Fallback)
 // ============================================================================
+
+struct GpuMeshEntry {
+    QOpenGLVertexArrayObject vao;
+    QOpenGLBuffer vbo{QOpenGLBuffer::VertexBuffer};
+    QOpenGLBuffer ebo{QOpenGLBuffer::IndexBuffer};
+    std::unique_ptr<QOpenGLTexture> texture;
+    uint64_t uploadedTexGen = 0;
+    size_t vertexCount = 0;
+    size_t indexCount = 0;
+    bool ready = false;
+};
 
 class Hx3DWidget : public QOpenGLWidget, protected QOpenGLFunctions {
 public:
-    QColor bgColor{"#0d1220"};
+    QColor bgColor{"#16213e"};
     std::shared_ptr<Camera3D> camera = std::make_shared<Camera3D>();
     std::vector<std::shared_ptr<Object3D>> objects;
     std::vector<std::shared_ptr<Light3D>> lights;
@@ -674,11 +819,19 @@ public:
     std::shared_ptr<HxCb3D> onUpdate;
     std::shared_ptr<HxCb3D> onKey;
     bool orbitControls = true;
+    bool showGrid = true;
+    bool showAxes = true;
     bool glReady = false;
+    std::string glVersionStr = "non_initialise";
+    std::string glErrorStr;
+    std::string lastRenderBackend = "logiciel_cpu";
     int64_t framesRendered = 0;
 
     explicit Hx3DWidget(QWidget* parent = nullptr) : QOpenGLWidget(parent) {
+        setFormat(makeDefault3DFormat());
         setFocusPolicy(Qt::StrongFocus);
+        setMinimumSize(240, 180);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         lights.push_back(std::make_shared<Light3D>());
         timer_ = new QTimer(this);
         connect(timer_, &QTimer::timeout, this, [this]() {
@@ -689,11 +842,26 @@ public:
     }
 
     ~Hx3DWidget() override {
-        if (glReady) {
+        cleanupGLResources();
+    }
+
+    void cleanupGLResources() {
+        if (context() && context()->isValid()) {
             makeCurrent();
-            delete program_;
+            gpuMeshes_.clear();
+            lineVbo_.destroy();
+            lineVao_.destroy();
+            partVbo_.destroy();
+            partVao_.destroy();
+            delete lineProgram_; lineProgram_ = nullptr;
+            delete program_; program_ = nullptr;
             doneCurrent();
+        } else {
+            gpuMeshes_.clear();
+            delete lineProgram_; lineProgram_ = nullptr;
+            delete program_; program_ = nullptr;
         }
+        glReady = false;
     }
 
     void stepSimulation(float dt) {
@@ -713,51 +881,309 @@ public:
     QImage captureFrame() {
         if (glReady && isVisible() && context() && context()->isValid()) {
             QImage fb = grabFramebuffer();
-            if (!fb.isNull()) return fb;
+            if (!fb.isNull()) {
+                lastRenderBackend = "opengl_gpu";
+                return fb;
+            }
         }
+        lastRenderBackend = "logiciel_cpu";
         return renderSoftwareFrame(std::max(width(), 640), std::max(height(), 400),
-                                   bgColor, *camera, objects, lights, particles);
+                                   bgColor, *camera, objects, lights, particles, showGrid, showAxes);
     }
 
 protected:
-    void initializeGL() override {
-        initializeOpenGLFunctions();
-        glEnable(GL_DEPTH_TEST);
+    bool compileMeshShader(const char* vs, const char* fs) {
+        if (program_) { delete program_; program_ = nullptr; }
         program_ = new QOpenGLShaderProgram(this);
-        const char* vs =
-            "attribute vec3 aPos;\n"
-            "attribute vec3 aNorm;\n"
+        if (program_->addShaderFromSourceCode(QOpenGLShader::Vertex, vs) &&
+            program_->addShaderFromSourceCode(QOpenGLShader::Fragment, fs) &&
+            program_->link()) {
+            return true;
+        }
+        glErrorStr = program_->log().toStdString();
+        delete program_; program_ = nullptr;
+        return false;
+    }
+
+    bool compileLineShader(const char* vs, const char* fs) {
+        if (lineProgram_) { delete lineProgram_; lineProgram_ = nullptr; }
+        lineProgram_ = new QOpenGLShaderProgram(this);
+        if (lineProgram_->addShaderFromSourceCode(QOpenGLShader::Vertex, vs) &&
+            lineProgram_->addShaderFromSourceCode(QOpenGLShader::Fragment, fs) &&
+            lineProgram_->link()) {
+            return true;
+        }
+        delete lineProgram_; lineProgram_ = nullptr;
+        return false;
+    }
+
+    void initializeGL() override {
+        glReady = false;
+        glErrorStr.clear();
+        if (!context() || !context()->isValid()) {
+            glErrorStr = "Contexte OpenGL indisponible (repli logiciel actif).";
+            return;
+        }
+        initializeOpenGLFunctions();
+        if (const GLubyte* vstr = glGetString(GL_VERSION)) {
+            glVersionStr = reinterpret_cast<const char*>(vstr);
+        }
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+
+        // 1. Modern OpenGL 3.3 Core shaders (Windows/Linux/macOS Core Profile)
+        static const char* vs330 =
+            "#version 330 core\n"
+            "layout(location = 0) in vec3 aPos;\n"
+            "layout(location = 1) in vec3 aNorm;\n"
+            "layout(location = 2) in vec2 aUv;\n"
             "uniform mat4 uMVP;\n"
             "uniform mat4 uModel;\n"
-            "varying vec3 vNorm;\n"
+            "out vec3 vNorm;\n"
+            "out vec3 vWorldPos;\n"
+            "out vec2 vUv;\n"
             "void main() {\n"
+            "  vec4 wp = uModel * vec4(aPos, 1.0);\n"
+            "  vWorldPos = wp.xyz;\n"
             "  vNorm = normalize(mat3(uModel) * aNorm);\n"
+            "  vUv = aUv;\n"
             "  gl_Position = uMVP * vec4(aPos, 1.0);\n"
             "}\n";
-        const char* fs =
-            "varying vec3 vNorm;\n"
+        static const char* fs330 =
+            "#version 330 core\n"
+            "in vec3 vNorm;\n"
+            "in vec3 vWorldPos;\n"
+            "in vec2 vUv;\n"
             "uniform vec3 uColor;\n"
             "uniform vec3 uLightDir;\n"
             "uniform vec3 uLightCol;\n"
             "uniform float uLightInt;\n"
+            "uniform vec3 uViewPos;\n"
+            "uniform float uShininess;\n"
+            "uniform float uMetallic;\n"
+            "uniform int uUseTex;\n"
+            "uniform sampler2D uTex;\n"
+            "out vec4 FragColor;\n"
             "void main() {\n"
-            "  float diff = max(dot(normalize(vNorm), normalize(uLightDir)), 0.0) * uLightInt;\n"
-            "  vec3 col = uColor * uLightCol * (0.24 + 0.76 * diff);\n"
-            "  gl_FragColor = vec4(col, 1.0);\n"
+            "  vec3 base = (uUseTex != 0) ? texture(uTex, vUv).rgb : uColor;\n"
+            "  vec3 N = normalize(vNorm);\n"
+            "  vec3 L = normalize(uLightDir);\n"
+            "  vec3 V = normalize(uViewPos - vWorldPos);\n"
+            "  vec3 H = normalize(L + V);\n"
+            "  float diff = max(dot(N, L), 0.0) * uLightInt;\n"
+            "  float spec = pow(max(dot(N, H), 0.0), max(4.0, uShininess)) * (0.20 + 0.35 * uMetallic) * uLightInt;\n"
+            "  vec3 col = base * uLightCol * (0.28 + 0.72 * diff) + uLightCol * spec;\n"
+            "  FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n"
             "}\n";
-        if (program_->addShaderFromSourceCode(QOpenGLShader::Vertex, vs) &&
-            program_->addShaderFromSourceCode(QOpenGLShader::Fragment, fs) &&
-            program_->link()) {
+
+        // 2. OpenGL ES 3.0 fallback (ANGLE / embedded / Wayland GLES)
+        static const char* vs300es =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "layout(location = 0) in vec3 aPos;\n"
+            "layout(location = 1) in vec3 aNorm;\n"
+            "layout(location = 2) in vec2 aUv;\n"
+            "uniform mat4 uMVP;\n"
+            "uniform mat4 uModel;\n"
+            "out vec3 vNorm;\n"
+            "out vec3 vWorldPos;\n"
+            "out vec2 vUv;\n"
+            "void main() {\n"
+            "  vec4 wp = uModel * vec4(aPos, 1.0);\n"
+            "  vWorldPos = wp.xyz;\n"
+            "  vNorm = normalize(mat3(uModel) * aNorm);\n"
+            "  vUv = aUv;\n"
+            "  gl_Position = uMVP * vec4(aPos, 1.0);\n"
+            "}\n";
+        static const char* fs300es =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "in vec3 vNorm;\n"
+            "in vec3 vWorldPos;\n"
+            "in vec2 vUv;\n"
+            "uniform vec3 uColor;\n"
+            "uniform vec3 uLightDir;\n"
+            "uniform vec3 uLightCol;\n"
+            "uniform float uLightInt;\n"
+            "uniform vec3 uViewPos;\n"
+            "uniform float uShininess;\n"
+            "uniform float uMetallic;\n"
+            "uniform int uUseTex;\n"
+            "uniform sampler2D uTex;\n"
+            "out vec4 FragColor;\n"
+            "void main() {\n"
+            "  vec3 base = (uUseTex != 0) ? texture(uTex, vUv).rgb : uColor;\n"
+            "  vec3 N = normalize(vNorm);\n"
+            "  vec3 L = normalize(uLightDir);\n"
+            "  vec3 V = normalize(uViewPos - vWorldPos);\n"
+            "  vec3 H = normalize(L + V);\n"
+            "  float diff = max(dot(N, L), 0.0) * uLightInt;\n"
+            "  float spec = pow(max(dot(N, H), 0.0), max(4.0, uShininess)) * (0.20 + 0.35 * uMetallic) * uLightInt;\n"
+            "  vec3 col = base * uLightCol * (0.28 + 0.72 * diff) + uLightCol * spec;\n"
+            "  FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n"
+            "}\n";
+
+        // 3. Legacy OpenGL 2.1 / GLSL 1.20 fallback (Mesa llvmpipe / old drivers)
+        static const char* vs120 =
+            "attribute vec3 aPos;\n"
+            "attribute vec3 aNorm;\n"
+            "attribute vec2 aUv;\n"
+            "uniform mat4 uMVP;\n"
+            "uniform mat4 uModel;\n"
+            "varying vec3 vNorm;\n"
+            "varying vec2 vUv;\n"
+            "void main() {\n"
+            "  vNorm = normalize(mat3(uModel) * aNorm);\n"
+            "  vUv = aUv;\n"
+            "  gl_Position = uMVP * vec4(aPos, 1.0);\n"
+            "}\n";
+        static const char* fs120 =
+            "varying vec3 vNorm;\n"
+            "varying vec2 vUv;\n"
+            "uniform vec3 uColor;\n"
+            "uniform vec3 uLightDir;\n"
+            "uniform vec3 uLightCol;\n"
+            "uniform float uLightInt;\n"
+            "uniform int uUseTex;\n"
+            "uniform sampler2D uTex;\n"
+            "void main() {\n"
+            "  vec3 base = (uUseTex != 0) ? texture2D(uTex, vUv).rgb : uColor;\n"
+            "  float diff = max(dot(normalize(vNorm), normalize(uLightDir)), 0.0) * uLightInt;\n"
+            "  vec3 col = base * uLightCol * (0.28 + 0.72 * diff);\n"
+            "  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n"
+            "}\n";
+
+        static const char* lvs330 =
+            "#version 330 core\n"
+            "layout(location = 0) in vec3 aPos;\n"
+            "layout(location = 1) in vec3 aCol;\n"
+            "uniform mat4 uVP;\n"
+            "out vec3 vCol;\n"
+            "void main() { vCol = aCol; gl_Position = uVP * vec4(aPos, 1.0); }\n";
+        static const char* lfs330 =
+            "#version 330 core\n"
+            "in vec3 vCol;\n"
+            "out vec4 FragColor;\n"
+            "void main() { FragColor = vec4(vCol, 1.0); }\n";
+
+        static const char* lvs300es =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "layout(location = 0) in vec3 aPos;\n"
+            "layout(location = 1) in vec3 aCol;\n"
+            "uniform mat4 uVP;\n"
+            "out vec3 vCol;\n"
+            "void main() { vCol = aCol; gl_Position = uVP * vec4(aPos, 1.0); }\n";
+        static const char* lfs300es =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "in vec3 vCol;\n"
+            "out vec4 FragColor;\n"
+            "void main() { FragColor = vec4(vCol, 1.0); }\n";
+
+        static const char* lvs120 =
+            "attribute vec3 aPos;\n"
+            "attribute vec3 aCol;\n"
+            "uniform mat4 uVP;\n"
+            "varying vec3 vCol;\n"
+            "void main() { vCol = aCol; gl_Position = uVP * vec4(aPos, 1.0); }\n";
+        static const char* lfs120 =
+            "varying vec3 vCol;\n"
+            "void main() { gl_FragColor = vec4(vCol, 1.0); }\n";
+
+        bool ok = false;
+        if (compileMeshShader(vs330, fs330)) {
+            ok = true;
+            compileLineShader(lvs330, lfs330);
+        } else if (compileMeshShader(vs300es, fs300es)) {
+            ok = true;
+            compileLineShader(lvs300es, lfs300es);
+        } else if (compileMeshShader(vs120, fs120)) {
+            ok = true;
+            compileLineShader(lvs120, lfs120);
+        }
+
+        if (ok) {
+            lineVao_.create();
+            lineVbo_.create();
+            partVao_.create();
+            partVbo_.create();
             glReady = true;
+            glErrorStr.clear();
         }
     }
 
     void resizeGL(int w, int h) override {
-        if (glReady) glViewport(0, 0, std::max(1, w), std::max(1, h));
+        if (glReady) {
+            qreal dpr = devicePixelRatioF();
+            glViewport(0, 0, std::max(1, static_cast<int>(w * dpr)), std::max(1, static_cast<int>(h * dpr)));
+        }
+    }
+
+    GpuMeshEntry& ensureGpuMesh(const std::shared_ptr<Object3D>& obj) {
+        auto& entry = gpuMeshes_[obj.get()];
+        if (!entry.ready || entry.vertexCount != obj->mesh.vertices.size() || entry.indexCount != obj->mesh.indices.size()) {
+            if (!entry.vao.isCreated()) entry.vao.create();
+            if (!entry.vbo.isCreated()) entry.vbo.create();
+            if (!entry.ebo.isCreated()) entry.ebo.create();
+
+            entry.vao.bind();
+            entry.vbo.bind();
+            entry.vbo.setUsagePattern(QOpenGLBuffer::StaticDraw);
+            entry.vbo.allocate(obj->mesh.vertices.data(),
+                               static_cast<int>(obj->mesh.vertices.size() * sizeof(Vertex3D)));
+            entry.ebo.bind();
+            entry.ebo.setUsagePattern(QOpenGLBuffer::StaticDraw);
+            entry.ebo.allocate(obj->mesh.indices.data(),
+                               static_cast<int>(obj->mesh.indices.size() * sizeof(uint32_t)));
+
+            int locPos = program_->attributeLocation("aPos");
+            int locNorm = program_->attributeLocation("aNorm");
+            int locUv = program_->attributeLocation("aUv");
+            if (locPos >= 0) {
+                program_->enableAttributeArray(locPos);
+                program_->setAttributeBuffer(locPos, GL_FLOAT, offsetof(Vertex3D, pos), 3, sizeof(Vertex3D));
+            }
+            if (locNorm >= 0) {
+                program_->enableAttributeArray(locNorm);
+                program_->setAttributeBuffer(locNorm, GL_FLOAT, offsetof(Vertex3D, normal), 3, sizeof(Vertex3D));
+            }
+            if (locUv >= 0) {
+                program_->enableAttributeArray(locUv);
+                program_->setAttributeBuffer(locUv, GL_FLOAT, offsetof(Vertex3D, uv), 2, sizeof(Vertex3D));
+            }
+            entry.vao.release();
+            entry.vbo.release();
+            entry.ebo.release();
+            entry.vertexCount = obj->mesh.vertices.size();
+            entry.indexCount = obj->mesh.indices.size();
+            entry.ready = true;
+        }
+        if (!obj->textureImg.isNull() && (!entry.texture || entry.uploadedTexGen != obj->textureGen)) {
+            entry.texture = std::make_unique<QOpenGLTexture>(obj->textureImg.mirrored());
+            entry.texture->setMinificationFilter(QOpenGLTexture::LinearMipMapLinear);
+            entry.texture->setMagnificationFilter(QOpenGLTexture::Linear);
+            entry.texture->setWrapMode(QOpenGLTexture::Repeat);
+            entry.uploadedTexGen = obj->textureGen;
+        }
+        return entry;
     }
 
     void paintGL() override {
-        if (!glReady) return;
+        // Automatic guaranteed software-frame fallback if OpenGL is unavailable or failed to initialize (ZERO black screen!)
+        if (!glReady || !program_ || !context() || !context()->isValid()) {
+            lastRenderBackend = "logiciel_cpu";
+            QImage frame = renderSoftwareFrame(std::max(1, width()), std::max(1, height()),
+                                               bgColor, *camera, objects, lights, particles, showGrid, showAxes);
+            QPainter p(this);
+            p.drawImage(rect(), frame);
+            return;
+        }
+
+        lastRenderBackend = "opengl_gpu";
+        qreal dpr = devicePixelRatioF();
+        glViewport(0, 0, std::max(1, static_cast<int>(width() * dpr)), std::max(1, static_cast<int>(height() * dpr)));
+        glEnable(GL_DEPTH_TEST);
         glClearColor(bgColor.redF(), bgColor.greenF(), bgColor.blueF(), 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -774,29 +1200,95 @@ protected:
             lint = lights[0]->intensity;
         }
 
+        // 1. Render lit & textured 3D meshes via VAO + VBO + EBO
         program_->bind();
         program_->setUniformValue("uLightDir", ldir);
         program_->setUniformValue("uLightCol", lcol);
         program_->setUniformValue("uLightInt", lint);
-        int locPos = program_->attributeLocation("aPos");
-        int locNorm = program_->attributeLocation("aNorm");
-        program_->enableAttributeArray(locPos);
-        program_->enableAttributeArray(locNorm);
+        program_->setUniformValue("uViewPos", camera->position);
+        program_->setUniformValue("uTex", 0);
 
         for (const auto& obj : objects) {
             if (!obj || !obj->visible || obj->mesh.indices.empty()) continue;
+            GpuMeshEntry& gpu = ensureGpuMesh(obj);
             QMatrix4x4 model = obj->modelMatrix();
             program_->setUniformValue("uModel", model);
             program_->setUniformValue("uMVP", vp * model);
             program_->setUniformValue("uColor", QVector3D(obj->color.redF(), obj->color.greenF(), obj->color.blueF()));
-            program_->setAttributeArray(locPos, GL_FLOAT, &obj->mesh.vertices[0].pos, 3, sizeof(Vertex3D));
-            program_->setAttributeArray(locNorm, GL_FLOAT, &obj->mesh.vertices[0].normal, 3, sizeof(Vertex3D));
-            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(obj->mesh.indices.size()), GL_UNSIGNED_INT, obj->mesh.indices.data());
+            program_->setUniformValue("uShininess", obj->shininess);
+            program_->setUniformValue("uMetallic", obj->metallic);
+            if (gpu.texture && !obj->textureImg.isNull()) {
+                program_->setUniformValue("uUseTex", 1);
+                glActiveTexture(GL_TEXTURE0);
+                gpu.texture->bind(0);
+            } else {
+                program_->setUniformValue("uUseTex", 0);
+            }
+            gpu.vao.bind();
+            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(gpu.indexCount), GL_UNSIGNED_INT, nullptr);
+            gpu.vao.release();
+            if (gpu.texture && !obj->textureImg.isNull()) {
+                gpu.texture->release(0);
+            }
         }
-
-        program_->disableAttributeArray(locPos);
-        program_->disableAttributeArray(locNorm);
         program_->release();
+
+        // 2. Render reference ground grid, XYZ axes & particle points via line shader VAO/VBO
+        if (lineProgram_ && (showGrid || showAxes || !particles.empty())) {
+            lineProgram_->bind();
+            lineProgram_->setUniformValue("uVP", vp);
+            int lPos = lineProgram_->attributeLocation("aPos");
+            int lCol = lineProgram_->attributeLocation("aCol");
+
+            if (showGrid || showAxes) {
+                std::vector<LineVertex3D> lines;
+                buildGridAndAxesLines(showGrid, showAxes, lines);
+                if (!lines.empty()) {
+                    lineVao_.bind();
+                    lineVbo_.bind();
+                    lineVbo_.allocate(lines.data(), static_cast<int>(lines.size() * sizeof(LineVertex3D)));
+                    if (lPos >= 0) {
+                        lineProgram_->enableAttributeArray(lPos);
+                        lineProgram_->setAttributeBuffer(lPos, GL_FLOAT, offsetof(LineVertex3D, pos), 3, sizeof(LineVertex3D));
+                    }
+                    if (lCol >= 0) {
+                        lineProgram_->enableAttributeArray(lCol);
+                        lineProgram_->setAttributeBuffer(lCol, GL_FLOAT, offsetof(LineVertex3D, color), 3, sizeof(LineVertex3D));
+                    }
+                    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lines.size()));
+                    lineVbo_.release();
+                    lineVao_.release();
+                }
+            }
+
+            if (!particles.empty()) {
+                std::vector<LineVertex3D> pts;
+                for (const auto& ps : particles) {
+                    if (!ps) continue;
+                    QVector3D pc(ps->color.redF(), ps->color.greenF(), ps->color.blueF());
+                    for (const auto& pt : ps->particles) {
+                        pts.push_back({pt.pos, pc});
+                    }
+                }
+                if (!pts.empty()) {
+                    partVao_.bind();
+                    partVbo_.bind();
+                    partVbo_.allocate(pts.data(), static_cast<int>(pts.size() * sizeof(LineVertex3D)));
+                    if (lPos >= 0) {
+                        lineProgram_->enableAttributeArray(lPos);
+                        lineProgram_->setAttributeBuffer(lPos, GL_FLOAT, offsetof(LineVertex3D, pos), 3, sizeof(LineVertex3D));
+                    }
+                    if (lCol >= 0) {
+                        lineProgram_->enableAttributeArray(lCol);
+                        lineProgram_->setAttributeBuffer(lCol, GL_FLOAT, offsetof(LineVertex3D, color), 3, sizeof(LineVertex3D));
+                    }
+                    glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(pts.size()));
+                    partVbo_.release();
+                    partVao_.release();
+                }
+            }
+            lineProgram_->release();
+        }
     }
 
     void mousePressEvent(QMouseEvent* e) override {
@@ -837,20 +1329,35 @@ protected:
 
 private:
     QOpenGLShaderProgram* program_ = nullptr;
+    QOpenGLShaderProgram* lineProgram_ = nullptr;
+    QOpenGLVertexArrayObject lineVao_;
+    QOpenGLBuffer lineVbo_{QOpenGLBuffer::VertexBuffer};
+    QOpenGLVertexArrayObject partVao_;
+    QOpenGLBuffer partVbo_{QOpenGLBuffer::VertexBuffer};
+    std::unordered_map<const Object3D*, GpuMeshEntry> gpuMeshes_;
     QTimer* timer_ = nullptr;
     QPoint lastPos_;
     bool dragging_ = false;
 };
 
 // ============================================================================
-// Handle Wrappers: Object3D, Camera3D, Light3D, ParticleSystem3D, Scene3D
+// Handle Wrappers: Object3D, Camera3D, Light3D, ParticleSystem3D, Scene3D, Viewport3D
 // ============================================================================
 
 struct ObjBox { std::shared_ptr<Object3D> ptr; };
 struct CamBox { std::shared_ptr<Camera3D> ptr; };
 struct LightBox { std::shared_ptr<Light3D> ptr; };
 struct PartBox { std::shared_ptr<ParticleSystem3D> ptr; };
-struct SceneBox { QPointer<Hx3DWidget> w; };
+// Both SceneBox and Viewport3DBox begin with HxExternalWidgetHeader so hexal_qt6
+// can embed the live QOpenGLWidget natively inside any Qt 6 layout!
+struct SceneBox {
+    HxExternalWidgetHeader hdr;
+    QPointer<Hx3DWidget> w;
+};
+struct Viewport3DBox {
+    HxExternalWidgetHeader hdr;
+    QPointer<Hx3DWidget> w;
+};
 
 static std::vector<QPointer<Hx3DWidget>> g_scenes;
 
@@ -897,6 +1404,15 @@ static int objMethod(HxRuntimeAPI* rt, void* p, const char*, const char* meth, c
         QImage im(tp);
         if (im.isNull()) { g_host->raise_error(rt, "ErreurFichier", ("Texture introuvable : " + tp.toStdString()).c_str()); return 1; }
         o.textureImg = im.convertToFormat(QImage::Format_ARGB32);
+        ++o.textureGen;
+        g_host->assign_out(out, hx_bool(true)); return 1;
+    }
+    if (m == "definir_texture_damier") {
+        QColor c1(QString::fromStdString(argStr(a, n, 0, "couleur1", "#38bdf8")));
+        QColor c2(QString::fromStdString(argStr(a, n, 1, "couleur2", "#1e3a8a")));
+        int sz = static_cast<int>(argInt(a, n, 2, "taille", 128));
+        o.textureImg = makeCheckerboardTexture(std::clamp(sz, 16, 1024), c1, c2);
+        ++o.textureGen;
         g_host->assign_out(out, hx_bool(true)); return 1;
     }
     if (m == "definir_materiau") {
@@ -925,12 +1441,14 @@ static int camMethod(HxRuntimeAPI*, void* p, const char*, const char* meth, cons
         c.position = QVector3D(static_cast<float>(argNum(a, n, 0, "x", 0)),
                                static_cast<float>(argNum(a, n, 1, "y", 2)),
                                static_cast<float>(argNum(a, n, 2, "z", 6)));
+        c.syncOrbitFromPosition();
         g_host->assign_out(out, hx_nul()); return 1;
     }
     if (m == "regarder") {
         c.target = QVector3D(static_cast<float>(argNum(a, n, 0, "x", 0)),
                              static_cast<float>(argNum(a, n, 1, "y", 0)),
                              static_cast<float>(argNum(a, n, 2, "z", 0)));
+        c.syncOrbitFromPosition();
         g_host->assign_out(out, hx_nul()); return 1;
     }
     if (m == "orbiter") {
@@ -991,8 +1509,14 @@ static int sceneMethod(HxRuntimeAPI* rt, void* p, const char*, const char* meth,
         c->position = argVec3(a, n, 0, "position", {0.0f, 2.2f, 6.0f});
         c->target = argVec3(a, n, 1, "cible", {0.0f, 0.0f, 0.0f});
         c->fov = static_cast<float>(argNum(a, n, 2, "fov", 45.0));
+        c->syncOrbitFromPosition();
         HxVal h = hx_nul();
         g_host->make_handle("Camera3D", new CamBox{c}, [](void* x){ delete static_cast<CamBox*>(x); }, camMethod, nullptr, nullptr, &h);
+        g_host->assign_out(out, h); return 1;
+    }
+    if (m == "obtenir_camera") {
+        HxVal h = hx_nul();
+        g_host->make_handle("Camera3D", new CamBox{w->camera}, [](void* x){ delete static_cast<CamBox*>(x); }, camMethod, nullptr, nullptr, &h);
         g_host->assign_out(out, h); return 1;
     }
     if (m == "creer_lumiere") {
@@ -1067,6 +1591,69 @@ static int sceneMethod(HxRuntimeAPI* rt, void* p, const char*, const char* meth,
         g_host->assign_out(out, hx_nul()); return 1;
     }
     if (m == "activer_controles_orbite") { w->orbitControls = argBool(a, n, 0, "actif", true); g_host->assign_out(out, hx_nul()); return 1; }
+    if (m == "afficher_grille") { w->showGrid = argBool(a, n, 0, "actif", true); w->update(); g_host->assign_out(out, hx_nul()); return 1; }
+    if (m == "afficher_axes") { w->showAxes = argBool(a, n, 0, "actif", true); w->update(); g_host->assign_out(out, hx_nul()); return 1; }
+    if (m == "definir_fond") { w->bgColor = QColor(QString::fromStdString(argStr(a, n, 0, "couleur", "#16213e"))); w->update(); g_host->assign_out(out, hx_nul()); return 1; }
+    if (m == "redimensionner") {
+        int rw = static_cast<int>(argInt(a, n, 0, "largeur", 800));
+        int rh = static_cast<int>(argInt(a, n, 1, "hauteur", 600));
+        w->resize(std::max(64, rw), std::max(64, rh));
+        w->update();
+        g_host->assign_out(out, hx_nul()); return 1;
+    }
+    if (m == "actualiser") { w->update(); g_host->assign_out(out, hx_nul()); return 1; }
+    if (m == "vider") {
+        w->objects.clear();
+        w->particles.clear();
+        w->update();
+        g_host->assign_out(out, hx_nul()); return 1;
+    }
+    if (m == "supprimer") {
+        bool removed = false;
+        if (n >= 1 && a[0].kind == HX_HANDLE) {
+            if (auto* ob = static_cast<ObjBox*>(g_host->get_handle_ptr(&a[0], "Objet3D"))) {
+                auto it = std::remove(w->objects.begin(), w->objects.end(), ob->ptr);
+                if (it != w->objects.end()) { w->objects.erase(it, w->objects.end()); removed = true; }
+            } else if (auto* pb = static_cast<PartBox*>(g_host->get_handle_ptr(&a[0], "Particules3D"))) {
+                auto it = std::remove(w->particles.begin(), w->particles.end(), pb->ptr);
+                if (it != w->particles.end()) { w->particles.erase(it, w->particles.end()); removed = true; }
+            }
+        }
+        w->update();
+        g_host->assign_out(out, hx_bool(removed)); return 1;
+    }
+    if (m == "widget" || m == "viewport") {
+        w->setMinimumSize(std::max(160, static_cast<int>(argInt(a, n, 0, "largeur_min", 320))),
+                          std::max(120, static_cast<int>(argInt(a, n, 1, "hauteur_min", 220))));
+        w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        auto* vb = new Viewport3DBox{{HX_EXT_WIDGET_MAGIC, static_cast<QWidget*>(w)}, w};
+        HxVal h = hx_nul();
+        g_host->make_handle("Viewport3D", vb,
+            [](void* x){ delete static_cast<Viewport3DBox*>(x); },
+            [](HxRuntimeAPI* r2, void* vp, const char*, const char* vm, const HxVal* va, int64_t vn, HxVal* vo) -> int {
+                auto* box = static_cast<Viewport3DBox*>(vp);
+                if (!box || !box->w) { g_host->assign_out(vo, hx_nul()); return 1; }
+                Hx3DWidget* vw = box->w.data();
+                std::string mm(vm ? vm : "");
+                if (mm == "definir_taille_min") {
+                    vw->setMinimumSize(static_cast<int>(argInt(va, vn, 0, "largeur", 320)),
+                                       static_cast<int>(argInt(va, vn, 1, "hauteur", 220)));
+                    g_host->assign_out(vo, hx_nul()); return 1;
+                }
+                if (mm == "definir_visible") { vw->setVisible(argBool(va, vn, 0, "visible", true)); g_host->assign_out(vo, hx_nul()); return 1; }
+                if (mm == "actualiser") { vw->update(); g_host->assign_out(vo, hx_nul()); return 1; }
+                if (mm == "capturer_image") {
+                    QString dest = QString::fromStdString(argStr(va, vn, 0, "chemin"));
+                    QImage img = vw->captureFrame();
+                    g_host->assign_out(vo, hx_bool(!dest.isEmpty() && img.save(dest, "PNG"))); return 1;
+                }
+                if (mm == "largeur") { g_host->assign_out(vo, hx_int(vw->width())); return 1; }
+                if (mm == "hauteur") { g_host->assign_out(vo, hx_int(vw->height())); return 1; }
+                (void)r2;
+                return 0;
+            }, nullptr, nullptr, &h);
+        g_host->assign_out(out, h); return 1;
+    }
     if (m == "quand_mise_a_jour") {
         HxVal fn = hx_nul();
         if (g_host->arg_get(a, n, 0, "fonction", &fn) && fn.kind == HX_FONCTION) w->onUpdate = std::make_shared<HxCb3D>(rt, fn);
@@ -1094,13 +1681,55 @@ static int sceneMethod(HxRuntimeAPI* rt, void* p, const char*, const char* meth,
         HxVal d = hx_nul(); g_host->make_dict(nullptr, 0, &d);
         HxVal v1 = hx_int(static_cast<int64_t>(w->objects.size())), v2 = hx_int(tris),
               v3 = hx_int(static_cast<int64_t>(w->lights.size())), v4 = hx_int(pts),
-              v5 = hx_int(w->framesRendered), v6 = hx_bool(w->glReady);
+              v5 = hx_int(w->framesRendered), v6 = hx_bool(w->glReady),
+              v7 = makeStr(w->lastRenderBackend), v8 = makeStr(w->glVersionStr),
+              v9 = makeStr(w->glErrorStr), v10 = hx_bool(w->parent() != nullptr);
         g_host->dict_set_str(&d, "objets", &v1);
         g_host->dict_set_str(&d, "triangles", &v2);
         g_host->dict_set_str(&d, "lumieres", &v3);
         g_host->dict_set_str(&d, "particules", &v4);
         g_host->dict_set_str(&d, "images_rendues", &v5);
         g_host->dict_set_str(&d, "opengl_actif", &v6);
+        g_host->dict_set_str(&d, "moteur_rendu", &v7);
+        g_host->dict_set_str(&d, "version_opengl", &v8);
+        g_host->dict_set_str(&d, "erreur_opengl", &v9);
+        g_host->dict_set_str(&d, "integre_dans_qt", &v10);
+        g_host->release(&v7); g_host->release(&v8); g_host->release(&v9);
+        g_host->assign_out(out, d); return 1;
+    }
+    if (m == "diagnostic_rendu") {
+        QImage img = w->captureFrame();
+        int nonBlack = 0, distinctColors = 0;
+        std::unordered_set<uint32_t> palette;
+        int stepX = std::max(1, img.width() / 64);
+        int stepY = std::max(1, img.height() / 64);
+        for (int y = 0; y < img.height(); y += stepY) {
+            for (int x = 0; x < img.width(); x += stepX) {
+                QRgb px = img.pixel(x, y);
+                int lum = qRed(px) + qGreen(px) + qBlue(px);
+                if (lum > 18) ++nonBlack;
+                // Quantize slightly to count visually distinct color buckets
+                uint32_t bucket = (static_cast<uint32_t>(qRed(px) >> 4) << 8) |
+                                  (static_cast<uint32_t>(qGreen(px) >> 4) << 4) |
+                                   static_cast<uint32_t>(qBlue(px) >> 4);
+                palette.insert(bucket);
+            }
+        }
+        distinctColors = static_cast<int>(palette.size());
+        HxVal d = hx_nul(); g_host->make_dict(nullptr, 0, &d);
+        HxVal vW = hx_int(img.width()), vH = hx_int(img.height()),
+              vNB = hx_int(nonBlack), vDC = hx_int(distinctColors),
+              vOk = hx_bool(nonBlack > 100 && distinctColors >= 4),
+              vGl = hx_bool(w->glReady),
+              vBe = makeStr(w->lastRenderBackend);
+        g_host->dict_set_str(&d, "largeur", &vW);
+        g_host->dict_set_str(&d, "hauteur", &vH);
+        g_host->dict_set_str(&d, "pixels_non_noirs", &vNB);
+        g_host->dict_set_str(&d, "couleurs_distinctes", &vDC);
+        g_host->dict_set_str(&d, "image_valide", &vOk);
+        g_host->dict_set_str(&d, "opengl_actif", &vGl);
+        g_host->dict_set_str(&d, "moteur_rendu", &vBe);
+        g_host->release(&vBe);
         g_host->assign_out(out, d); return 1;
     }
     if (m == "differe") {
@@ -1123,12 +1752,27 @@ static int sceneMethod(HxRuntimeAPI* rt, void* p, const char*, const char* meth,
     return 0;
 }
 
+static HxVal wrapScene(Hx3DWidget* w) {
+    g_scenes.push_back(w);
+    auto* sb = new SceneBox{{HX_EXT_WIDGET_MAGIC, static_cast<QWidget*>(w)}, w};
+    HxVal h = hx_nul();
+    g_host->make_handle("Scene3D", sb, [](void* x){
+        auto* s = static_cast<SceneBox*>(x);
+        // Only destroy standalone scenes (if embedded in a Qt layout, parent QWidget owns it!)
+        if (s && s->w && !s->w->parent() && QCoreApplication::instance()) {
+            delete s->w.data();
+        }
+        delete s;
+    }, sceneMethod, nullptr, nullptr, &h);
+    return h;
+}
+
 static void buildModGraphique3D(HxRuntimeAPI*, HxVal* outMod) {
     g_host->make_module_obj("graphique3d", outMod);
     auto reg = [&](const char* name, HxExtModuleFn fn) { g_host->module_add_fn(outMod, name, fn); };
 
     reg("version_moteur", [](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
-        g_host->assign_out(out, makeStr("HEXAL 3D Engine 3.0.0 (OpenGL / Qt 6 + OBJ/glTF/GLB)"));
+        g_host->assign_out(out, makeStr("HEXAL 3D Engine " HEXAL_VERSION_STR " (OpenGL 3.3 Core / Qt 6 + OBJ/glTF/GLB)"));
     });
     reg("vecteur3", [](HxRuntimeAPI*, const HxVal* a, int64_t n, HxVal* out) {
         HxVal v[3] = { hx_float(argNum(a, n, 0, "x", 0)), hx_float(argNum(a, n, 1, "y", 0)), hx_float(argNum(a, n, 2, "z", 0)) };
@@ -1140,27 +1784,76 @@ static void buildModGraphique3D(HxRuntimeAPI*, HxVal* outMod) {
         w->setWindowTitle(QString::fromStdString(argStr(a, n, 0, "titre", "HEXAL 3D")));
         w->resize(static_cast<int>(argInt(a, n, 1, "largeur", 960)),
                   static_cast<int>(argInt(a, n, 2, "hauteur", 600)));
-        w->bgColor = QColor(QString::fromStdString(argStr(a, n, 3, "fond", "#0d1220")));
-        g_scenes.push_back(w);
-        HxVal h = hx_nul();
-        g_host->make_handle("Scene3D", new SceneBox{w}, [](void* x){
-            auto* sb = static_cast<SceneBox*>(x);
-            if (sb && sb->w && QCoreApplication::instance()) delete sb->w.data();
-            delete sb;
-        }, sceneMethod, nullptr, nullptr, &h);
-        g_host->assign_out(out, h);
+        w->bgColor = QColor(QString::fromStdString(argStr(a, n, 3, "fond", "#16213e")));
+        g_host->assign_out(out, wrapScene(w));
+    });
+    reg("creer_scene_reference", [](HxRuntimeAPI*, const HxVal* a, int64_t n, HxVal* out) {
+        ensureApp();
+        auto* w = new Hx3DWidget();
+        w->setWindowTitle(QString::fromStdString(argStr(a, n, 0, "titre", "HEXAL 3D — Scène de référence")));
+        w->resize(static_cast<int>(argInt(a, n, 1, "largeur", 800)),
+                  static_cast<int>(argInt(a, n, 2, "hauteur", 520)));
+        w->bgColor = QColor("#16213e");
+        w->showGrid = true;
+        w->showAxes = true;
+
+        // Sol éclairé
+        auto sol = std::make_shared<Object3D>();
+        sol->nom = "sol_reference";
+        sol->mesh = buildPlaneMesh(10.0f, 10.0f);
+        sol->color = QColor("#2a3b5c");
+        sol->position = QVector3D(0.0f, 0.0f, 0.0f);
+        w->objects.push_back(sol);
+
+        // Cube texturé damier au centre
+        auto cube = std::make_shared<Object3D>();
+        cube->nom = "cube_reference";
+        cube->mesh = buildCubeMesh(1.5f);
+        cube->color = QColor("#38bdf8");
+        cube->textureImg = makeCheckerboardTexture(128, QColor("#38bdf8"), QColor("#f59e0b"));
+        cube->textureGen = 1;
+        cube->position = QVector3D(0.0f, 0.85f, 0.0f);
+        cube->rotSpeed = QVector3D(10.0f, 32.0f, 0.0f);
+        cube->shininess = 48.0f;
+        w->objects.push_back(cube);
+
+        // Lumière directionnelle principale
+        w->lights.clear();
+        auto lum = std::make_shared<Light3D>();
+        lum->type = "directionnelle";
+        lum->position = QVector3D(5.0f, 9.0f, 6.0f);
+        lum->color = QColor("#fff7ed");
+        lum->intensity = 1.15f;
+        w->lights.push_back(lum);
+
+        // Caméra orbitale cadrant le cube, le sol, la grille et les axes
+        w->camera->position = QVector3D(3.4f, 2.5f, 4.5f);
+        w->camera->target = QVector3D(0.0f, 0.65f, 0.0f);
+        w->camera->fov = 45.0f;
+        w->camera->syncOrbitFromPosition();
+
+        g_host->assign_out(out, wrapScene(w));
     });
 }
 
 static void shutdown3D() {
+    releaseAllCb3D();
     for (auto& s : g_scenes) {
-        if (s) { s->close(); delete s.data(); }
+        if (s) {
+            s->onUpdate.reset();
+            s->onKey.reset();
+            if (!s->parent()) {
+                s->close();
+                delete s.data();
+            }
+        }
     }
     g_scenes.clear();
     if (g_ownedApp) {
         delete g_ownedApp;
         g_ownedApp = nullptr;
     }
+    g_host = nullptr;
 }
 
 } // namespace hx3d

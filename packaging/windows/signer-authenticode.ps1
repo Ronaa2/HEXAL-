@@ -1,5 +1,5 @@
 ﻿# ============================================================================
-# HEXAL 3.1.0 — Script officiel de signature Authenticode + Horodatage RFC 3161
+# HEXAL — Script officiel de signature Authenticode + Horodatage RFC 3161
 #
 # RÈGLE DE CONFIANCE ET D'HONNÊTETÉ :
 #   • Signe UNIQUEMENT avec un vrai certificat Authenticode (PFX ou magasin Windows).
@@ -14,7 +14,7 @@ param(
     [string]$CertPassword = "",
     [string]$Thumbprint = "",
     [string]$TimestampUrl = "http://timestamp.digicert.com",
-    [string]$Description = "HEXAL 3.1.0 — Écosystème de programmation français",
+    [string]$Description = "HEXAL — Écosystème de programmation français",
     [string]$Url = "https://github.com/Ronaa2/HEXAL-"
 )
 

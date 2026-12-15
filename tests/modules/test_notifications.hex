@@ -1,0 +1,13 @@
+# Certification officielle du module standard : notifications (HEXAL 3.0.2)
+importer notifications
+importer notifications comme notif_alias
+importer tests
+
+variable dispo = notifications.est_disponible()
+tests.affirmer(type_de(dispo) == "booleen", "est_disponible() renvoie un booléen")
+
+# En mode headless / offscreen, envoyer() doit rester sûr (ne pas planter)
+variable ok = notif_alias.envoyer("HEXAL 3.0.2", "Test de certification notifications", "info", 500)
+tests.affirmer(type_de(ok) == "booleen", "envoyer() renvoie un booléen")
+
+afficher("CERT_MODULE_OK: notifications")

@@ -1,11 +1,12 @@
 // ============================================================================
-// HEXAL 3.1.0 — Validateur CI anti-dérive pour HEXAL_AI_CONTEXT.md
+// HEXAL 3.0.2 — Validateur CI anti-dérive pour HEXAL_AI_CONTEXT.md et la documentation
 // Vérifie automatiquement :
-//   1. Cohérence exacte de la version (`VERSION` === `HEXAL_AI_CONTEXT.md` === `hexal`)
+//   1. Cohérence exacte de la version (`VERSION` === `HEXAL_AI_CONTEXT.md` === `hexal` === docs clés)
 //   2. Synchronisation entre `HEXAL_AI_CONTEXT.md` et `docs/ai/HEXAL_AI_CONTEXT.md`
-//   3. Présence de TOUS les 31 modules standard officiels
-//   4. Zéro module ou fonction inventée dans tous les appels `module.fn(` du document
-//   5. Validation réelle (`hexal verifier`) et exécution réelle (`hexal`) de TOUS
+//   3. Présence de TOUS les 31 modules standard officiels et absence de comptage obsolète (« 28 modules »)
+//   4. Présence des catalogues détaillés des méthodes d'instance (`interface`, `graphique3d`, `serveur`, `base_de_donnees`)
+//   5. Zéro module ou fonction inventée dans tous les appels `module.fn(` du document
+//   6. Validation réelle (`hexal verifier`) et exécution réelle (`hexal`) de TOUS
 //      les exemples marqués `<!-- verifier -->` et `<!-- executer -->`!
 // ============================================================================
 const { spawnSync } = require('child_process');
@@ -68,11 +69,46 @@ while ((m = callRe.exec(md)) !== null) {
 assert.strictEqual(inventedCalls.length, 0,
   `Fonctions inexistantes détectées dans HEXAL_AI_CONTEXT.md : ${[...new Set(inventedCalls)].join(', ')}`);
 
-// 4. Verify all 40 mandatory section headers exist
+// 4. Verify all 40 mandatory section headers exist + instance method catalogs
 for (let i = 1; i <= 40; i++) {
   const secRe = new RegExp(`^## ${i}\\.\\s+`, 'm');
   assert.ok(secRe.test(md), `Section obligatoire ## ${i}. absente de HEXAL_AI_CONTEXT.md !`);
 }
+for (const marker of [
+  'Catalogue exact des méthodes d\'instance `interface`',
+  'Catalogue exact des méthodes d\'instance `graphique3d`',
+  'processus.executer_args',
+  'systeme.collecter_cycles',
+  'viewport_3d',
+  'creer_scene_reference',
+  '.vers_texte()',
+]) {
+  assert.ok(md.includes(marker), `Contenu obligatoire 3.0.2 absent de HEXAL_AI_CONTEXT.md : ${marker}`);
+}
+
+// 4b. Verify key documentation files match VERSION and real module count (zero stale "28 modules")
+const syncedDocs = [
+  'AGENTS.md',
+  'README.md',
+  'INSTALLATION.md',
+  path.join('docs', 'index.md'),
+  path.join('docs', 'ai', 'MCP_GUIDE.md'),
+  path.join('docs', 'ai', 'INTEGRATIONS_IA.md'),
+  path.join('docs', 'en', 'README.md'),
+  path.join('docs', 'en', 'INSTALL.md'),
+  path.join('docs', 'en', 'AI_AND_MCP.md'),
+  path.join('distribution', 'README.md'),
+];
+for (const rel of syncedDocs) {
+  const full = path.join(repoRoot, rel);
+  assert.ok(fs.existsSync(full), `Document clé absent : ${rel}`);
+  const txt = fs.readFileSync(full, 'utf8');
+  assert.ok(txt.includes(version), `${rel} ne mentionne pas la version active ${version} !`);
+  assert.ok(!/\b28 modules\b/i.test(txt), `${rel} contient encore le comptage obsolète "28 modules" !`);
+}
+const refTech = fs.readFileSync(path.join(repoRoot, 'docs', 'reference', 'reference-technique.md'), 'utf8');
+assert.ok(!/\b28 modules\b/i.test(refTech), 'docs/reference/reference-technique.md contient encore "28 modules" !');
+assert.ok(refTech.includes(`${realModules.size} modules`), `docs/reference/reference-technique.md doit annoncer ${realModules.size} modules !`);
 
 // 5. Extract and verify/execute every annotated ```hexal block (`<!-- verifier -->` / `<!-- executer -->`)
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hexal-aicontext-'));

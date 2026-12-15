@@ -1,4 +1,5 @@
 #include "ai/ai_export.hpp"
+#include "common/hx_version.hpp"
 
 #include <sstream>
 
@@ -199,7 +200,7 @@ void writeStmt(std::ostringstream& o, const StmtPtr& s) {
 std::string exporterAstJson(const Programme& prog) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.1.0\","
+      << "\"schema_version\":\"" HEXAL_VERSION_STR "\","
       << "\"type\":\"ast\","
       << "\"fichier\":\"" << jsonEscape(prog.fichier) << "\","
       << "\"instructions\":";
@@ -211,7 +212,7 @@ std::string exporterAstJson(const Programme& prog) {
 std::string exporterIrJson(const IRModule& ir) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.1.0\","
+      << "\"schema_version\":\"" HEXAL_VERSION_STR "\","
       << "\"type\":\"ir\","
       << "\"nb_globales\":" << ir.globalCount << ","
       << "\"nb_chaines\":" << ir.strings.size() << ","
@@ -231,7 +232,7 @@ std::string exporterIrJson(const IRModule& ir) {
 std::string exporterTypesJson(const SemaResult& sema) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.1.0\","
+      << "\"schema_version\":\"" HEXAL_VERSION_STR "\","
       << "\"type\":\"types\","
       << "\"symboles\":[";
     for (size_t i = 0; i < sema.symboles.size(); ++i) {
@@ -293,7 +294,7 @@ std::string exporterDiagnosticsJson(const DiagnosticList& diags,
                                     DiagLang lang) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.1.0\","
+      << "\"schema_version\":\"" HEXAL_VERSION_STR "\","
       << "\"type\":\"diagnostics\","
       << "\"langue\":\"" << diagLangCode(lang) << "\","
       << "\"nb_erreurs\":" << diags.nombreErreurs() << ","
@@ -316,8 +317,8 @@ std::string exporterAnalyseCompleteJson(const std::vector<LoadedModule>& mods,
                                         DiagLang lang) {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.1.0\","
-      << "\"version_hexal\":\"3.1.0\","
+      << "\"schema_version\":\"" HEXAL_VERSION_STR "\","
+      << "\"version_hexal\":\"" HEXAL_VERSION_STR "\","
       << "\"type\":\"analyse_complete\","
       << "\"valide\":" << (!sema.diags.contientErreurs() ? "true" : "false") << ","
       << "\"modules\":[";
@@ -341,8 +342,8 @@ std::string exporterDocumentationJson(const std::string& filterModule) {
     const auto& modNames = ModuleResolver::modulesStandards();
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.1.0\","
-      << "\"version_hexal\":\"3.1.0\","
+      << "\"schema_version\":\"" HEXAL_VERSION_STR "\","
+      << "\"version_hexal\":\"" HEXAL_VERSION_STR "\","
       << "\"langue\":\"fr\","
       << "\"nb_modules_standard\":" << modNames.size() << ","
       << "\"modules\":{";

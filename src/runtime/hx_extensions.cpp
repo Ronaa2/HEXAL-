@@ -1,14 +1,17 @@
 #include "runtime/hx_internal.hpp"
 #include "runtime/hx_gui_abi.h"
+#include "common/hx_version.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <cwctype>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -23,6 +26,9 @@
 #pragma comment(lib, "winmm.lib")
 #else
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -347,7 +353,7 @@ static bool load_plugin_by_name(const char* winName, const char* soName, const c
         } else {
             *outErr = std::string("Bibliothèque native '") + winName +
                       "' introuvable à côté de hexal.exe (" + exeDir.string() +
-                      "). Vérifiez votre installation avec 'hexal diagnostic' ou réinstallez HEXAL 3.1.0.";
+                      "). Vérifiez votre installation avec 'hexal diagnostic' ou réinstallez HEXAL " HEXAL_VERSION_STR ".";
         }
     }
     (void)soName; (void)dylibName;
@@ -668,8 +674,16 @@ HxVal hx_build_mod_temps(HxRuntimeAPI*) {
         hx_assign_out(out, hx_make_obj_val(d));
     });
     add_mod_fn(m, "formater", [](HxRuntimeAPI*, const HxVal* a, int64_t n, HxVal* out) {
-        double ts = hx_arg_num(a, n, 0, "horodatage", -1.0);
-        std::string fmt = hx_arg_str(a, n, 1, "format", "%Y-%m-%d %H:%M:%S");
+        double ts = -1.0;
+        std::string fmt = "%Y-%m-%d %H:%M:%S";
+        int64_t posN = hx_arg_pos_count(a, n);
+        if (posN == 1 && a[0].kind == HX_TEXTE) {
+            fmt = hx_val_to_string(a[0], false);
+            ts = hx_arg_num(a, n, -1, "horodatage", -1.0);
+        } else {
+            ts = hx_arg_num(a, n, 0, "horodatage", -1.0);
+            fmt = hx_arg_str(a, n, 1, "format", "%Y-%m-%d %H:%M:%S");
+        }
         std::time_t t = (ts >= 0.0) ? static_cast<std::time_t>(ts) : std::time(nullptr);
         std::tm tm{};
 #ifdef _WIN32
@@ -808,6 +822,370 @@ HxVal hx_build_mod_processus(HxRuntimeAPI*) {
         HxVal k2 = hx_str_new("sortie"), v2 = hx_str_new(output);
         hx_dict_set(d, k1, v1); hx_dict_set(d, k2, v2);
         hx_release_val(k1); hx_release_val(v1); hx_release_val(k2); hx_release_val(v2);
+        hx_assign_out(out, hx_make_obj_val(d));
+    });
+    // Exécution sécurisée SANS shell (aucune injection possible, arguments séparés, stdout/stderr distincts, timeout & annulation)
+    add_mod_fn(m, "executer_args", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {
+        std::string exe = hx_arg_str(a, n, 0, "executable", "");
+        if (exe.empty()) {
+            hx_raise(rt, "ErreurValeur", "processus.executer_args() attend un chemin ou nom d'exécutable non vide.");
+            return;
+        }
+        std::vector<std::string> argList;
+        HxVal argsVal = hx_nul();
+        if (hx_arg_get(a, n, 1, "args", argsVal)) {
+            if (argsVal.kind == HX_LISTE && argsVal.as.obj) {
+                auto* l = static_cast<HxList*>(argsVal.as.obj);
+                for (const auto& it : l->items) argList.push_back(hx_val_to_string(it, false));
+            } else if (argsVal.kind != HX_NUL) {
+                hx_release_val(argsVal);
+                hx_raise(rt, "ErreurType", "processus.executer_args() attend une liste d'arguments en 2e paramètre.");
+                return;
+            }
+            hx_release_val(argsVal);
+        }
+
+        // Options: 3e paramètre dictionnaire OU arguments nommés (dossier, env, timeout_ms, jeton)
+        std::string cwd = hx_arg_str(a, n, -1, "dossier", "");
+        int64_t timeoutMs = hx_arg_int(a, n, -1, "timeout_ms", 0);
+        std::vector<std::pair<std::string, std::string>> extraEnv;
+        HxVal jetonVal = hx_nul();
+        bool hasJeton = hx_arg_get(a, n, -1, "jeton", jetonVal);
+
+        auto extractEnvDict = [&](const HxVal& ev) {
+            if (ev.kind == HX_DICO && ev.as.obj) {
+                auto* ed = static_cast<HxDict*>(ev.as.obj);
+                for (const auto& kv : ed->entries) {
+                    extraEnv.emplace_back(hx_val_to_string(kv.first, false), hx_val_to_string(kv.second, false));
+                }
+            }
+        };
+        {
+            HxVal envKw = hx_nul();
+            if (hx_arg_get(a, n, -1, "env", envKw)) {
+                extractEnvDict(envKw);
+                hx_release_val(envKw);
+            }
+        }
+        {
+            HxVal optVal = hx_nul();
+            if (hx_arg_get(a, n, 2, "options", optVal)) {
+                if (optVal.kind == HX_DICO && optVal.as.obj) {
+                    auto* od = static_cast<HxDict*>(optVal.as.obj);
+                    auto getOpt = [&](const char* k, HxVal& dst) -> bool {
+                        HxVal kv = hx_str_new(k);
+                        bool ok = hx_dict_get(od, kv, dst);
+                        hx_release_val(kv);
+                        return ok;
+                    };
+                    HxVal tmp = hx_nul();
+                    if (cwd.empty() && getOpt("dossier", tmp)) { cwd = hx_val_to_string(tmp, false); hx_release_val(tmp); tmp = hx_nul(); }
+                    if (timeoutMs == 0 && getOpt("timeout_ms", tmp)) { hx_val_as_int(tmp, timeoutMs); hx_release_val(tmp); tmp = hx_nul(); }
+                    if (getOpt("env", tmp)) { extractEnvDict(tmp); hx_release_val(tmp); tmp = hx_nul(); }
+                    if (!hasJeton && getOpt("jeton", tmp)) { jetonVal = tmp; hasJeton = true; }
+                }
+                hx_release_val(optVal);
+            }
+        }
+
+        auto isCancelled = [&]() -> bool {
+            if (!hasJeton || jetonVal.kind != HX_HANDLE || !jetonVal.as.obj) return false;
+            auto* h = static_cast<HxHandleObj*>(jetonVal.as.obj);
+            if (!h->on_method || h->type_tag != "JetonAnnulation") return false;
+            HxVal r = hx_nul();
+            h->on_method(rt, h->native_ptr, h->type_tag.c_str(), "est_annule", nullptr, 0, &r);
+            bool c = hx_val_is_truthy(r);
+            hx_release_val(r);
+            return c;
+        };
+
+        std::string outStr, errStr;
+        int exitCode = -1;
+        bool timedOut = false;
+        bool cancelled = false;
+        auto tStart = std::chrono::steady_clock::now();
+
+#ifdef _WIN32
+        auto utf8ToWide = [](const std::string& s) -> std::wstring {
+            if (s.empty()) return {};
+            int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
+            std::wstring w(static_cast<size_t>(len), L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), w.data(), len);
+            return w;
+        };
+        // Exact Microsoft Win32 CommandLineToArgvW quoting (zero cmd.exe shell involvement!)
+        auto quoteWinArg = [](const std::wstring& arg) -> std::wstring {
+            if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) return arg;
+            std::wstring outW = L"\"";
+            for (size_t i = 0; i < arg.size(); ++i) {
+                size_t bs = 0;
+                while (i < arg.size() && arg[i] == L'\\') { ++bs; ++i; }
+                if (i == arg.size()) {
+                    outW.append(bs * 2, L'\\');
+                    break;
+                } else if (arg[i] == L'"') {
+                    outW.append(bs * 2 + 1, L'\\');
+                    outW.push_back(L'"');
+                } else {
+                    outW.append(bs, L'\\');
+                    outW.push_back(arg[i]);
+                }
+            }
+            outW.push_back(L'"');
+            return outW;
+        };
+
+        std::wstring cmdLineW = quoteWinArg(utf8ToWide(exe));
+        for (const auto& ag : argList) {
+            cmdLineW.push_back(L' ');
+            cmdLineW += quoteWinArg(utf8ToWide(ag));
+        }
+
+        // Build optional Unicode environment block inheriting parent env + overrides
+        std::wstring envBlockW;
+        LPVOID envPtr = nullptr;
+        if (!extraEnv.empty()) {
+            std::map<std::wstring, std::pair<std::wstring, std::wstring>> envMap;
+            auto toLowW = [](std::wstring w) {
+                for (auto& ch : w) ch = static_cast<wchar_t>(::towlower(ch));
+                return w;
+            };
+            if (LPWCH rawEnv = GetEnvironmentStringsW()) {
+                const wchar_t* p = rawEnv;
+                while (*p) {
+                    std::wstring entry(p);
+                    p += entry.size() + 1;
+                    size_t eq = entry.find(L'=', 1);
+                    if (eq != std::wstring::npos) {
+                        std::wstring k = entry.substr(0, eq);
+                        std::wstring v = entry.substr(eq + 1);
+                        envMap[toLowW(k)] = {k, v};
+                    }
+                }
+                FreeEnvironmentStringsW(rawEnv);
+            }
+            for (const auto& kv : extraEnv) {
+                std::wstring kw = utf8ToWide(kv.first);
+                std::wstring vw = utf8ToWide(kv.second);
+                envMap[toLowW(kw)] = {kw, vw};
+            }
+            for (const auto& kv : envMap) {
+                envBlockW += kv.second.first;
+                envBlockW.push_back(L'=');
+                envBlockW += kv.second.second;
+                envBlockW.push_back(L'\0');
+            }
+            envBlockW.push_back(L'\0');
+            envPtr = envBlockW.data();
+        }
+
+        std::wstring cwdW = utf8ToWide(cwd);
+        LPCWSTR cwdPtr = cwdW.empty() ? nullptr : cwdW.c_str();
+
+        SECURITY_ATTRIBUTES sa{};
+        sa.nLength = sizeof(sa);
+        sa.bInheritHandle = TRUE;
+
+        HANDLE outRd = nullptr, outWr = nullptr, errRd = nullptr, errWr = nullptr;
+        if (!CreatePipe(&outRd, &outWr, &sa, 0) || !CreatePipe(&errRd, &errWr, &sa, 0)) {
+            if (outRd) CloseHandle(outRd);
+            if (outWr) CloseHandle(outWr);
+            if (errRd) CloseHandle(errRd);
+            if (errWr) CloseHandle(errWr);
+            if (hasJeton) hx_release_val(jetonVal);
+            hx_raise(rt, "ErreurSysteme", "Impossible de créer les tubes d'E/S pour processus.executer_args().");
+            return;
+        }
+        SetHandleInformation(outRd, HANDLE_FLAG_INHERIT, 0);
+        SetHandleInformation(errRd, HANDLE_FLAG_INHERIT, 0);
+
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        si.hStdOutput = outWr;
+        si.hStdError = errWr;
+        PROCESS_INFORMATION pi{};
+
+        BOOL okProc = CreateProcessW(nullptr, cmdLineW.data(), nullptr, nullptr, TRUE,
+                                     CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                                     envPtr, cwdPtr, &si, &pi);
+        CloseHandle(outWr);
+        CloseHandle(errWr);
+
+        if (!okProc) {
+            DWORD errCode = GetLastError();
+            CloseHandle(outRd);
+            CloseHandle(errRd);
+            if (hasJeton) hx_release_val(jetonVal);
+            hx_raise(rt, "ErreurSysteme", "Impossible de démarrer l'exécutable '" + exe + "' (code Windows " + std::to_string(errCode) + ").");
+            return;
+        }
+        CloseHandle(pi.hThread);
+
+        std::thread tOut([&]() {
+            char buf[4096]; DWORD got = 0;
+            while (ReadFile(outRd, buf, sizeof(buf), &got, nullptr) && got > 0) outStr.append(buf, got);
+        });
+        std::thread tErr([&]() {
+            char buf[4096]; DWORD got = 0;
+            while (ReadFile(errRd, buf, sizeof(buf), &got, nullptr) && got > 0) errStr.append(buf, got);
+        });
+
+        while (true) {
+            DWORD wr = WaitForSingleObject(pi.hProcess, 20);
+            if (wr == WAIT_OBJECT_0) break;
+            if (isCancelled()) {
+                cancelled = true;
+                TerminateProcess(pi.hProcess, 130);
+                WaitForSingleObject(pi.hProcess, 1000);
+                break;
+            }
+            if (timeoutMs > 0) {
+                auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tStart).count();
+                if (elapsed >= timeoutMs) {
+                    timedOut = true;
+                    TerminateProcess(pi.hProcess, 124);
+                    WaitForSingleObject(pi.hProcess, 1000);
+                    break;
+                }
+            }
+        }
+        DWORD codeW = 0;
+        GetExitCodeProcess(pi.hProcess, &codeW);
+        exitCode = static_cast<int>(codeW);
+        CloseHandle(pi.hProcess);
+        if (tOut.joinable()) tOut.join();
+        if (tErr.joinable()) tErr.join();
+        CloseHandle(outRd);
+        CloseHandle(errRd);
+#else
+        int outPipe[2] = {-1, -1}, errPipe[2] = {-1, -1}, execErrPipe[2] = {-1, -1};
+        if (pipe(outPipe) != 0 || pipe(errPipe) != 0 || pipe(execErrPipe) != 0) {
+            if (outPipe[0] >= 0) { close(outPipe[0]); close(outPipe[1]); }
+            if (errPipe[0] >= 0) { close(errPipe[0]); close(errPipe[1]); }
+            if (execErrPipe[0] >= 0) { close(execErrPipe[0]); close(execErrPipe[1]); }
+            if (hasJeton) hx_release_val(jetonVal);
+            hx_raise(rt, "ErreurSysteme", "pipe() a échoué dans processus.executer_args().");
+            return;
+        }
+        fcntl(execErrPipe[1], F_SETFD, FD_CLOEXEC);
+
+        pid_t pid = fork();
+        if (pid < 0) {
+            close(outPipe[0]); close(outPipe[1]);
+            close(errPipe[0]); close(errPipe[1]);
+            close(execErrPipe[0]); close(execErrPipe[1]);
+            if (hasJeton) hx_release_val(jetonVal);
+            hx_raise(rt, "ErreurSysteme", "fork() a échoué dans processus.executer_args().");
+            return;
+        }
+        if (pid == 0) {
+            close(outPipe[0]); close(errPipe[0]); close(execErrPipe[0]);
+            dup2(outPipe[1], STDOUT_FILENO);
+            dup2(errPipe[1], STDERR_FILENO);
+            close(outPipe[1]); close(errPipe[1]);
+            if (!cwd.empty() && chdir(cwd.c_str()) != 0) {
+                int e = errno;
+                (void)write(execErrPipe[1], &e, sizeof(e));
+                _exit(127);
+            }
+            for (const auto& kv : extraEnv) {
+                setenv(kv.first.c_str(), kv.second.c_str(), 1);
+            }
+            std::vector<char*> argv;
+            argv.reserve(argList.size() + 2);
+            argv.push_back(const_cast<char*>(exe.c_str()));
+            for (const auto& ag : argList) argv.push_back(const_cast<char*>(ag.c_str()));
+            argv.push_back(nullptr);
+            execvp(exe.c_str(), argv.data());
+            int e = errno;
+            (void)write(execErrPipe[1], &e, sizeof(e));
+            _exit(127);
+        }
+
+        close(outPipe[1]); close(errPipe[1]); close(execErrPipe[1]);
+        int childExecErr = 0;
+        ssize_t gotErr = read(execErrPipe[0], &childExecErr, sizeof(childExecErr));
+        close(execErrPipe[0]);
+        if (gotErr == sizeof(childExecErr) && childExecErr != 0) {
+            close(outPipe[0]); close(errPipe[0]);
+            int st = 0; waitpid(pid, &st, 0);
+            if (hasJeton) hx_release_val(jetonVal);
+            hx_raise(rt, "ErreurSysteme", "Impossible de démarrer l'exécutable '" + exe + "' (errno " + std::to_string(childExecErr) + ").");
+            return;
+        }
+
+        fcntl(outPipe[0], F_SETFL, O_NONBLOCK);
+        fcntl(errPipe[0], F_SETFL, O_NONBLOCK);
+        bool outOpen = true, errOpen = true, procDone = false;
+        int status = 0;
+        char buf[4096];
+
+        while (outOpen || errOpen || !procDone) {
+            struct pollfd fds[2];
+            int nfds = 0;
+            int outIdx = -1, errIdx = -1;
+            if (outOpen) { outIdx = nfds; fds[nfds++] = {outPipe[0], POLLIN | POLLHUP, 0}; }
+            if (errOpen) { errIdx = nfds; fds[nfds++] = {errPipe[0], POLLIN | POLLHUP, 0}; }
+            if (nfds > 0) (void)poll(fds, static_cast<nfds_t>(nfds), 20);
+            else std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+            if (outIdx >= 0 && (fds[outIdx].revents & (POLLIN | POLLHUP))) {
+                ssize_t nrd = read(outPipe[0], buf, sizeof(buf));
+                if (nrd > 0) outStr.append(buf, static_cast<size_t>(nrd));
+                else if (nrd == 0 || (nrd < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) outOpen = false;
+            }
+            if (errIdx >= 0 && (fds[errIdx].revents & (POLLIN | POLLHUP))) {
+                ssize_t nrd = read(errPipe[0], buf, sizeof(buf));
+                if (nrd > 0) errStr.append(buf, static_cast<size_t>(nrd));
+                else if (nrd == 0 || (nrd < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) errOpen = false;
+            }
+            if (!procDone) {
+                pid_t wr = waitpid(pid, &status, WNOHANG);
+                if (wr == pid) {
+                    procDone = true;
+                } else if (isCancelled()) {
+                    cancelled = true;
+                    kill(pid, SIGKILL);
+                    waitpid(pid, &status, 0);
+                    procDone = true;
+                    break;
+                } else if (timeoutMs > 0) {
+                    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tStart).count();
+                    if (elapsed >= timeoutMs) {
+                        timedOut = true;
+                        kill(pid, SIGKILL);
+                        waitpid(pid, &status, 0);
+                        procDone = true;
+                        break;
+                    }
+                }
+            }
+        }
+        close(outPipe[0]);
+        close(errPipe[0]);
+        if (timedOut) exitCode = 124;
+        else if (cancelled) exitCode = 130;
+        else if (WIFEXITED(status)) exitCode = WEXITSTATUS(status);
+        else if (WIFSIGNALED(status)) exitCode = 128 + WTERMSIG(status);
+        else exitCode = -1;
+#endif
+        if (hasJeton) hx_release_val(jetonVal);
+
+        auto* d = new HxDict();
+        auto put = [&](const char* k, HxVal v) {
+            HxVal kv = hx_str_new(k);
+            hx_dict_set(d, kv, v);
+            hx_release_val(kv);
+            hx_release_val(v);
+        };
+        put("code", hx_int(exitCode));
+        put("sortie", hx_str_new(outStr));
+        put("erreur", hx_str_new(errStr));
+        put("succes", hx_bool(!timedOut && !cancelled && exitCode == 0));
+        put("expire", hx_bool(timedOut));
+        put("annule", hx_bool(cancelled));
         hx_assign_out(out, hx_make_obj_val(d));
     });
     add_mod_fn(m, "lancer", [](HxRuntimeAPI* rt, const HxVal* a, int64_t n, HxVal* out) {

@@ -1,4 +1,5 @@
 #include "sema/modules.hpp"
+#include "common/hx_version.hpp"
 #include "lexer/lexer.hpp"
 #include "parser/macro_expander.hpp"
 #include "parser/parser.hpp"
@@ -338,7 +339,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     HexalManifest man;
     man.nom = nom;
     man.version = "0.1.0";
-    man.description = "Projet HEXAL 3.1 (" + modele + ") : " + nom;
+    man.description = "Projet HEXAL " HEXAL_VERSION_STR " (" + modele + ") : " + nom;
     man.pointEntree = (modele == "bibliotheque") ? "src/index.hex" : "src/principal.hex";
     man.typeProjet = (modele == "bibliotheque") ? "bibliotheque" : "executable";
     if (!man.sauvegarder(dossier / "hexal.toml", message)) return false;
@@ -348,7 +349,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
         std::ofstream f(dossier / "src" / "logique.hex", std::ios::binary);
         f << "# Logique métier du projet " << nom << "\n\n"
           << "fonction message_bienvenue(cible: texte) -> texte\n"
-          << "    retourner f\"Bienvenue dans {cible} (HEXAL 3.1.0) !\"\n"
+          << "    retourner f\"Bienvenue dans {cible} (HEXAL " HEXAL_VERSION_STR ") !\"\n"
           << "fin\n\n"
           << "fonction calculer_carre(n: entier) -> entier\n"
           << "    retourner n * n\n"
@@ -532,7 +533,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     }
     {
         std::ofstream f(dossier / "docs" / "GUIDE.md", std::ios::binary);
-        f << "# Documentation — " << nom << "\n\nModèle : `" << modele << "` (HEXAL 3.1.0).\n";
+        f << "# Documentation — " << nom << "\n\nModèle : `" << modele << "` (HEXAL " HEXAL_VERSION_STR ").\n";
     }
     {
         std::ofstream f(dossier / ".gitignore", std::ios::binary);
@@ -540,7 +541,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
     }
     {
         std::ofstream f(dossier / "README.md", std::ios::binary);
-        f << "# " << nom << "\n\nProjet créé avec **HEXAL 3.1.0** (modèle `" << modele << "`).\n\n"
+        f << "# " << nom << "\n\nProjet créé avec **HEXAL " HEXAL_VERSION_STR "** (modèle `" << modele << "`).\n\n"
           << "## Commandes\n\n"
           << "```powershell\n"
           << "hexal src/principal.hex\n"
@@ -549,7 +550,7 @@ bool PackageManager::creerProjet(const fs::path& dossier, const std::string& nom
           << "hexal tester\n"
           << "```\n";
     }
-    message = "Projet HEXAL 3.1.0 (" + modele + ") créé dans : " + dossier.string();
+    message = "Projet HEXAL " HEXAL_VERSION_STR " (" + modele + ") créé dans : " + dossier.string();
     return true;
 }
 
@@ -736,7 +737,7 @@ bool PackageManager::verifierDependances(const fs::path& dossierProjet, std::str
     bool allOk = true;
     std::ostringstream o;
     if (asJson) {
-        o << "{\"schema_version\":\"3.1.0\",\"projet\":\"" << jsonEscape(man.nom) << "\",\"dependances\":[";
+        o << "{\"schema_version\":\"" HEXAL_VERSION_STR "\",\"projet\":\"" << jsonEscape(man.nom) << "\",\"dependances\":[";
     } else {
         o << "=== Dépendances de " << man.nom << " (" << man.dependances.size() << ") ===\n";
     }

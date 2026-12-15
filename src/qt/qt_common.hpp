@@ -194,15 +194,28 @@ inline QVariant hxValToVariant(const HxVal& v) {
     }
 }
 
-// Safe retained HEXAL callback holder (auto-released on QObject destruction)
+// Safe retained HEXAL callback holder (auto-released on QObject destruction OR runtime shutdown)
+struct HxCallback;
+void registerCallback(HxCallback* cb);
+void unregisterCallback(HxCallback* cb);
+void releaseAllCallbacks();
+
 struct HxCallback {
     HxVal fn = hx_nul();
     HxRuntimeAPI* rt = nullptr;
     explicit HxCallback(HxRuntimeAPI* r, const HxVal& f) : fn(f), rt(r) {
         if (g_host) g_host->retain(&fn);
+        registerCallback(this);
     }
     ~HxCallback() {
-        if (g_host && fn.kind != HX_NUL) g_host->release(&fn);
+        unregisterCallback(this);
+        releaseNow();
+    }
+    void releaseNow() {
+        if (g_host && fn.kind != HX_NUL) {
+            g_host->release(&fn);
+        }
+        fn = hx_nul();
     }
     HxCallback(const HxCallback&) = delete;
     HxCallback& operator=(const HxCallback&) = delete;

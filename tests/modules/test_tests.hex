@@ -1,0 +1,23 @@
+# Certification officielle du module standard : tests (HEXAL 3.0.2)
+importer tests
+importer tests comme t_alias
+
+tests.affirmer(2 + 2 == 4, "affirmer condition vraie")
+t_alias.affirmer_egal("HEXAL", "HEXAL", "affirmer_egal")
+tests.affirmer_different(10, 20, "affirmer_different")
+tests.affirmer_erreur(fonction()
+    variable x = 1 / 0
+    retourner x
+fin, "ErreurDivisionZero")
+
+# Robustesse : affirmer(faux) lève ErreurAssertion
+variable attrapee = faux
+essayer
+    tests.affirmer(faux, "échec attendu")
+attraper e
+    attrapee = vrai
+    affirmer(e.type == "ErreurAssertion" et e.message.contient("échec attendu"), "ErreurAssertion + message conservé")
+fin
+tests.affirmer(attrapee, "ErreurAssertion levée correctement")
+
+afficher("CERT_MODULE_OK: tests")

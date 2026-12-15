@@ -1,0 +1,41 @@
+# Certification officielle du module standard : compression (HEXAL 3.0.2)
+importer compression
+importer compression comme comp_alias
+importer fichiers
+importer systeme
+importer tests
+
+variable src = "HEXAL 3.0.2 — répétition répétition répétition répétition — fiabilisation intégrale ! " * 8
+variable crc = compression.crc32(src)
+tests.affirmer(crc != 0, "crc32 non nul")
+
+variable comp = compression.compresser(src)
+variable decomp = comp_alias.decompresser(comp)
+tests.affirmer_egal(decomp, src, "round-trip compresser/decompresser")
+tests.affirmer(longueur(comp) < longueur(src), "compression réelle réduit la taille")
+
+# Compression / décompression de fichier
+variable dir_tmp = systeme.repertoires()["temporaire"]
+variable f_in = fichiers.joindre_chemin(dir_tmp, "hexal_cert_comp_in_" + texte(systeme.pid()) + ".txt")
+variable f_z  = fichiers.joindre_chemin(dir_tmp, "hexal_cert_comp_out_" + texte(systeme.pid()) + ".hxz")
+variable f_out = fichiers.joindre_chemin(dir_tmp, "hexal_cert_comp_dec_" + texte(systeme.pid()) + ".txt")
+fichiers.ecrire(f_in, src)
+variable sz_c = compression.compresser_fichier(f_in, f_z)
+tests.affirmer(sz_c > 0, "compresser_fichier > 0 octets")
+variable sz_d = compression.decompresser_fichier(f_z, f_out)
+tests.affirmer_egal(fichiers.lire(f_out), src, "decompresser_fichier exact")
+tests.affirmer(sz_d >= longueur(src), "taille décompressée conforme")
+fichiers.supprimer(f_in)
+fichiers.supprimer(f_z)
+fichiers.supprimer(f_out)
+
+# Robustesse : flux corrompu
+variable err_ok = faux
+essayer
+    compression.decompresser("flux_corrompu_invalide")
+attraper e
+    err_ok = vrai
+fin
+tests.affirmer(err_ok, "flux corrompu rejeté")
+
+afficher("CERT_MODULE_OK: compression")

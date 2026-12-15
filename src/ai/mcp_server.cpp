@@ -2,6 +2,7 @@
 #include "ai/ai_export.hpp"
 #include "ai/security_analyzer.hpp"
 #include "common/diagnostic.hpp"
+#include "common/hx_version.hpp"
 #include "ir/ir_builder.hpp"
 #include "ir/ir_opt.hpp"
 #include "lexer/lexer.hpp"
@@ -236,7 +237,7 @@ std::string handleToolCall(const std::string& name, const JVal& args,
         const auto& mods = ModuleResolver::modulesStandards();
         const auto& sigs = getStdlibSignatures();
         std::ostringstream o;
-        o << "{\"schema_version\":\"3.1.0\",\"total\":" << mods.size() << ",\"modules\":[";
+        o << "{\"schema_version\":\"" HEXAL_VERSION_STR "\",\"total\":" << mods.size() << ",\"modules\":[";
         for (size_t i = 0; i < mods.size(); ++i) {
             if (i) o << ",";
             size_t cnt = sigs.count(mods[i]) ? sigs.at(mods[i]).size() : 0;
@@ -315,7 +316,7 @@ std::string handleToolCall(const std::string& name, const JVal& args,
             return wrapToolTextResult(perr, true);
         }
         std::ostringstream o;
-        o << "{\"schema_version\":\"3.1.0\",\"dossier\":\"" << jsonEscape(dir.string()) << "\"";
+        o << "{\"schema_version\":\"" HEXAL_VERSION_STR "\",\"dossier\":\"" << jsonEscape(dir.string()) << "\"";
         HexalManifest man; std::string merr;
         if (fs::exists(dir / "hexal.toml") && HexalManifest::charger(dir / "hexal.toml", man, merr)) {
             o << ",\"manifeste\":{\"nom\":\"" << jsonEscape(man.nom) << "\",\"version\":\"" << jsonEscape(man.version)
@@ -478,7 +479,7 @@ int runMcpServer(const McpPermissions& perms, const fs::path& hexalExePath) {
         };
 
         if (method == "initialize") {
-            sendResult("{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{},\"resources\":{}},\"serverInfo\":{\"name\":\"hexal-mcp\",\"version\":\"3.1.0\"}}");
+            sendResult("{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{},\"resources\":{}},\"serverInfo\":{\"name\":\"hexal-mcp\",\"version\":\"" HEXAL_VERSION_STR "\"}}");
         } else if (method == "ping") {
             sendResult("{}");
         } else if (method == "tools/list") {
@@ -489,9 +490,9 @@ int runMcpServer(const McpPermissions& perms, const fs::path& hexalExePath) {
             sendResult(handleToolCall(toolName, toolArgs, perms, hexalExePath));
         } else if (method == "resources/list") {
             sendResult("{\"resources\":["
-                "{\"uri\":\"hexal://modules\",\"name\":\"Modules standard HEXAL 3.1\",\"mimeType\":\"application/json\"},"
+                "{\"uri\":\"hexal://modules\",\"name\":\"Modules standard HEXAL " HEXAL_VERSION_STR "\",\"mimeType\":\"application/json\"},"
                 "{\"uri\":\"hexal://errors\",\"name\":\"Catalogue des codes d'erreur HEXAL\",\"mimeType\":\"application/json\"},"
-                "{\"uri\":\"hexal://context\",\"name\":\"Contexte IA officiel HEXAL 3.1\",\"mimeType\":\"text/markdown\"}"
+                "{\"uri\":\"hexal://context\",\"name\":\"Contexte IA officiel HEXAL " HEXAL_VERSION_STR "\",\"mimeType\":\"text/markdown\"}"
                 "]}");
         } else if (method == "resources/read") {
             std::string uri = getStrArg(params, "uri", "");
@@ -499,7 +500,7 @@ int runMcpServer(const McpPermissions& perms, const fs::path& hexalExePath) {
                 sendResult("{\"contents\":[{\"uri\":\"" + jsonEscape(uri) + "\",\"mimeType\":\"application/json\",\"text\":\"" +
                            jsonEscape(exporterDocumentationJson()) + "\"}]}");
             } else if (uri == "hexal://context") {
-                std::string ctx = "# HEXAL 3.1.0 — Contexte IA officiel\nLangage compilé natif x86-64 en français avec 31 modules standard.\n";
+                std::string ctx = "# HEXAL " HEXAL_VERSION_STR " — Contexte IA officiel\nLangage compilé natif x86-64 en français avec " + std::to_string(ModuleResolver::modulesStandards().size()) + " modules standard.\n";
                 fs::path rootCtx = hexalExePath.parent_path() / "HEXAL_AI_CONTEXT.md";
                 fs::path subCtx = hexalExePath.parent_path() / "docs" / "ai" / "HEXAL_AI_CONTEXT.md";
                 fs::path ctxFile = fs::exists(rootCtx) ? rootCtx : subCtx;

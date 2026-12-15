@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Construit un paquet officiel Debian/Ubuntu .deb pour HEXAL 3.1.0 (Linux x86-64)
+# Construit un paquet officiel Debian/Ubuntu .deb pour HEXAL (Linux x86-64)
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-VER="3.1.0"
+VER="$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION")"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 PKG_ROOT="${ROOT_DIR}/build/deb_pkg/hexal_${VER}_${ARCH}"
 OUT_DEB="${ROOT_DIR}/dist/hexal_${VER}_${ARCH}.deb"
@@ -30,7 +30,7 @@ Section: devel
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: HEXAL Project <contact@hexal.dev>
-Description: HEXAL 3.1.0 — The French Intelligent Programming Ecosystem
+Description: HEXAL ${VER} — The French Intelligent Programming Ecosystem
  Langage de programmation généraliste en français avec compilateur natif x86-64,
  moteur graphique Qt 6, moteur 3D OpenGL optionnel, LSP, DAP et serveur MCP.
 EOF

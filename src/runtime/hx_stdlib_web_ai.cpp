@@ -1,4 +1,5 @@
 #include "runtime/hx_internal.hpp"
+#include "common/hx_version.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1506,7 +1507,7 @@ HxVal hx_build_mod_ia(HxRuntimeAPI*) {
         hx_release_val(argsVal);
 
         std::ostringstream reqs;
-        reqs << "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"hexal-ia\",\"version\":\"3.0.0\"}}}\n";
+        reqs << "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"hexal-ia\",\"version\":\"" HEXAL_VERSION_STR "\"}}}\n";
         reqs << "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n";
         reqs << "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" << tool << "\",\"arguments\":" << argsJson << "}}\n";
 

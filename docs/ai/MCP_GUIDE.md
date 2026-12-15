@@ -1,6 +1,6 @@
-# Guide du Serveur MCP Officiel HEXAL 3.0 (`hexal mcp`)
+# Guide du Serveur MCP Officiel HEXAL 3.0.2 (`hexal mcp`)
 
-HEXAL 3.0.0 inclut un serveur **Model Context Protocol (MCP `2024-11-05`)** natif sur `stdin`/`stdout` (JSON-RPC 2.0, 1 message JSON par ligne), directement intégré dans l'exécutable `hexal`.
+HEXAL 3.0.2 inclut un serveur **Model Context Protocol (MCP `2024-11-05`)** natif sur `stdin`/`stdout` (JSON-RPC 2.0, 1 message JSON par ligne), directement intégré dans l'exécutable `hexal`.
 
 ---
 
@@ -38,7 +38,7 @@ hexal mcp --racine "C:\MesProjets\MonApp" --timeout 10
 | `hexal_analyze` | Retourne AST, types, diagnostics et rapport sécurité JSON | `fichier`, `langue` | Lecture |
 | `hexal_get_diagnostics` | Retourne uniquement les diagnostics localisés + suggestions | `fichier`, `langue` (`fr`/`en`/`es`/`de`) | Lecture |
 | `hexal_get_documentation` | Retourne la documentation JSON de la bibliothèque standard | `module` (optionnel) | Lecture |
-| `hexal_list_modules` | Liste les 28 modules standard disponibles | *(aucun)* | Lecture |
+| `hexal_list_modules` | Liste les 31 modules standard disponibles | *(aucun)* | Lecture |
 | `hexal_inspect_function` | Inspecte la signature exacte d'une fonction standard ou locale | `nom`, `module` ou `fichier` | Lecture |
 | `hexal_create_project` | Crée un nouveau projet HEXAL depuis un modèle officiel | `nom`, `modele`, `dossier` | Écriture |
 
@@ -47,7 +47,7 @@ hexal mcp --racine "C:\MesProjets\MonApp" --timeout 10
 ## 3. Ressources MCP
 
 Les clients compatibles peuvent lire :
-- `hexal://modules` (`application/json`) — Liste et documentation des 28 modules standard.
+- `hexal://modules` (`application/json`) — Liste et documentation des 31 modules standard.
 - `hexal://errors` (`application/json`) — Catalogue complet des codes d'erreur multilingues.
 - `hexal://context` (`text/markdown`) — Résumé opérationnel pour agents IA.
 

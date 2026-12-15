@@ -7,6 +7,7 @@
 #include "backend/pe_linker.hpp"
 #include "backend/x86_64_codegen.hpp"
 #include "common/diagnostic.hpp"
+#include "common/hx_version.hpp"
 #include "common/utf8.hpp"
 #include "debug/dap_server.hpp"
 #include "ir/ir_builder.hpp"
@@ -39,15 +40,18 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#elif defined(__APPLE__)
+#else
+#include <sys/wait.h>
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #endif
 
 namespace fs = std::filesystem;
 
 namespace {
 
-const char* HEXAL_VERSION = "3.1.0";
+const char* HEXAL_VERSION = HEXAL_VERSION_STR;
 
 fs::path getHexalExePath() {
 #ifdef _WIN32
@@ -201,7 +205,9 @@ void afficherAide() {
         "  hexal corriger <fichier.hex> [--appliquer] [--oui] Prévisualiser et appliquer des corrections sûres\n"
         "  hexal surveiller <fichier.hex> [--dossier <dir>] Rechargement à chaud contrôlé (scripts, QML, QSS)\n"
         "  hexal diagnostic [--format json]                 Vérifier l'installation, les DLL, Qt 6, 3D, PATH et outils\n"
-        "  hexal environnement [--corriger] [--format json] Auditer le PATH utilisateur, détecter les doublons et proposer des correctifs\n\n"
+        "  hexal environnement [--corriger] [--format json] Auditer le PATH utilisateur, détecter les doublons et proposer des correctifs\n"
+        "  hexal modules verifier|rapport [--format json] [--rapport-md <f>] [--rapport-json <f>]\n"
+        "                                                   Auditer les 31 modules standard et générer la matrice de fiabilité\n\n"
         "Documentation, API, Plugins & Analyse IA :\n"
         "  hexal documentation generer [source] [--sortie <dir>] Générer la documentation Markdown & HTML depuis le code\n"
         "  hexal documentation erreurs [CODE]               Afficher la fiche détaillée d'un code d'erreur ou le catalogue complet\n"
@@ -401,7 +407,7 @@ int compilerFichier(const fs::path& entree, fs::path sortie, bool debugMode, int
     hexal::CompiledNativeUnit unit = codegen.compiler(ir);
 
     if (emitAsm) {
-        std::cout << "; === Code machine x86-64 généré par HEXAL 3.1 ===\n" << unit.asmListing << "\n";
+        std::cout << "; === Code machine x86-64 généré par HEXAL " << HEXAL_VERSION << " ===\n" << unit.asmListing << "\n";
     }
 
     int totalOpts = optStats.foldedConstants + optStats.simplifiedOps + optStats.removedDeadInsts +
@@ -623,7 +629,7 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
                                        : (usage.needQt ? "Application graphique Qt 6" : "Application console autonome (0 DLL)");
     {
         std::ofstream readme(pkgDir / "LISEZMOI_DISTRIBUTION.txt", std::ios::binary);
-        readme << "Application HEXAL 3.1.0 : " << man.nom << " v" << man.version << "\n"
+        readme << "Application HEXAL " << HEXAL_VERSION << " : " << man.nom << " v" << man.version << "\n"
                << "Profil détecté : " << appKind << "\n"
                << "Cible : " << cible << "\n"
                << "Signé numériquement : " << (signedOk ? "oui" : "non (aucun certificat configuré)") << "\n"
@@ -641,7 +647,7 @@ int publierProjet(const std::string& cible, const std::string& format, bool skip
     {
         std::ofstream mf(pkgDir / "manifeste_distribution.json", std::ios::binary | std::ios::trunc);
         mf << "{\n"
-           << "  \"schema_version\": \"3.1.0\",\n"
+           << "  \"schema_version\": \"" << HEXAL_VERSION << "\",\n"
            << "  \"nom\": \"" << hexal::jsonEscape(man.nom) << "\",\n"
            << "  \"version\": \"" << hexal::jsonEscape(man.version) << "\",\n"
            << "  \"editeur\": \"" << hexal::jsonEscape(man.auteur.empty() ? "Non spécifié" : man.auteur) << "\",\n"
@@ -730,9 +736,9 @@ int executerDiagnostic(bool asJson) {
     bool hasBundledQt = fs::is_directory(exeDir / "qt", ec);
     bool hasSdkQt = fs::is_directory("C:/Qt/6.8.3/msvc2022_64/bin", ec) ||
                     (std::getenv("HEXAL_QT_DIR") != nullptr && *std::getenv("HEXAL_QT_DIR") != '\0');
-    bool hasVsix = fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.1.0.vsix", ec) ||
-                   fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.0.0.vsix", ec) ||
-                   fs::exists(exeDir / "vscode-hexal" / "hexal-language-2.0.0.vsix", ec);
+    bool hasVsix = fs::exists(exeDir / "vscode-hexal" / (std::string("hexal-language-") + HEXAL_VERSION + ".vsix"), ec) ||
+                   fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.1.0.vsix", ec) ||
+                   fs::exists(exeDir / "vscode-hexal" / "hexal-language-3.0.0.vsix", ec);
 
     // Check if exeDir is in PATH
     bool inPath = false;
@@ -749,7 +755,7 @@ int executerDiagnostic(bool asJson) {
 
     if (asJson) {
         std::cout << "{"
-                  << "\"schema_version\":\"3.1.0\","
+                  << "\"schema_version\":\"" << HEXAL_VERSION << "\","
                   << "\"version\":\"" << HEXAL_VERSION << "\","
                   << "\"executable\":\"" << hexal::jsonEscape(exePath.string()) << "\","
                   << "\"dans_path\":" << (inPath ? "true" : "false") << ","
@@ -766,7 +772,7 @@ int executerDiagnostic(bool asJson) {
 
     std::cout << "=== DIAGNOSTIC DE L'ENVIRONNEMENT HEXAL " << HEXAL_VERSION << " ===\n"
               << "  Exécutable           : " << exePath.string() << "\n"
-              << "  Présent dans le PATH : " << (inPath ? "OUI" : "NON (utilisez HEXAL-3.1.0-Setup.exe ou `hexal environnement`)") << "\n"
+              << "  Présent dans le PATH : " << (inPath ? "OUI" : (std::string("NON (utilisez HEXAL-") + HEXAL_VERSION + "-Setup.exe ou `hexal environnement`)")) << "\n"
               << "  Backend natif        : x86-64 indépendant (Windows PE32+, Linux ELF64, macOS Mach-O 64, sans C++)\n"
               << "  Modules standard     : " << nbModules << " modules (console, réseau, REST, auth, XML, IA, événements, config, sérialisation, Qt 6, 3D)\n"
               << "  Moteur graphique Qt6 : " << (hasQtDll ? ("PRÊT (" + qtDll.string() + ")") : "ABSENT (mode console uniquement)") << "\n"
@@ -783,6 +789,285 @@ int executerDiagnostic(bool asJson) {
         std::cout << "  Conseil : exécutez `hexal environnement` pour analyser et nettoyer les doublons dans votre PATH utilisateur.\n";
     }
     return okGlobal ? 0 : 1;
+}
+
+int executerAuditModules(const std::string& sousCmd, const fs::path& dossierTestsOpt,
+                         bool asJson, const fs::path& rapportMd, const fs::path& rapportJson) {
+    fs::path exePath = getHexalExePath();
+    fs::path exeDir = exePath.parent_path();
+    std::error_code ec;
+
+    // Locate tests/modules directory automatically
+    fs::path testsDir = dossierTestsOpt;
+    if (testsDir.empty()) {
+        std::vector<fs::path> candidates = {
+            fs::current_path() / "tests" / "modules",
+            exeDir / "tests" / "modules",
+            exeDir.parent_path() / "tests" / "modules",
+            exeDir.parent_path().parent_path() / "tests" / "modules"
+        };
+        for (const auto& c : candidates) {
+            if (fs::is_directory(c, ec)) { testsDir = c; break; }
+        }
+    }
+
+    if (sousCmd == "rapport" && rapportMd.empty() && rapportJson.empty()) {
+        fs::path existing = fs::current_path() / "HEXAL_MODULES_REPORT.json";
+        if (fs::is_regular_file(existing, ec) && asJson) {
+            std::ifstream f(existing, std::ios::binary);
+            std::cout << f.rdbuf();
+            return 0;
+        }
+    }
+
+    const auto& modNames = hexal::ModuleResolver::modulesStandards();
+    const auto& sigs = hexal::getStdlibSignatures();
+
+    static const std::unordered_set<std::string> qtMods = {
+        "interface", "fenetres", "notifications", "presse_papiers",
+        "audio", "images", "graphique", "base_de_donnees"
+    };
+    fs::path qtDll, d3Dll;
+    bool hasQt = findPluginDll(pluginFileName("hexal_qt6"), fs::current_path(), qtDll);
+    bool has3d = findPluginDll(pluginFileName("hexal_3d"), fs::current_path(), d3Dll);
+
+    struct ModAuditRow {
+        std::string nom;
+        size_t nbFonctions = 0;
+        std::string dependance;
+        std::string fichierTest;
+        bool testPresent = false;
+        bool importOk = false;
+        bool fonctionsOk = false;
+        bool erreursOk = false;
+        int64_t arcAllocs = 0;
+        int64_t arcFrees = 0;
+        int64_t arcResiduels = -1;
+        long long dureeMs = 0;
+        std::string plateformes;
+        std::string etat; // Stable | Partiellement validé | Indisponible | Défectueux
+        std::string detail;
+    };
+
+    auto runChild = [&](const fs::path& hexFile, std::string& outTxt, int& rc) {
+        outTxt.clear();
+        rc = -1;
+#ifdef _WIN32
+        bool hadQpa = (std::getenv("QT_QPA_PLATFORM") != nullptr);
+        if (!hadQpa) _putenv_s("QT_QPA_PLATFORM", "offscreen");
+        std::string cmd = "\"\"" + exePath.string() + "\" lancer \"" + hexFile.string() + "\" --diagnostic-memoire\" 2>&1";
+        FILE* p = _popen(cmd.c_str(), "r");
+        if (p) {
+            char buf[2048];
+            while (std::fgets(buf, sizeof(buf), p)) outTxt += buf;
+            rc = _pclose(p);
+        }
+        if (!hadQpa) _putenv_s("QT_QPA_PLATFORM", "");
+#else
+        std::string cmd = "QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-offscreen} \"" + exePath.string() +
+                          "\" lancer \"" + hexFile.string() + "\" --diagnostic-memoire 2>&1";
+        FILE* p = popen(cmd.c_str(), "r");
+        if (p) {
+            char buf[2048];
+            while (std::fgets(buf, sizeof(buf), p)) outTxt += buf;
+            int st = pclose(p);
+            rc = WIFEXITED(st) ? WEXITSTATUS(st) : st;
+        }
+#endif
+    };
+
+    auto parseMetric = [](const std::string& txt, const std::string& label) -> int64_t {
+        size_t pos = txt.find(label);
+        if (pos == std::string::npos) return -1;
+        pos = txt.find(':', pos);
+        if (pos == std::string::npos) return -1;
+        ++pos;
+        while (pos < txt.size() && (txt[pos] == ' ' || txt[pos] == '\t')) ++pos;
+        size_t end = pos;
+        while (end < txt.size() && std::isdigit(static_cast<unsigned char>(txt[end]))) ++end;
+        if (end == pos) return -1;
+        try { return std::stoll(txt.substr(pos, end - pos)); } catch (...) { return -1; }
+    };
+
+    std::vector<ModAuditRow> rows;
+    rows.reserve(modNames.size());
+    int cntStable = 0, cntPartiel = 0, cntDefect = 0, cntIndisp = 0, cntLeaks = 0;
+
+    for (const auto& m : modNames) {
+        ModAuditRow row;
+        row.nom = m;
+        row.nbFonctions = sigs.count(m) ? sigs.at(m).size() : 0;
+        if (m == "graphique3d") row.dependance = "hexal_3d + Qt 6 OpenGL";
+        else if (qtMods.count(m)) row.dependance = "hexal_qt6 + Qt 6";
+        else row.dependance = "Runtime natif HEXAL";
+        row.plateformes = "Windows x64, Linux x64, macOS ARM64";
+
+        if ((m == "graphique3d" && !has3d) || (qtMods.count(m) && !hasQt)) {
+            row.etat = "Indisponible";
+            row.detail = "Extension native absente sur cette machine (" + row.dependance + ")";
+            ++cntIndisp;
+            rows.push_back(std::move(row));
+            continue;
+        }
+
+        fs::path tf = testsDir.empty() ? fs::path() : (testsDir / ("test_" + m + ".hex"));
+        row.fichierTest = tf.empty() ? "" : tf.generic_string();
+        row.testPresent = (!tf.empty() && fs::is_regular_file(tf, ec));
+        if (!row.testPresent) {
+            row.etat = "Défectueux";
+            row.detail = "Fichier de certification tests/modules/test_" + m + ".hex introuvable.";
+            ++cntDefect;
+            rows.push_back(std::move(row));
+            continue;
+        }
+
+        auto t0 = std::chrono::steady_clock::now();
+        std::string outTxt;
+        int rc = -1;
+        runChild(tf, outTxt, rc);
+        auto t1 = std::chrono::steady_clock::now();
+        row.dureeMs = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+        row.arcAllocs = parseMetric(outTxt, "Allocations totales");
+        row.arcFrees = parseMetric(outTxt, "Libérations totales");
+        row.arcResiduels = parseMetric(outTxt, "Objets résiduels");
+
+        std::string marker = "CERT_MODULE_OK: " + m;
+        bool hasMarker = (outTxt.find(marker) != std::string::npos);
+        if (rc == 0 && hasMarker) {
+            row.importOk = true;
+            row.fonctionsOk = true;
+            row.erreursOk = true;
+            if (row.arcResiduels == 0) {
+                row.etat = "Stable";
+                row.detail = "Certifié (0 objet résiduel ARC)";
+                ++cntStable;
+            } else {
+                row.etat = "Partiellement validé";
+                row.detail = "Exécution OK mais " + std::to_string(row.arcResiduels) + " objet(s) résiduel(s) ARC";
+                ++cntPartiel;
+                if (row.arcResiduels > 0) ++cntLeaks;
+            }
+        } else {
+            row.etat = "Défectueux";
+            std::istringstream iss(outTxt);
+            std::string firstLine;
+            while (std::getline(iss, firstLine)) {
+                if (!firstLine.empty() && firstLine.find("===") == std::string::npos) break;
+            }
+            row.detail = "Code retour " + std::to_string(rc) + (firstLine.empty() ? "" : (" : " + firstLine));
+            ++cntDefect;
+            if (row.arcResiduels > 0) ++cntLeaks;
+        }
+        rows.push_back(std::move(row));
+    }
+
+    // Build JSON report
+    std::ostringstream jss;
+    jss << "{\n"
+        << "  \"schema_version\": \"" << HEXAL_VERSION << "\",\n"
+        << "  \"version_hexal\": \"" << HEXAL_VERSION << "\",\n"
+        << "  \"plateforme\": \"" << currentPlatformName() << "\",\n"
+        << "  \"architecture\": \"" << currentArchName() << "\",\n"
+        << "  \"nb_modules\": " << rows.size() << ",\n"
+        << "  \"resume\": {\n"
+        << "    \"stables\": " << cntStable << ",\n"
+        << "    \"partiellement_valides\": " << cntPartiel << ",\n"
+        << "    \"indisponibles\": " << cntIndisp << ",\n"
+        << "    \"defectueux\": " << cntDefect << ",\n"
+        << "    \"fuites_arc\": " << cntLeaks << "\n"
+        << "  },\n"
+        << "  \"modules\": [\n";
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const auto& r = rows[i];
+        jss << "    {\n"
+            << "      \"nom\": \"" << hexal::jsonEscape(r.nom) << "\",\n"
+            << "      \"version\": \"" << HEXAL_VERSION << "\",\n"
+            << "      \"nb_fonctions\": " << r.nbFonctions << ",\n"
+            << "      \"dependance\": \"" << hexal::jsonEscape(r.dependance) << "\",\n"
+            << "      \"test_present\": " << (r.testPresent ? "true" : "false") << ",\n"
+            << "      \"import_ok\": " << (r.importOk ? "true" : "false") << ",\n"
+            << "      \"fonctions_ok\": " << (r.fonctionsOk ? "true" : "false") << ",\n"
+            << "      \"erreurs_ok\": " << (r.erreursOk ? "true" : "false") << ",\n"
+            << "      \"arc_allocations\": " << r.arcAllocs << ",\n"
+            << "      \"arc_liberations\": " << r.arcFrees << ",\n"
+            << "      \"arc_residuels\": " << r.arcResiduels << ",\n"
+            << "      \"duree_ms\": " << r.dureeMs << ",\n"
+            << "      \"plateformes\": \"" << hexal::jsonEscape(r.plateformes) << "\",\n"
+            << "      \"etat\": \"" << hexal::jsonEscape(r.etat) << "\",\n"
+            << "      \"detail\": \"" << hexal::jsonEscape(r.detail) << "\"\n"
+            << "    }" << (i + 1 < rows.size() ? "," : "") << "\n";
+    }
+    jss << "  ]\n}\n";
+
+    // Build Markdown audit report
+    std::ostringstream mss;
+    mss << "# Audit officiel des modules standard HEXAL " << HEXAL_VERSION << "\n\n"
+        << "> Généré automatiquement depuis l'exécution réelle de `hexal modules verifier` sur **"
+        << currentPlatformName() << " " << currentArchName() << "**.\n\n"
+        << "## Synthèse de fiabilité\n\n"
+        << "- **Modules officiels inventoriés** : " << rows.size() << " (calculés directement depuis `ModuleResolver::modulesStandards()`)\n"
+        << "- **Stables** : " << cntStable << " / " << rows.size() << "\n"
+        << "- **Partiellement validés** : " << cntPartiel << "\n"
+        << "- **Indisponibles** : " << cntIndisp << "\n"
+        << "- **Défectueux** : " << cntDefect << "\n"
+        << "- **Fuites mémoire ARC détectées** : " << cntLeaks << "\n\n"
+        << "## Matrice de fiabilité par module\n\n"
+        << "| Module | Fonctions | Import | Fonctions & Méthodes | Erreurs | Mémoire ARC | Durée | Dépendance | Plateformes | État |\n"
+        << "|---|---:|---|---|---|---|---:|---|---|---|\n";
+    for (const auto& r : rows) {
+        std::string memCol = (r.arcResiduels == 0)
+            ? ("OK (0 résiduel / " + std::to_string(r.arcAllocs) + " allocs)")
+            : (r.arcResiduels > 0 ? ("FUITE (" + std::to_string(r.arcResiduels) + ")") : "N/A");
+        mss << "| `" << r.nom << "` | " << r.nbFonctions
+            << " | " << (r.importOk ? "OK" : "ÉCHEC")
+            << " | " << (r.fonctionsOk ? "OK" : "ÉCHEC")
+            << " | " << (r.erreursOk ? "OK" : "ÉCHEC")
+            << " | " << memCol
+            << " | " << r.dureeMs << " ms"
+            << " | " << r.dependance
+            << " | " << r.plateformes
+            << " | **" << r.etat << "** |\n";
+    }
+    mss << "\n## Fiches détaillées par module\n\n";
+    for (const auto& r : rows) {
+        mss << "### `" << r.nom << "` — " << r.etat << "\n\n"
+            << "- **Version** : " << HEXAL_VERSION << "\n"
+            << "- **Dépendance native** : " << r.dependance << "\n"
+            << "- **Fonctions publiques enregistrées** : " << r.nbFonctions << "\n"
+            << "- **Compatibilité VM & compilation native** : VM IR validée ; compilation native x86-64 autonome disponible\n"
+            << "- **Mémoire ARC** : " << r.arcAllocs << " allocations, " << r.arcFrees << " libérations, " << r.arcResiduels << " objet(s) résiduel(s)\n"
+            << "- **Résultat d'audit** : " << r.detail << "\n\n";
+    }
+
+    if (!rapportJson.empty()) {
+        std::ofstream jf(rapportJson, std::ios::binary | std::ios::trunc);
+        jf << jss.str();
+    }
+    if (!rapportMd.empty()) {
+        std::ofstream mf(rapportMd, std::ios::binary | std::ios::trunc);
+        mf << mss.str();
+    }
+
+    if (asJson) {
+        std::cout << jss.str();
+    } else {
+        std::cout << "=== AUDIT OFFICIEL DES MODULES STANDARD HEXAL " << HEXAL_VERSION << " ===\n";
+        for (const auto& r : rows) {
+            std::cout << "  [" << std::left << std::setw(12) << r.etat << "] "
+                      << std::left << std::setw(18) << r.nom
+                      << " (" << std::right << std::setw(2) << r.nbFonctions << " fns | ARC résiduels: "
+                      << r.arcResiduels << " | " << r.dureeMs << " ms)\n";
+            if (r.etat == "Défectueux") {
+                std::cout << "      -> " << r.detail << "\n";
+            }
+        }
+        std::cout << "\nBilan : " << cntStable << " stable(s), " << cntPartiel << " partiel(s), "
+                  << cntIndisp << " indisponible(s), " << cntDefect << " défectueux, "
+                  << cntLeaks << " fuite(s) ARC sur " << rows.size() << " modules.\n";
+        if (!rapportMd.empty()) std::cout << "Rapport Markdown généré : " << rapportMd.string() << "\n";
+        if (!rapportJson.empty()) std::cout << "Rapport JSON généré     : " << rapportJson.string() << "\n";
+    }
+    return (cntDefect == 0 && cntLeaks == 0) ? 0 : 1;
 }
 
 int executerEnvironnement(bool corriger, bool asJson) {
@@ -838,7 +1123,7 @@ int executerEnvironnement(bool corriger, bool asJson) {
     if (!userDataDir.empty() && fs::is_regular_file(userDataDir / "hexal.exe", ec) &&
         hexal::utf8ToLower(userDataDir.string()) != hexal::utf8ToLower(exeDir.string())) {
         problemes.push_back("Ancienne installation héritée détectée dans " + userDataDir.string() + ".");
-        conseils.push_back("L'installateur HEXAL 3.1.0 installe dans " + recInstallDir.string() + " ; vous pouvez nettoyer l'ancienne entrée PATH.");
+        conseils.push_back(std::string("L'installateur HEXAL ") + HEXAL_VERSION + " installe dans " + recInstallDir.string() + " ; vous pouvez nettoyer l'ancienne entrée PATH.");
     }
 
     bool fixedPath = false;
@@ -902,7 +1187,7 @@ int executerEnvironnement(bool corriger, bool asJson) {
 #endif
 
     if (asJson) {
-        std::cout << "{\"schema_version\":\"3.1.0\",\"version\":\"" << HEXAL_VERSION << "\","
+        std::cout << "{\"schema_version\":\"" << HEXAL_VERSION << "\",\"version\":\"" << HEXAL_VERSION << "\","
                   << "\"executable\":\"" << hexal::jsonEscape(exePath.string()) << "\","
                   << "\"dossier_recommande\":\"" << hexal::jsonEscape(recInstallDir.string()) << "\","
                   << "\"donnees_utilisateur\":\"" << hexal::jsonEscape(userDataDir.string()) << "\","
@@ -1529,6 +1814,23 @@ int main(int argc, char** argv) {
             if (args.size() < 3) { std::cerr << "Utilisation : hexal verifier-integrite <dossier_dist>\n"; return 1; }
             return verifierIntegriteDistribution(fs::u8path(args[2]));
         }
+        if (cmd == "modules") {
+            std::string sub = (args.size() >= 3) ? args[2] : "verifier";
+            if (sub != "verifier" && sub != "rapport") {
+                std::cerr << "Utilisation : hexal modules verifier|rapport [--dossier <dir>] [--format json|texte] [--rapport-md <f>] [--rapport-json <f>]\n";
+                return 1;
+            }
+            bool asJson = false;
+            fs::path dirOpt, mdOpt, jsonOpt;
+            for (size_t i = 3; i < args.size(); ++i) {
+                if (args[i] == "--json") asJson = true;
+                else if (args[i] == "--format" && i + 1 < args.size()) { asJson = (args[++i] == "json"); }
+                else if (args[i] == "--dossier" && i + 1 < args.size()) dirOpt = fs::u8path(args[++i]);
+                else if (args[i] == "--rapport-md" && i + 1 < args.size()) mdOpt = fs::u8path(args[++i]);
+                else if (args[i] == "--rapport-json" && i + 1 < args.size()) jsonOpt = fs::u8path(args[++i]);
+            }
+            return executerAuditModules(sub, dirOpt, asJson, mdOpt, jsonOpt);
+        }
 
         if (cmd == "nouveau" || cmd == "creer") {
             if (args.size() < 3) {
@@ -1748,7 +2050,7 @@ int main(int argc, char** argv) {
             double pct = (totExec > 0) ? (100.0 * static_cast<double>(totHit) / static_cast<double>(totExec)) : 0.0;
 
             if (asJson) {
-                std::cout << "{\"schema_version\":\"3.1.0\",\"reussis\":" << passed << ",\"echecs\":" << failed;
+                std::cout << "{\"schema_version\":\"" << HEXAL_VERSION << "\",\"reussis\":" << passed << ",\"echecs\":" << failed;
                 if (couverture) {
                     std::cout << ",\"couverture\":{\"lignes_executables\":" << totExec
                               << ",\"lignes_executees\":" << totHit

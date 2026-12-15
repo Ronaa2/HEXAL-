@@ -1,8 +1,8 @@
 [projet]
-nom = "HEXAL_Explorer_3D"
-version = "3.2.0"
-description = "Gestionnaire de fichiers natif HEXAL avec aperçu, opérations sécurisées et visualisation spatiale OpenGL"
-auteur = "HEXAL Team"
+nom = "hexal_file_explorer"
+version = "3.0.2"
+description = "HEXAL Explorer 3D — Gestionnaire de fichiers natif Qt 6 avec copie récursive, recherche, corbeille réversible et viewport 3D intégré"
+auteur = "Projet HEXAL"
 point_entree = "src/principal.hex"
 type = "executable"
 
@@ -11,5 +11,3 @@ optimisation = "release"
 cible = "windows-x64"
 
 [dependances]
-# Le moteur graphique Qt 6 est requis pour l'interface.
-# Le moteur graphique3d est nécessaire pour l'Espace 3D et les aperçus OBJ/glTF/GLB.

@@ -78,6 +78,8 @@ private:
     void emitStmt(const StmtPtr& s);
     void emitBlock(const std::vector<StmtPtr>& stmts);
     int emitExpr(const ExprPtr& e);
+    int emitMemberTarget(const ExprPtr& objExpr);
+    static bool estConversionNative(const std::string& name);
     std::vector<int> emitCallArgsWithKwargs(const std::vector<AppelArg>& args);
     void emitStoreVar(const std::string& name, int valReg);
     int emitLoadVar(const std::string& name);

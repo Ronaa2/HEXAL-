@@ -1,0 +1,45 @@
+# Certification officielle du module standard : auth (HEXAL 3.0.2)
+importer auth
+importer auth comme auth_alias
+importer systeme
+importer tests
+
+# 1. JWT HS256 création, vérification, décodage
+variable secret = "cle_super_secrete_test_302"
+variable jwt = auth.jwt_creer({"sub": "u42", "role": "dev"}, secret, 3600)
+tests.affirmer(longueur(jwt.decouper(".")) == 3, "JWT composé de 3 segments")
+
+variable verif = auth_alias.jwt_verifier(jwt, secret)
+tests.affirmer(verif["valide"], "JWT valide avec le bon secret")
+tests.affirmer_egal(verif["charge"]["sub"], "u42", "charge JWT décodée")
+
+variable bad_verif = auth.jwt_verifier(jwt, "mauvais_secret")
+tests.affirmer(non bad_verif["valide"], "JWT rejeté avec mauvais secret")
+
+variable dec = auth.jwt_decoder(jwt)
+tests.affirmer_egal(dec["charge"]["role"], "dev", "jwt_decoder sans signature")
+
+# 2. OAuth 2.0 PKCE S256 & URL d'autorisation
+variable pkce = auth.pkce_generer()
+tests.affirmer(longueur(pkce["verifieur"]) >= 32, "PKCE verifieur")
+tests.affirmer(longueur(pkce["defi"]) >= 32, "PKCE defi")
+tests.affirmer_egal(pkce["methode"], "S256", "PKCE S256")
+
+variable url = auth.oauth2_url_autorisation(
+    "https://auth.example.com/authorize",
+    "client_123",
+    "https://app.example.com/callback",
+    "openid profile",
+    "etat_abc",
+    pkce["defi"]
+)
+tests.affirmer(url.contient("client_id=client_123") et url.contient("code_challenge="), "URL OAuth2 PKCE valide")
+
+# 3. Secrets depuis environnement & masquage
+systeme.definir_env("HEXAL_TEST_SECRET_302", "sk-secret-12345678")
+tests.affirmer_egal(auth.secret_env("HEXAL_TEST_SECRET_302"), "sk-secret-12345678", "secret_env")
+variable masque = auth.masquer_secret("sk-secret-12345678")
+tests.affirmer(masque.contient("...") et non masque.contient("secret"), "masquer_secret masque le milieu")
+tests.affirmer_egal(auth.masquer_secret("court"), "****", "masquer_secret court -> ****")
+
+afficher("CERT_MODULE_OK: auth")

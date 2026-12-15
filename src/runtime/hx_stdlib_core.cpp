@@ -866,6 +866,9 @@ HxVal hx_build_mod_systeme(HxRuntimeAPI*) {
         put("pic_objets", peak);
         hx_assign_out(out, hx_make_obj_val(d));
     });
+    add_fn(m, "collecter_cycles", [](HxRuntimeAPI*, const HxVal*, int64_t, HxVal* out) {
+        hx_assign_out(out, hx_int(hx_collect_cycles()));
+    });
     return hx_make_obj_val(m);
 }
 

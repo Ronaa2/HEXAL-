@@ -1,4 +1,5 @@
 #include "ai/security_analyzer.hpp"
+#include "common/hx_version.hpp"
 #include "common/utf8.hpp"
 
 #include <algorithm>
@@ -268,7 +269,7 @@ std::string SecurityReport::formaterTexte() const {
 std::string SecurityReport::versJson() const {
     std::ostringstream o;
     o << "{"
-      << "\"schema_version\":\"3.1.0\","
+      << "\"schema_version\":\"" HEXAL_VERSION_STR "\","
       << "\"resume\":{"
       << "\"total\":" << findings.size() << ","
       << "\"critiques\":" << critiques << ","

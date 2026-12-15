@@ -1,0 +1,44 @@
+# Certification officielle du module standard : base_de_donnees (HEXAL 3.0.2)
+importer base_de_donnees
+importer base_de_donnees comme bdd_alias
+importer tests
+
+variable pilotes = base_de_donnees.pilotes()
+tests.affirmer(longueur(pilotes) >= 1, "pilotes SQL disponibles (QSQLITE)")
+
+variable db = bdd_alias.ouvrir(":memory:")
+tests.affirmer(db != nul, "base SQLite en mémoire ouverte")
+
+db.executer("CREATE TABLE utilisateurs (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, score INTEGER)")
+tests.affirmer("utilisateurs" dans db.tables(), "db.tables() liste utilisateurs")
+db.debut_transaction()
+db.executer("INSERT INTO utilisateurs (nom, score) VALUES (?, ?)", ["Alice", 95])
+db.executer("INSERT INTO utilisateurs (nom, score) VALUES (?, ?)", ["Bob", 82])
+db.valider()
+
+variable lignes = db.requete("SELECT nom, score FROM utilisateurs ORDER BY score DESC")
+tests.affirmer_egal(longueur(lignes), 2, "2 lignes insérées")
+tests.affirmer_egal(lignes[0]["nom"], "Alice", "ordre DESC respecté")
+tests.affirmer_egal(lignes[0]["score"], 95, "valeur entière exacte")
+
+variable bob = db.requete("SELECT nom FROM utilisateurs WHERE nom = ?", ["Bob"])
+tests.affirmer_egal(bob[0]["nom"], "Bob", "requete paramétrée")
+
+# Test rollback de transaction
+db.debut_transaction()
+db.executer("INSERT INTO utilisateurs (nom, score) VALUES (?, ?)", ["Temp", 0])
+db.annuler()
+variable apres_rb = db.requete("SELECT nom FROM utilisateurs")
+tests.affirmer_egal(longueur(apres_rb), 2, "annuler() annule la transaction")
+
+# Robustesse : SQL invalide -> exception
+variable err_sql = faux
+essayer
+    db.executer("SELECT * FROM table_inexistante_xyz")
+attraper e
+    err_sql = vrai
+fin
+tests.affirmer(err_sql, "requête SQL invalide lève une erreur")
+
+db.fermer()
+afficher("CERT_MODULE_OK: base_de_donnees")

@@ -1,0 +1,30 @@
+# Certification officielle du module standard : temps (HEXAL 3.0.2)
+importer temps
+importer temps comme tm_alias
+importer tests
+
+variable loc = temps.maintenant()
+variable u = tm_alias.utc()
+tests.affirmer(longueur(loc) >= 19 et loc.contient("-"), "maintenant() ISO-8601 valide")
+tests.affirmer(u["annee"] >= 2024, "utc().annee valide")
+variable comp = temps.composants()
+tests.affirmer(comp["annee"] >= 2024, "composants().annee valide")
+variable h0 = temps.horodatage()
+tests.affirmer(h0 > 1700000000.0, "horodatage > 1.7e9")
+variable h1 = temps.ajouter_jours(h0, 2)
+tests.affirmer(temps.difference_secondes(h0, h1) >= 172799.0, "ajouter_jours / difference_secondes")
+tests.affirmer(temps.horodatage_ms() > 1700000000000, "horodatage_ms > 1.7e12")
+
+variable m0 = temps.monotone_ms()
+variable ch = temps.chronometre()
+temps.dormir(15)
+variable m1 = temps.monotone_ms()
+tests.affirmer(m1 >= m0, "monotone_ms monotone")
+tests.affirmer(ch.ecoule_ms() >= 10, "chronometre.ecoule_ms >= 10")
+ch.reinitialiser()
+tests.affirmer(ch.ecoule_ms() >= 0, "chronometre.reinitialiser")
+
+variable fmt = temps.formater("%Y-%m-%d")
+tests.affirmer_egal(longueur(fmt), 10, "formater %Y-%m-%d")
+
+afficher("CERT_MODULE_OK: temps")

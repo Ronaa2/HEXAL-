@@ -106,13 +106,15 @@ Constructeurs d'erreurs globaux : `Erreur`, `ErreurType`, `ErreurValeur`, `Erreu
 - **`tuple`** : `.longueur()`, `.contient(x)`.
 - **`Erreur`** : attributs `.type`, `.message`, `.fichier`, `.ligne`, `.trace`.
 
-## 6. Référence des 28 modules de la bibliothèque standard
+## 6. Référence des 31 modules de la bibliothèque standard
+
+> Consultez [`HEXAL_MODULES_AUDIT.md`](../../HEXAL_MODULES_AUDIT.md) ou exécutez `hexal modules verifier` pour la matrice de fiabilité générée automatiquement à partir des tests réels.
 
 ### Modules fondamentaux, données et réseau (12 modules enrichis)
 - **`math`** : `PI`, `E`, `TAU`, `INFINI`, `racine`, `puissance`, `abs`, `arrondi`, `plancher`, `plafond`, `tronquer`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `log`, `log10`, `log2`, `exp`, `min`, `max`, `borner`, `pgcd`, `ppcm`, `est_nan`, `est_infini`, `graine`, `aleatoire`, `aleatoire_entier`, `aleatoire_choix`, `melanger`, `degres`, `radians`.
 - **`texte`** : `majuscules`, `minuscules`, `titre`, `nettoyer`, `rechercher`, `remplacer`, `decouper`, `joindre`, `contient`, `commence_par`, `finit_par`, `inverser`, `repeter`, `remplir_gauche`, `remplir_droite`, `code_unicode`, `depuis_unicode`, `formater`.
 - **`fichiers`** : `lire`, `lire_lignes`, `ecrire`, `ajouter`, `existe`, `est_fichier`, `est_dossier`, `supprimer`, `creer_dossier`, `supprimer_dossier`, `lister`, `copier`, `deplacer`, `taille`, `joindre_chemin`, `nom_fichier`, `dossier_parent`, `extension`, `chemin_absolu`, `metadonnees`, `lire_octets`, `ecrire_octets`, `surveiller`, `lire_async`, `ecrire_async`.
-- **`systeme`** : `arguments`, `env`, `definir_env`, `os`, `architecture`, `dossier_courant`, `changer_dossier`, `quitter`, `dormir`, `horodatage`, `horodatage_ms`, `date_heure`, `executer`, `infos_materiel`, `utilisateur`, `repertoires`, `pid`, `permissions`, `definir_permissions`.
+- **`systeme`** : `arguments`, `env`, `definir_env`, `os`, `architecture`, `dossier_courant`, `changer_dossier`, `quitter`, `dormir`, `horodatage`, `horodatage_ms`, `date_heure`, `executer`, `infos_materiel`, `utilisateur`, `repertoires`, `pid`, `permissions`, `definir_permissions`, `stats_memoire`, `collecter_cycles`.
 - **`reseau`** : `get`, `post`, `put`, `patch`, `supprimer`, `head`, `options`, `requete` (options `params`, `cookies`, `entetes`, `json`, `formulaire`, `multipart`, `timeout_ms`, `retries`, `lever_erreur` ; réponses `.succes`, `.statut`, `.erreur`, `.json()`, `.texte()`), `get_async`, `post_async`, `telecharger`, `ws_connecter`, `ws_envoyer`, `ws_recevoir`, `ws_fermer`, `tcp_connecter`, `tcp_ecouter`, `udp_creer`, `resoudre_dns`, `creer_serveur_http`, `port_serveur`, `servir_une_requete`, `fermer_serveur`, `ecouter_http`.
 - **`json`** : `analyser`, `serialiser`, `lire_fichier`, `ecrire_fichier`.
 - **`regex`** : `correspond`, `chercher`, `trouver_tout`, `groupes`, `remplacer`, `decouper`.
@@ -123,7 +125,7 @@ Constructeurs d'erreurs globaux : `Erreur`, `ErreurType`, `ErreurValeur`, `Erreu
 - **`concurrence`** : `lancer`, `attendre`, `attendre_tout`, `attendre_delai`, `annuler`, `est_annulee`, `est_terminee`, `pool_lancer`, `creer_verrou`, `verrouiller`, `deverrouiller`, `creer_canal`, `envoyer`, `recevoir`.
 
 ### Nouveaux modules HEXAL 2.0 (11 modules graphiques, médias, SQL & OS)
-- **`interface`** : `version_qt`, `creer_fenetre`, `creer_fenetre_secondaire`, `lancer`, `quitter`, `traiter_evenements`, `executer_sur_ui`, `minuteur`, `differe`, `definir_theme`, `colonne`, `ligne`, `grille`, `conteneur`, `carte`, `zone_defilement`, `pile_vues`, `separateur_redimensionnable`, `texte`, `bouton`, `champ_texte`, `zone_texte`, `case_a_cocher`, `bouton_radio`, `liste_deroulante`, `onglets`, `barre_outils`, `barre_menus`, `menu`, `tableau`, `liste`, `arborescence`, `image`, `separateur`, `barre_progression`, `slider`, `selecteur_date`, `compteur`, `dialogue_info`, `dialogue_avertissement`, `dialogue_erreur`, `dialogue_confirmation`, `dialogue_texte`, `dialogue_fichier_ouvrir`, `dialogue_fichier_enregistrer`, `dialogue_dossier`, `animer_sequence`, `animer_parallele`, `creer_vue_qml`, `widget_qml`.
+- **`interface`** : `version_qt`, `creer_fenetre`, `creer_fenetre_secondaire`, `lancer`, `quitter`, `traiter_evenements`, `executer_sur_ui`, `minuteur`, `differe`, `definir_theme`, `definir_style`, `surveiller_style`, `colonne`, `ligne`, `grille`, `conteneur`, `panneau`, `carte`, `zone_defilement`, `pile_vues`, `separateur_redimensionnable`, `texte`, `bouton`, `champ_texte`, `zone_texte`, `case_a_cocher`, `bouton_radio`, `liste_deroulante`, `onglets`, `barre_outils`, `barre_menus`, `menu`, `tableau`, `liste`, `arborescence`, `image`, `separateur`, `barre_progression`, `slider`, `curseur`, `selecteur_date`, `compteur`, `dialogue_info`, `dialogue_avertissement`, `dialogue_erreur`, `dialogue_confirmation`, `dialogue_texte`, `dialogue_fichier_ouvrir`, `dialogue_fichier_enregistrer`, `dialogue_dossier`, `animer_sequence`, `animer_parallele`, `creer_vue_qml`, `widget_qml`, `viewport_3d`.
 - **`fenetres`** : `minimiser`, `maximiser`, `restaurer`, `plein_ecran`, `normal`, `definir_opacite`, `definir_titre`, `definir_icone`, `definir_sans_bordure`, `centrer`, `focus`, `taille_ecran`, `liste_ecrans`.
 - **`notifications`** : `est_disponible`, `envoyer`.
 - **`presse_papiers`** : `copier`, `lire`, `vider`, `contient_texte`, `copier_image`.
@@ -132,7 +134,7 @@ Constructeurs d'erreurs globaux : `Erreur`, `ErreurType`, `ErreurValeur`, `Erreu
 - **`graphique`** : `creer_canvas`, `graphique_barres`, `graphique_ligne`, `graphique_camembert` (+ méthodes `.effacer`, `.rectangle`, `.cercle`, `.ligne`, `.texte`, `.exporter_png`, `.mettre_a_jour_barres`, `.mettre_a_jour_ligne`, `.mettre_a_jour_camembert`).
 - **`base_de_donnees`** : `pilotes`, `ouvrir` (+ méthodes `.executer`, `.requete`, `.debut_transaction`, `.valider`, `.annuler`, `.tables`, `.fermer`).
 - **`temps`** : `horodatage`, `horodatage_ms`, `monotone_ms`, `chronometre`, `utc`, `dormir`, `maintenant`, `composants`, `formater`, `ajouter_jours`, `difference_secondes`.
-- **`processus`** : `pid_courant`, `executer`, `lancer`, `terminer`.
+- **`processus`** : `pid_courant`, `executer`, `executer_args`, `lancer`, `terminer`.
 - **`ffi`** : `charger`, `charger_extension`, `version_abi`.
 
 ### Nouveaux modules HEXAL 3.0 (5 modules REST, Auth, XML, IA & 3D)
@@ -140,7 +142,12 @@ Constructeurs d'erreurs globaux : `Erreur`, `ErreurType`, `ErreurValeur`, `Erreu
 - **`auth`** : `jwt_creer`, `jwt_verifier`, `jwt_decoder`, `pkce_generer`, `oauth2_url_autorisation`, `secret_env`, `masquer_secret`.
 - **`xml`** : `analyser`, `serialiser`, `chercher`, `chercher_tout`.
 - **`ia`** : `message`, `conversation`, `outil`, `construire_requete_openai`, `construire_requete_gemini`, `construire_requete_anthropic`, `appeler_openai`, `appeler_gemini`, `appeler_ollama`, `analyser_flux_sse`, `mcp_appeler`.
-- **`graphique3d`** *(modulaire optionnel via `hexal_3d.dll` / `libhexal_3d.so`)* : `version_moteur`, `vecteur3`, `creer_scene` (+ méthodes `creer_camera`, `creer_lumiere`, `creer_cube`, `creer_sphere`, `creer_plan`, `creer_cylindre`, `charger_modele`, `creer_particules`, `ajouter`, `activer_controles_orbite`, `quand_mise_a_jour`, `quand_touche`, `avancer`, `capturer_image`, `statistiques`, `lancer`).
+- **`graphique3d`** *(modulaire optionnel via `hexal_3d.dll` / `libhexal_3d.so`)* : `version_moteur`, `vecteur3`, `creer_scene`, `creer_scene_reference` (+ méthodes `creer_camera`, `obtenir_camera`, `creer_lumiere`, `creer_cube`, `creer_sphere`, `creer_plan`, `creer_cylindre`, `charger_modele`, `creer_particules`, `ajouter`, `supprimer`, `vider`, `widget`, `viewport`, `afficher_grille`, `afficher_axes`, `definir_fond`, `activer_controles_orbite`, `quand_mise_a_jour`, `quand_touche`, `avancer`, `capturer_image`, `statistiques`, `diagnostic_rendu`, `differe`, `lancer`).
+
+### Modules Écosystème HEXAL 3.0.2 / 3.1 (3 modules Événements, Configuration & Sérialisation)
+- **`evenements`** : `creer_bus`, `bus_global` (+ méthodes `.declarer`, `.abonner`, `.abonner_une_fois`, `.desabonner`, `.emettre`, `.nombre_abonnes`, `.historique`, `.vider`).
+- **`configuration`** : `analyser_toml`, `serialiser_toml`, `charger`, `valider`.
+- **`serialisation`** : `vers_json`, `depuis_json`, `vers_toml`, `depuis_toml`, `encoder_binaire`, `decoder_binaire`, `valider_schema`.
 
 ## 7. Codes d'erreur, avertissements et sécurité
 
@@ -157,9 +164,9 @@ Constructeurs d'erreurs globaux : `Erreur`, `ErreurType`, `ErreurValeur`, `Erreu
 | `E3008`–`E3012` | Sema | Type invalide dans condition `si`/`tantque` ou bornes de boucle |
 | `E3013`–`E3016` | Sema | `arreter`/`continuer` hors boucle, `retourner` hors fonction ou type retour incompatible |
 | `E3017`–`E3019` | Sema | Classe parente ou interface inconnue, méthode d'interface non implémentée |
-| `E3020`–`E3036` | Sema | Membre de module inconnu, identifiant inconnu, opérandes incompatibles, arité incorrecte, `super` invalide |
+| `E3020`–`E3038` | Sema | Membre de module inconnu, identifiant inconnu, opérandes incompatibles, arité incorrecte, `super` invalide, valeur/module non appelable (`E3037`), membre/méthode introuvable (`E3038`) |
 | `E3101`–`E3103` | Modules | Importation circulaire, fichier illisible, module introuvable |
-| `W3101`–`W3103` | Qualité | Variable locale inutilisée, bloc `attraper` vide, appel `asynchrone` non attendu |
+| `W3101`–`W3108`, `O3101` | Qualité | Variable inutilisée, `attraper` vide, `async` non attendu, `selon` non exhaustif, ressource non fermée, code mort, import inutilisé, concurrence, concaténation en boucle |
 | `SEC001`–`SEC007` | Sécurité | Secrets en dur, injection commande/SQL, HTTP non chiffré, FFI, traversée de chemin, `attraper` vide |
 
 ## 7b. Commandes CLI HEXAL 3.0

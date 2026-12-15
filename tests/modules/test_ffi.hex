@@ -1,0 +1,37 @@
+# Certification officielle du module standard : ffi (HEXAL 3.0.2)
+importer ffi
+importer ffi comme ffi_alias
+importer systeme
+importer tests
+
+tests.affirmer_egal(ffi.version_abi(), 200, "ffi.version_abi() == 200")
+tests.affirmer_egal(ffi_alias.version_abi(), 200, "alias version_abi()")
+
+# Chargement dynamique d'une bibliothèque système réelle
+si systeme.os() == "windows" alors
+    variable k32 = ffi.charger("kernel32.dll")
+    tests.affirmer(k32 != nul, "kernel32.dll chargée")
+    tests.affirmer(k32.contient("GetCurrentProcessId"), "symbole GetCurrentProcessId présent")
+    variable pid_ffi = k32.appeler_i64("GetCurrentProcessId", [])
+    tests.affirmer_egal(pid_ffi, systeme.pid(), "appel natif GetCurrentProcessId == systeme.pid()")
+    k32.fermer()
+sinon
+    variable lib_nom = "libc.so.6" si systeme.os() == "linux" sinon "libSystem.B.dylib"
+    variable libc = ffi.charger(lib_nom)
+    tests.affirmer(libc != nul, "libc chargée")
+    tests.affirmer(libc.contient("getpid"), "symbole getpid présent")
+    variable pid_ffi = libc.appeler_i64("getpid", [])
+    tests.affirmer_egal(pid_ffi, systeme.pid(), "appel natif getpid == systeme.pid()")
+    libc.fermer()
+fin
+
+# Robustesse : bibliothèque inexistante -> ErreurSysteme
+variable err_ok = faux
+essayer
+    ffi.charger("bib_inexistante_hexal_999.dll")
+attraper e
+    err_ok = vrai
+fin
+tests.affirmer(err_ok, "bibliothèque inexistante lève une erreur")
+
+afficher("CERT_MODULE_OK: ffi")
