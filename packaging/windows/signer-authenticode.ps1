@@ -1,4 +1,4 @@
-# ============================================================================
+﻿# ============================================================================
 # HEXAL — Script officiel de signature Authenticode + Horodatage RFC 3161
 #
 # RÈGLE DE CONFIANCE ET D'HONNÊTETÉ :

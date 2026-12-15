@@ -14,9 +14,38 @@ if (-not $Ver) { throw "Fichier VERSION introuvable ou vide." }
 if (-not $OutputExe) {
     $OutputExe = Join-Path $RepoRoot "distribution\windows\HEXAL-$Ver-Setup.exe"
 }
-if (-not $QtDir -and -not $SansQt) {
-    if ($env:HEXAL_QT_DIR) { $QtDir = $env:HEXAL_QT_DIR }
-    elseif (Test-Path "C:\Qt\6.8.3\msvc2022_64") { $QtDir = "C:\Qt\6.8.3\msvc2022_64" }
+function Resolve-HexalQtRoot {
+    param([string]$Hint)
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    if ($Hint) { $candidates.Add($Hint) }
+    foreach ($envName in @("HEXAL_QT_DIR", "QT_ROOT_DIR", "Qt6_DIR", "Qt6_Dir")) {
+        $v = [Environment]::GetEnvironmentVariable($envName)
+        if ($v) { $candidates.Add($v) }
+    }
+    $wdCmd = Get-Command "windeployqt.exe" -ErrorAction SilentlyContinue
+    if ($wdCmd -and $wdCmd.Source) {
+        $candidates.Add((Split-Path (Split-Path $wdCmd.Source -Parent) -Parent))
+    }
+    $candidates.Add("C:\Qt\6.8.3\msvc2022_64")
+
+    foreach ($c in $candidates) {
+        if (-not $c) { continue }
+        $cur = $c.Trim().TrimEnd('\', '/')
+        for ($up = 0; $up -le 4; ++$up) {
+            if (-not $cur) { break }
+            if (Test-Path (Join-Path $cur "bin\windeployqt.exe")) {
+                return $cur
+            }
+            $parent = Split-Path $cur -Parent
+            if (-not $parent -or $parent -eq $cur) { break }
+            $cur = $parent
+        }
+    }
+    return ""
+}
+
+if (-not $SansQt) {
+    $QtDir = Resolve-HexalQtRoot -Hint $QtDir
 }
 
 Write-Host "===================================================================" -ForegroundColor Cyan
@@ -251,13 +280,37 @@ Window {
         if (Test-Path $OpenglSw) {
             Copy-Item $OpenglSw (Join-Path $QtStage "opengl32sw.dll") -Force
         }
+        $vcRedistDirs = [System.Collections.Generic.List[string]]::new()
+        $vcRedistDirs.Add((Join-Path $env:WINDIR "System32"))
+        if ($env:VCToolsRedistDir -and (Test-Path $env:VCToolsRedistDir)) {
+            Get-ChildItem (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+                ForEach-Object { $vcRedistDirs.Add($_.FullName) }
+        }
+        foreach ($vsRoot in @("C:\Program Files\Microsoft Visual Studio\2022", "C:\Program Files (x86)\Microsoft Visual Studio\2022")) {
+            if (Test-Path $vsRoot) {
+                Get-ChildItem $vsRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+                    $msvcRed = Join-Path $_.FullName "VC\Redist\MSVC"
+                    if (Test-Path $msvcRed) {
+                        Get-ChildItem $msvcRed -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object {
+                            Get-ChildItem (Join-Path $_.FullName "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+                                ForEach-Object { $vcRedistDirs.Add($_.FullName) }
+                        }
+                    }
+                }
+            }
+        }
         foreach ($vcDll in @(
             "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll",
             "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
             "concrt140.dll", "d3dcompiler_47.dll"
         )) {
-            $sysDll = Join-Path $env:WINDIR "System32\$vcDll"
-            if (Test-Path $sysDll) { Copy-Item $sysDll (Join-Path $QtStage $vcDll) -Force }
+            foreach ($dir in $vcRedistDirs) {
+                $candDll = Join-Path $dir $vcDll
+                if (Test-Path $candDll) {
+                    Copy-Item $candDll (Join-Path $QtStage $vcDll) -Force
+                    break
+                }
+            }
         }
 
         # Generate qt.conf right next to hexal.exe so Qt6Core.dll NEVER looks in host C:\Qt\...
@@ -272,7 +325,7 @@ QmlImports = qml
     } elseif ($SansQt) {
         Write-Host "[1/5] Mode compact (-SansQt) : runtime Qt 6 omis de cette archive." -ForegroundColor Yellow
     } else {
-        throw "windeployqt.exe introuvable : impossible de construire un installateur Qt 6 autonome ! Définissez -QtDir ou HEXAL_QT_DIR."
+        throw "windeployqt.exe introuvable : impossible de construire un installateur Qt 6 autonome ! (HEXAL_QT_DIR='$($env:HEXAL_QT_DIR)', QT_ROOT_DIR='$($env:QT_ROOT_DIR)', Qt6_DIR='$($env:Qt6_DIR)')."
     }
 
     # 3. Strict PE Import Table Verification (ZERO missing DLLs allowed!)

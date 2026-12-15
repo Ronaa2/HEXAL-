@@ -22,7 +22,7 @@ jobs:
       - name: Build & Verify Windows
         shell: pwsh
         env:
-          HEXAL_QT_DIR: ${{ env.Qt6_DIR }}
+          HEXAL_QT_DIR: ${{ env.QT_ROOT_DIR }}
           QT_QPA_PLATFORM: offscreen
         run: |
           cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="$env:HEXAL_QT_DIR"
@@ -34,7 +34,7 @@ jobs:
       - name: Assemble (and Authenticode-sign if secret configured) Installer, Portable ZIP & VSIX
         shell: pwsh
         env:
-          HEXAL_QT_DIR: ${{ env.Qt6_DIR }}
+          HEXAL_QT_DIR: ${{ env.QT_ROOT_DIR }}
           HEXAL_SIGN_PFX_B64: ${{ secrets.HEXAL_SIGN_PFX_B64 }}
           HEXAL_SIGN_PASSWORD: ${{ secrets.HEXAL_SIGN_PASSWORD }}
         run: |

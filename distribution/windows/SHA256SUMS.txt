@@ -1,2 +1,2 @@
-﻿0dc591ae08dbb32fa37882bdd4cc5f784a90c2357e4e45fb6cedd4d2da5f6efc  HEXAL-3.0.3-Setup.exe
-d592d7954895d3fee17d40d48de8cdb68353cd220fc12445317ad2b9242d23df  HEXAL-3.0.3-windows-x64-portable.zip
+﻿c88e2fe5e492ef90a58f17bcc93534be10ea065136aad5234aeb21a97cf2ca38  HEXAL-3.0.3-Setup.exe
+7724fa0cb3bf301468e6fd4edc729d7798ba0fe8e329f99b31a9052ba87b174e  HEXAL-3.0.3-windows-x64-portable.zip
